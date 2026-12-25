@@ -1,0 +1,44 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# CMake / Build outputs (all under F:\SmartCpp\AetherEngine\Build)
+Build/
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeUserPresets.json
+Makefile
+
+# Compiled files
+*.obj
+*.o
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.exp
+
+# Logs and temporary
+*.log
+*.tmp
+Logs/
+Temp/
+
+# IDE
+.idea/
+
+# Downloaded archives
+*.zip
+ThirdParty/*.zip
+
+# Generated assets
+Generated/
+Intermediate/
+Saved/

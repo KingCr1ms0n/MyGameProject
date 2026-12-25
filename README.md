@@ -1,0 +1,50 @@
+# AetherEngine
+
+自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
+
+**当前阶段：Stage 0–1（工程基础设施与 Win32 平台层）。** 游戏内容开发在引擎完成后的独立阶段进行。
+
+## 开发环境
+
+- Visual Studio 2026（MSVC x64）
+- CMake 3.25+（本机 4.4.2）
+- Windows 10/11 x64，Windows SDK 10.0.26100
+- Git
+
+工程根目录与所有构建产物、依赖缓存、临时文件均位于本目录内（`F:\SmartCpp\AetherEngine`），不使用 C 盘临时目录。
+
+## 构建与测试
+
+```powershell
+cd F:\SmartCpp\AetherEngine
+cmake --preset vs2026-debug
+cmake --build --preset vs2026-debug
+ctest --preset vs2026-debug
+```
+
+运行程序：
+
+```powershell
+.\Build\vs2026-debug\Debug\AetherEditor.exe
+.\Build\vs2026-debug\Debug\AetherRuntime.exe
+```
+
+## 第三方依赖
+
+| 名称 | 版本 | 许可证 | 用途 | 接入模块 |
+|---|---|---|---|---|
+| GoogleTest | 1.17.0 | BSD-3-Clause | 单元测试 | AetherUnitTests |
+
+依赖以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网。
+
+## 当前状态
+
+- **已实现（Stage 0）**：CMake 工程与预设、AetherCore 日志与生命周期、AetherPlatform、Editor/Runtime 可执行程序、GoogleTest 单元测试。
+- **已实现（Stage 1）**：Win32 窗口创建/销毁、消息循环、Resize、最小化、DPI 感知、键鼠输入状态与边沿检测。
+- **Planned**：Stage 2 DX12 初始化、Stage 3 RHI、Stage 4 基础渲染器，以及后续渲染/场景/资源/动画/物理/音频/编辑器/Runtime 阶段。
+
+未实现功能一律标注为 Planned，详见 `Docs/Architecture/OverallArchitecture.md`。
+
+## 规范来源
+
+项目总体设计与 Agent 执行规范见 `C:\Users\ASUS\Desktop\项目文档.txt`（只读参考）。
