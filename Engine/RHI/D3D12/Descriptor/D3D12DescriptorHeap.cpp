@@ -1,0 +1,190 @@
+#include "RHI/D3D12/Descriptor/D3D12DescriptorHeap.h"
+
+#include "Core/Logging/Log.h"
+#include "RHI/D3D12/Buffer/D3D12Buffer.h"
+#include "RHI/D3D12/D3D12Compat.h"
+#include "RHI/D3D12/Texture/D3D12Texture.h"
+
+namespace Aether::RHI
+{
+
+bool D3D12DescriptorHeap::Initialize(
+    ID3D12Device* device, const RHIDescriptorHeapDesc& desc)
+{
+    if (!device || desc.Capacity == 0)
+    {
+        return false;
+    }
+
+    m_publicType = desc.Type;
+    m_nativeType = D3D12Compat::ToHeapType(desc.Type);
+    m_capacity = desc.Capacity;
+    m_shaderVisible = desc.ShaderVisible;
+
+    D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
+    heapDesc.Type = m_nativeType;
+    heapDesc.NumDescriptors = desc.Capacity;
+    heapDesc.Flags = desc.ShaderVisible
+        ? D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE
+        : D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+    heapDesc.NodeMask = 0;
+
+    if (FAILED(device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&m_heap))))
+    {
+        AETHER_LOG_ERROR("D3D12", "CreateDescriptorHeap failed");
+        return false;
+    }
+
+    m_descriptorSize = device->GetDescriptorHandleIncrementSize(m_nativeType);
+    m_cpuBase = m_heap->GetCPUDescriptorHandleForHeapStart();
+    m_gpuBase = m_shaderVisible
+        ? m_heap->GetGPUDescriptorHandleForHeapStart()
+        : D3D12_GPU_DESCRIPTOR_HANDLE{};
+    return true;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::MakeHandle(uint32_t index) const
+{
+    if (!m_heap || index >= m_capacity)
+    {
+        return {};
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+    cpu.ptr = m_cpuBase.ptr + static_cast<SIZE_T>(index) * m_descriptorSize;
+
+    D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    if (m_shaderVisible)
+    {
+        gpu.ptr = m_gpuBase.ptr + static_cast<UINT64>(index) * m_descriptorSize;
+    }
+
+    return D3D12Compat::ToPublicHandle(cpu, gpu, index);
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::GetCPUHandle(uint32_t index) const
+{
+    return MakeHandle(index);
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::GetGPUHandle(uint32_t index) const
+{
+    RHIDescriptorHandle handle = MakeHandle(index);
+    if (!m_shaderVisible)
+    {
+        handle.GPUHandle = 0;
+    }
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateRenderTargetView(
+    RHITexture& texture, uint32_t index, uint32_t mipLevel)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+
+    auto& native = static_cast<D3D12Texture&>(texture);
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+
+    D3D12_RENDER_TARGET_VIEW_DESC viewDesc{};
+    viewDesc.Format = D3D12Compat::ToDXGI(texture.GetFormat());
+    viewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+    viewDesc.Texture2D.MipSlice = mipLevel;
+    device->CreateRenderTargetView(
+        native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateDepthStencilView(
+    RHITexture& texture, uint32_t index)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+
+    auto& native = static_cast<D3D12Texture&>(texture);
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+
+    D3D12_DEPTH_STENCIL_VIEW_DESC viewDesc{};
+    viewDesc.Format = D3D12Compat::ToDXGI(texture.GetFormat());
+    viewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    viewDesc.Texture2D.MipSlice = 0;
+    device->CreateDepthStencilView(
+        native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
+    RHITexture& texture, uint32_t index)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+
+    auto& native = static_cast<D3D12Texture&>(texture);
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC viewDesc{};
+    viewDesc.Format = D3D12Compat::ToShaderResourceFormat(texture.GetFormat());
+    viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    viewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    viewDesc.Texture2D.MipLevels = 1;
+    device->CreateShaderResourceView(
+        native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateConstantBufferView(
+    RHIBuffer& buffer, uint32_t index,
+    uint64_t offsetInBytes, uint64_t sizeInBytes)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid || !buffer.IsCPUAccessible())
+    {
+        return {};
+    }
+
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+
+    const uint64_t available = buffer.GetSizeInBytes() > offsetInBytes
+        ? buffer.GetSizeInBytes() - offsetInBytes
+        : 0;
+    if (available == 0)
+    {
+        return {};
+    }
+
+    const uint64_t viewSize = sizeInBytes > 0 ? sizeInBytes : available;
+    D3D12_CONSTANT_BUFFER_VIEW_DESC viewDesc{};
+    viewDesc.BufferLocation = native.GetNativeResource()->GetGPUVirtualAddress() + offsetInBytes;
+    viewDesc.SizeInBytes = static_cast<UINT>((viewSize + 255ULL) & ~255ULL);
+
+    device->CreateConstantBufferView(&viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+} // namespace Aether::RHI

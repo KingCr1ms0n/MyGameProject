@@ -7,6 +7,14 @@
 #include <dxgidebug.h>
 
 #include "Core/Logging/Log.h"
+#include "RHI/D3D12/Buffer/D3D12Buffer.h"
+#include "RHI/D3D12/CommandList/D3D12CommandList.h"
+#include "RHI/D3D12/CommandQueue/D3D12CommandQueue.h"
+#include "RHI/D3D12/Descriptor/D3D12DescriptorHeap.h"
+#include "RHI/D3D12/Fence/D3D12Fence.h"
+#include "RHI/D3D12/Pipeline/D3D12Pipeline.h"
+#include "RHI/D3D12/SwapChain/D3D12SwapChain.h"
+#include "RHI/D3D12/Texture/D3D12Texture.h"
 
 namespace Aether::RHI
 {
@@ -20,15 +28,15 @@ constexpr D3D_FEATURE_LEVEL kFeatureLevels[] = {
     D3D_FEATURE_LEVEL_11_0
 };
 
-const char* FeatureLevelName(D3D_FEATURE_LEVEL level)
+const char* FeatureLevelName(RHIFeatureLevel level)
 {
     switch (level)
     {
-    case D3D_FEATURE_LEVEL_12_1: return "12_1";
-    case D3D_FEATURE_LEVEL_12_0: return "12_0";
-    case D3D_FEATURE_LEVEL_11_1: return "11_1";
-    case D3D_FEATURE_LEVEL_11_0: return "11_0";
-    default: return "unknown";
+    case RHIFeatureLevel::Level12_1: return "12_1";
+    case RHIFeatureLevel::Level12_0: return "12_0";
+    case RHIFeatureLevel::Level11_1: return "11_1";
+    case RHIFeatureLevel::Level11_0:
+    default: return "11_0";
     }
 }
 
@@ -139,13 +147,18 @@ bool D3D12Device::SelectAdapter()
     }
 
     m_adapter = bestAdapter;
-    m_adapterName = bestDesc.Description;
+    m_adapterName = ToUtf8(bestDesc.Description);
     m_dedicatedVideoMemory = bestDesc.DedicatedVideoMemory;
     return true;
 }
 
 bool D3D12Device::Initialize()
 {
+    if (m_initialized)
+    {
+        return false;
+    }
+
     EnableDebugLayer();
 
     const UINT factoryFlags = m_debugLayerEnabled ? DXGI_CREATE_FACTORY_DEBUG : 0;
@@ -157,6 +170,7 @@ bool D3D12Device::Initialize()
 
     if (!SelectAdapter())
     {
+        Shutdown();
         return false;
     }
 
@@ -166,7 +180,14 @@ bool D3D12Device::Initialize()
         if (SUCCEEDED(D3D12CreateDevice(
                 m_adapter.Get(), level, IID_PPV_ARGS(&m_device))))
         {
-            m_featureLevel = level;
+            switch (level)
+            {
+            case D3D_FEATURE_LEVEL_12_1: m_featureLevel = RHIFeatureLevel::Level12_1; break;
+            case D3D_FEATURE_LEVEL_12_0: m_featureLevel = RHIFeatureLevel::Level12_0; break;
+            case D3D_FEATURE_LEVEL_11_1: m_featureLevel = RHIFeatureLevel::Level11_1; break;
+            case D3D_FEATURE_LEVEL_11_0:
+            default: m_featureLevel = RHIFeatureLevel::Level11_0; break;
+            }
             created = true;
             break;
         }
@@ -175,15 +196,16 @@ bool D3D12Device::Initialize()
     if (!created)
     {
         AETHER_LOG_ERROR("D3D12", "D3D12CreateDevice failed for all supported feature levels");
+        Shutdown();
         return false;
     }
 
     m_device.As(&m_infoQueue);
+    m_initialized = true;
 
-    AETHER_LOG_INFO("D3D12", "Adapter: ", ToUtf8(m_adapterName),
+    AETHER_LOG_INFO("D3D12", "Adapter: ", m_adapterName,
         " (dedicated VRAM = ", m_dedicatedVideoMemory / (1024ULL * 1024ULL), " MB)");
     AETHER_LOG_INFO("D3D12", "Feature Level: ", FeatureLevelName(m_featureLevel));
-
     return true;
 }
 
@@ -233,6 +255,7 @@ uint32_t D3D12Device::FlushDebugMessages()
         m_infoQueue->ClearStoredMessages();
     }
 
+    m_totalDebugErrors += errorCount;
     return errorCount;
 }
 
@@ -257,6 +280,72 @@ void D3D12Device::Shutdown()
 
     m_debugLayerEnabled = false;
     m_gpuBasedValidation = false;
+    m_initialized = false;
+}
+
+std::unique_ptr<RHICommandQueue> D3D12Device::CreateCommandQueue(RHICommandQueueType type)
+{
+    auto queue = std::make_unique<D3D12CommandQueue>();
+    return queue->Initialize(m_device.Get(), type) ? std::move(queue) : nullptr;
+}
+
+std::unique_ptr<RHICommandList> D3D12Device::CreateCommandList(RHICommandQueueType type)
+{
+    auto list = std::make_unique<D3D12CommandList>();
+    return list->Initialize(m_device.Get(), type) ? std::move(list) : nullptr;
+}
+
+std::unique_ptr<RHISwapChain> D3D12Device::CreateSwapChain(
+    RHICommandQueue& presentingQueue,
+    void* nativeWindow,
+    uint32_t width,
+    uint32_t height,
+    uint32_t bufferCount)
+{
+    auto& nativeQueue = static_cast<D3D12CommandQueue&>(presentingQueue);
+    auto swapChain = std::make_unique<D3D12SwapChain>();
+    return swapChain->Initialize(*this, nativeQueue, nativeWindow, width, height, bufferCount)
+        ? std::move(swapChain)
+        : nullptr;
+}
+
+std::unique_ptr<RHIFence> D3D12Device::CreateFence()
+{
+    auto fence = std::make_unique<D3D12Fence>();
+    return fence->Initialize(m_device.Get()) ? std::move(fence) : nullptr;
+}
+
+std::unique_ptr<RHIBuffer> D3D12Device::CreateBuffer(const RHIBufferDesc& desc)
+{
+    auto buffer = std::make_unique<D3D12Buffer>();
+    return buffer->Initialize(m_device.Get(), desc) ? std::move(buffer) : nullptr;
+}
+
+std::unique_ptr<RHITexture> D3D12Device::CreateTexture(const RHITextureDesc& desc)
+{
+    auto texture = std::make_unique<D3D12Texture>();
+    return texture->Initialize(m_device.Get(), desc) ? std::move(texture) : nullptr;
+}
+
+std::unique_ptr<RHIDescriptorHeap> D3D12Device::CreateDescriptorHeap(
+    const RHIDescriptorHeapDesc& desc)
+{
+    auto heap = std::make_unique<D3D12DescriptorHeap>();
+    return heap->Initialize(m_device.Get(), desc) ? std::move(heap) : nullptr;
+}
+
+std::unique_ptr<RHIRootSignature> D3D12Device::CreateRootSignature(
+    const RHIRootSignatureDesc& desc)
+{
+    auto signature = std::make_unique<D3D12RootSignature>();
+    return signature->Initialize(m_device.Get(), desc) ? std::move(signature) : nullptr;
+}
+
+std::unique_ptr<RHIPipelineState> D3D12Device::CreateGraphicsPipeline(
+    const RHIGraphicsPipelineDesc& desc)
+{
+    auto pipeline = std::make_unique<D3D12PipelineState>();
+    return pipeline->Initialize(m_device.Get(), desc) ? std::move(pipeline) : nullptr;
 }
 
 } // namespace Aether::RHI

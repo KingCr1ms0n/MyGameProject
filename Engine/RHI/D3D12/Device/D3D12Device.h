@@ -4,29 +4,52 @@
 #include <d3d12.h>
 #include <dxgi1_6.h>
 #include <dxgidebug.h>
+#include <memory>
 #include <string>
 #include <wrl/client.h>
+
+#include "RHI/RHIDevice.h"
 
 namespace Aether::RHI
 {
 
-class D3D12Device
+class D3D12Device final : public RHIDevice
 {
 public:
-    bool Initialize();
-    void Shutdown();
+    bool Initialize() override;
+    void Shutdown() override;
+    bool IsInitialized() const override { return m_initialized; }
 
-    ID3D12Device* GetDevice() const { return m_device.Get(); }
-    IDXGIFactory2* GetFactory() const { return m_factory.Get(); }
-    D3D_FEATURE_LEVEL GetFeatureLevel() const { return m_featureLevel; }
-    const std::wstring& GetAdapterName() const { return m_adapterName; }
-    uint64_t GetDedicatedVideoMemory() const { return m_dedicatedVideoMemory; }
-    bool IsDebugLayerEnabled() const { return m_debugLayerEnabled; }
+    RHIBackend GetBackend() const override { return RHIBackend::D3D12; }
+    RHIFeatureLevel GetFeatureLevel() const override { return m_featureLevel; }
+    std::string GetAdapterName() const override { return m_adapterName; }
+    uint64_t GetDedicatedVideoMemory() const override { return m_dedicatedVideoMemory; }
+    bool IsDebugLayerEnabled() const override { return m_debugLayerEnabled; }
+    uint32_t GetDebugErrorCount() const override { return m_totalDebugErrors; }
+    uint32_t FlushDebugMessages() override;
+
+    std::unique_ptr<RHICommandQueue> CreateCommandQueue(RHICommandQueueType type) override;
+    std::unique_ptr<RHICommandList> CreateCommandList(RHICommandQueueType type) override;
+    std::unique_ptr<RHISwapChain> CreateSwapChain(
+        RHICommandQueue& presentingQueue,
+        void* nativeWindow,
+        uint32_t width,
+        uint32_t height,
+        uint32_t bufferCount) override;
+    std::unique_ptr<RHIFence> CreateFence() override;
+    std::unique_ptr<RHIBuffer> CreateBuffer(const RHIBufferDesc& desc) override;
+    std::unique_ptr<RHITexture> CreateTexture(const RHITextureDesc& desc) override;
+    std::unique_ptr<RHIDescriptorHeap> CreateDescriptorHeap(
+        const RHIDescriptorHeapDesc& desc) override;
+    std::unique_ptr<RHIRootSignature> CreateRootSignature(
+        const RHIRootSignatureDesc& desc) override;
+    std::unique_ptr<RHIPipelineState> CreateGraphicsPipeline(
+        const RHIGraphicsPipelineDesc& desc) override;
+
+    // Backend-internal accessors used by D3D12 resource implementations.
+    ID3D12Device* GetNativeDevice() const { return m_device.Get(); }
+    IDXGIFactory2* GetNativeFactory() const { return m_factory.Get(); }
     bool IsGpuBasedValidationEnabled() const { return m_gpuBasedValidation; }
-
-    // Drains the D3D12 Info Queue into the log.
-    // Returns the count of Corruption/Error messages.
-    uint32_t FlushDebugMessages();
 
 private:
     bool EnableDebugLayer();
@@ -40,11 +63,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Device> m_device;
     Microsoft::WRL::ComPtr<ID3D12InfoQueue> m_infoQueue;
 
-    D3D_FEATURE_LEVEL m_featureLevel = D3D_FEATURE_LEVEL_11_0;
-    std::wstring m_adapterName;
+    RHIFeatureLevel m_featureLevel = RHIFeatureLevel::Level11_0;
+    std::string m_adapterName;
     uint64_t m_dedicatedVideoMemory = 0;
+    uint32_t m_totalDebugErrors = 0;
     bool m_debugLayerEnabled = false;
     bool m_gpuBasedValidation = false;
+    bool m_initialized = false;
 };
 
 } // namespace Aether::RHI

@@ -22,13 +22,26 @@ Application::Application(std::wstring_view title, int width, int height)
 
 bool Application::OnInit()
 {
-    if (!m_rhi.Initialize(m_window))
+    // The application layer only selects a backend through the RHI factory;
+    // no concrete D3D12 type is referenced here.
+    m_device = RHI::RHICreateDevice(RHI::RHIBackend::D3D12);
+    if (!m_device)
     {
-        AETHER_LOG_ERROR("Application", "Failed to initialize D3D12 RHI");
+        AETHER_LOG_ERROR("Application", "Failed to create RHI device");
         return false;
     }
 
-    AETHER_LOG_INFO("Application", "Initialized");
+    if (!m_rhi.Initialize(
+            *m_device, m_window.GetHandle(),
+            static_cast<uint32_t>(m_window.GetWidth()),
+            static_cast<uint32_t>(m_window.GetHeight())))
+    {
+        AETHER_LOG_ERROR("Application", "Failed to initialize RHI context");
+        return false;
+    }
+
+    AETHER_LOG_INFO("Application", "Initialized (adapter = ",
+        m_device->GetAdapterName(), ")");
     return true;
 }
 
@@ -42,13 +55,16 @@ void Application::OnUpdate(float /*deltaTime*/)
         return;
     }
 
-    m_rhi.BeginFrame(kClearColor);
-    m_rhi.EndFrame();
+    if (m_rhi.BeginFrame(kClearColor))
+    {
+        m_rhi.EndFrame();
+    }
 }
 
 void Application::OnShutdown()
 {
     m_rhi.Shutdown();
+    m_device.reset();
     AETHER_LOG_INFO("Application", "Shutdown");
 }
 

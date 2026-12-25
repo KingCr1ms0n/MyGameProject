@@ -37,3 +37,7 @@ Esc 或关闭窗口退出；Resize、最小化/恢复应无异常。
 
 GoogleTest 以源码形式固定在 `ThirdParty/googletest-1.17.0`。升级版本时需同步更新本目录、
 `CMakeLists.txt` 与 `README.md` 的依赖表。
+
+Stage 3 的集成测试使用 Windows SDK 自带的 `dxc.exe`（自动查找 `D:\Windows Kits\10\bin\10.0.26100.0\x64`）
+编译 `Tests/IntegrationTests/Shaders/RHIStage3Test.hlsl`，产物写入 `Build/vs2026-debug/Generated/`。
+该着色器仅用于测试 PSO 创建，不属于引擎 Shader 编译模块（Stage 4 实现）。

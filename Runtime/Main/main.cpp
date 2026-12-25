@@ -8,14 +8,14 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 2", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 3", 1280, 720)
     {
     }
 
 protected:
     bool OnInit() override
     {
-        AETHER_LOG_INFO("Runtime", "AetherRuntime started (Stage 2: DX12 clear screen)");
+        AETHER_LOG_INFO("Runtime", "AetherRuntime started (Stage 3: RHI abstraction)");
         return Application::OnInit();
     }
 

@@ -63,20 +63,37 @@ target_link_libraries(AetherPlatform
 )
 
 # -----------------------------------------------------------------------------
-# AetherRHI: DirectX 12 backend (Stage 2)
+# AetherRHIInterface: backend-neutral RHI contracts (no D3D12 headers)
 # -----------------------------------------------------------------------------
-add_library(AetherRHI STATIC
-    Engine/RHI/D3D12/Device/D3D12Device.cpp
-    Engine/RHI/D3D12/SwapChain/D3D12SwapChain.cpp
-    Engine/RHI/D3D12/D3D12Context.cpp
+add_library(AetherRHIInterface INTERFACE)
+
+target_include_directories(AetherRHIInterface
+    INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/Engine
 )
 
-target_include_directories(AetherRHI
+# -----------------------------------------------------------------------------
+# AetherRHID3D12: DirectX 12 implementation of the RHI interfaces (Stage 3)
+# -----------------------------------------------------------------------------
+add_library(AetherRHID3D12 STATIC
+    Engine/RHI/D3D12/D3D12Backend.cpp
+    Engine/RHI/D3D12/Device/D3D12Device.cpp
+    Engine/RHI/D3D12/SwapChain/D3D12SwapChain.cpp
+    Engine/RHI/D3D12/CommandQueue/D3D12CommandQueue.cpp
+    Engine/RHI/D3D12/CommandList/D3D12CommandList.cpp
+    Engine/RHI/D3D12/Buffer/D3D12Buffer.cpp
+    Engine/RHI/D3D12/Texture/D3D12Texture.cpp
+    Engine/RHI/D3D12/Fence/D3D12Fence.cpp
+    Engine/RHI/D3D12/Descriptor/D3D12DescriptorHeap.cpp
+    Engine/RHI/D3D12/Pipeline/D3D12Pipeline.cpp
+)
+
+target_include_directories(AetherRHID3D12
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
 )
 
-target_link_libraries(AetherRHI
+target_link_libraries(AetherRHID3D12
     PUBLIC
+        AetherRHIInterface
         AetherCore
         AetherPlatform
         d3d12
@@ -85,7 +102,27 @@ target_link_libraries(AetherRHI
 )
 
 # -----------------------------------------------------------------------------
-# AetherApplication: engine lifecycle orchestration
+# AetherRHI: factory and backend-neutral frame orchestration
+# -----------------------------------------------------------------------------
+add_library(AetherRHI STATIC
+    Engine/RHI/RHIFactory.cpp
+    Engine/RHI/RHIContext.cpp
+)
+
+target_include_directories(AetherRHI
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherRHI
+    PUBLIC
+        AetherRHIInterface
+        AetherCore
+    PRIVATE
+        AetherRHID3D12
+)
+
+# -----------------------------------------------------------------------------
+# AetherApplication: engine lifecycle orchestration (no D3D12 dependency)
 # -----------------------------------------------------------------------------
 add_library(AetherApplication STATIC
     Engine/Core/Application/Application.cpp
@@ -103,7 +140,7 @@ target_link_libraries(AetherApplication
 )
 
 # -----------------------------------------------------------------------------
-# Applications (console subsystem during Stage 0-2 so logs are visible)
+# Applications (console subsystem during Stage 0-3 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
     Editor/Main/main.cpp
@@ -148,7 +185,7 @@ if(AETHER_BUILD_TESTS)
 
     add_executable(AetherIntegrationTests
         Tests/IntegrationTests/WindowIntegrationTest.cpp
-        Tests/IntegrationTests/D3D12IntegrationTest.cpp
+        Tests/IntegrationTests/RHIIntegrationTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
@@ -158,6 +195,34 @@ if(AETHER_BUILD_TESTS)
             AetherRHI
             GTest::gtest_main
     )
+
+    # Test-only shader bytecode so Stage 3 can validate PSO creation for real.
+    find_program(DXC_EXECUTABLE dxc
+        PATHS
+            "D:/Windows Kits/10/bin/10.0.26100.0/x64"
+            "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
+    )
+    if(DXC_EXECUTABLE)
+        set(TEST_SHADER_SRC "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/RHIStage3Test.hlsl")
+        set(TEST_VS_CSO "${CMAKE_BINARY_DIR}/Generated/RHIStage3TestVS.cso")
+        set(TEST_PS_CSO "${CMAKE_BINARY_DIR}/Generated/RHIStage3TestPS.cso")
+
+        add_custom_command(
+            OUTPUT "${TEST_VS_CSO}" "${TEST_PS_CSO}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/Generated"
+            COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TEST_VS_CSO}" "${TEST_SHADER_SRC}"
+            COMMAND "${DXC_EXECUTABLE}" -T ps_6_0 -E PSMain -Fo "${TEST_PS_CSO}" "${TEST_SHADER_SRC}"
+            DEPENDS "${TEST_SHADER_SRC}"
+            COMMENT "Compiling Stage 3 RHI test shaders with dxc"
+        )
+        add_custom_target(AetherTestShaders DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}")
+        add_dependencies(AetherIntegrationTests AetherTestShaders)
+        target_compile_definitions(AetherIntegrationTests
+            PRIVATE
+                AETHER_TEST_VS_PATH="${TEST_VS_CSO}"
+                AETHER_TEST_PS_PATH="${TEST_PS_CSO}"
+        )
+    endif()
 
     include(GoogleTest)
     gtest_discover_tests(AetherUnitTests)

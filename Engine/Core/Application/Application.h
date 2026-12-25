@@ -1,11 +1,13 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
 
 #include "Platform/Windows/Input/WindowsInput.h"
 #include "Platform/Windows/Win32Window.h"
-#include "RHI/D3D12/D3D12Context.h"
+#include "RHI/RHIContext.h"
+#include "RHI/RHIDevice.h"
 
 namespace Aether
 {
@@ -28,7 +30,8 @@ protected:
 
     Win32Window& GetWindow() { return m_window; }
     Input::WindowsInput& GetInput() { return m_input; }
-    RHI::D3D12Context& GetRHI() { return m_rhi; }
+    RHI::RHIContext& GetRHI() { return m_rhi; }
+    RHI::RHIDevice& GetDevice() { return *m_device; }
 
 private:
     std::wstring m_title;
@@ -36,7 +39,8 @@ private:
     int m_height;
     Input::WindowsInput m_input;
     Win32Window m_window;
-    RHI::D3D12Context m_rhi;
+    std::unique_ptr<RHI::RHIDevice> m_device;
+    RHI::RHIContext m_rhi;
 };
 
 } // namespace Aether

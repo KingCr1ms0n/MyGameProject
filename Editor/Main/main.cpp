@@ -8,14 +8,14 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 2", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 3", 1280, 720)
     {
     }
 
 protected:
     bool OnInit() override
     {
-        AETHER_LOG_INFO("Editor", "AetherEditor started (Stage 2: DX12 clear screen)");
+        AETHER_LOG_INFO("Editor", "AetherEditor started (Stage 3: RHI abstraction)");
         return Application::OnInit();
     }
 

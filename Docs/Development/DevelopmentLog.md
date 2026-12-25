@@ -22,3 +22,13 @@
 - `Application` 接入 D3D12 清屏与窗口尺寸变化检测；窗口 Resize 前先 `WaitForGPU()` 再重建 SwapChain。
 - 修复：`CreateSwapChainForHwnd` 在 D3D12 下必须传 CommandQueue 而非 `ID3D12Device`（原返回 `DXGI_ERROR_INVALID_CALL`）；`wstring→string` 转换改用 `WideCharToMultiByte` 消除 C4244 警告；初始化中途失败的清理路径统一走 `Shutdown()`。
 - 验收（Debug + Release 均零警告编译）：`ctest` 8/8 通过，其中 DX12 集成测试在 Debug Layer + GPU-Based Validation 下完成 60 帧渲染、两次 Resize（1280×720→960×540→1280×720）与关闭，严重错误计数 0；Editor/Runtime 实机启动、窗口 Resize、WM_CLOSE 退出码 0；Adapter 选中 RTX 4070 SUPER（11997 MB），Feature Level 12_1，无 Debug Layer 警告或资源泄漏报错。
+
+## 2026-12-25 — Stage 3：RHI 基础架构
+
+- 新增 `Engine/RHI/*.h` 后端中立接口层：`RHIDevice`、`RHICommandQueue`、`RHICommandList`、`RHIBuffer`、`RHITexture`、`RHISwapChain`、`RHIFence`、`RHIDescriptorHeap`、`RHIRootSignature`、`RHIPipelineState`、`RHIResource` 与 `RHITypes`，公共头文件零 D3D12 类型。
+- 将 Stage 2 实现重构为 `AetherRHID3D12` 后端库：Device/Queue/CommandList/Buffer/Texture/SwapChain/Fence/DescriptorHeap/Pipeline 均为接口的真实实现，提供 `RHICreateD3D12Device()` 独立创建销毁入口。
+- 新增 `AetherRHIInterface`（INTERFACE 库）与 `AetherRHI`（`RHIFactory.cpp` + `RHIContext.cpp`），`AetherRHI` PRIVATE 链接后端，使 `AetherApplication`、`RHIContext` 与后续 Renderer 不依赖具体 DX12 类型。
+- 删除 Stage 2 的 `D3D12Context.h/.cpp` 与 `D3D12IntegrationTest.cpp`，由后端中立的 `RHIContext` 与 `RHIIntegrationTest.cpp` 替代。
+- 集成测试引入 dxc 编译的最小 HLSL 测试着色器（仅测试资产），验证真实 PSO 创建、顶点缓冲上传、资源屏障、描述符视图与绘制。
+- 修复记录：Debug Layer / GPU-Based Validation 捕获两处真实缺陷——`D3D12_GRAPHICS_PIPELINE_STATE_DESC::SampleMask` 未设为 `0xFFFFFFFF` 导致混合警告，以及 PSO 绑定后未调用 `IASetPrimitiveTopology` 导致 `D3D_PRIMITIVE_TOPOLOGY_UNDEFINED` 错误；另补齐 `RHIFormat::R16_UINT`、修正 `D3D12_RESOURCE_DESC` 构造方式与根签名参数结构。
+- 验收（Debug + Release 均零警告编译）：`ctest` 9/9 通过，含 `BackendIndependentCreateAndDestroy`（两次独立后端实例创建销毁）与 `FrameLoopResizeAndFullPipeline`（30 帧真实绘制 + 两次 Resize + 完整资源生命周期），Debug Layer 严重错误 0 且无警告；Editor/Runtime 实机启动、Resize 与 WM_CLOSE 退出码 0。

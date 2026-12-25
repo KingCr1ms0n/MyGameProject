@@ -1,0 +1,70 @@
+#pragma once
+
+#include <cstdint>
+
+#include "RHI/RHITypes.h"
+
+namespace Aether::RHI
+{
+
+class RHIBuffer;
+class RHIDescriptorHeap;
+class RHIPipelineState;
+class RHIResource;
+class RHIRootSignature;
+
+class RHICommandList
+{
+public:
+    virtual ~RHICommandList() = default;
+    RHICommandList() = default;
+    RHICommandList(const RHICommandList&) = delete;
+    RHICommandList& operator=(const RHICommandList&) = delete;
+
+    // Resets both the internal command allocator and the command list.
+    // Caller must guarantee the GPU has finished with the previous recording.
+    virtual bool Reset() = 0;
+    virtual bool Close() = 0;
+
+    // Explicit resource state transition; Stage 7 Render Graph will emit these.
+    virtual void TransitionBarrier(
+        RHIResource& resource, RHIResourceState before, RHIResourceState after) = 0;
+
+    virtual void ClearRenderTarget(RHIDescriptorHandle rtv, const float color[4]) = 0;
+    virtual void ClearDepthStencil(
+        RHIDescriptorHandle dsv, float depth, uint8_t stencil = 0) = 0;
+    virtual void SetRenderTarget(
+        RHIDescriptorHandle rtv, RHIDescriptorHandle dsv = {}) = 0;
+    virtual void SetViewport(
+        float x, float y, float width, float height,
+        float minDepth = 0.0f, float maxDepth = 1.0f) = 0;
+    virtual void SetScissorRect(
+        int32_t left, int32_t top, int32_t right, int32_t bottom) = 0;
+
+    virtual void SetPipelineState(RHIPipelineState& pipelineState) = 0;
+    virtual void SetRootSignature(RHIRootSignature& rootSignature) = 0;
+    virtual void SetDescriptorHeap(RHIDescriptorHeap& heap, uint32_t slot = 0) = 0;
+    virtual void SetVertexBuffer(uint32_t slot, RHIBuffer& buffer, uint64_t offset = 0) = 0;
+    virtual void SetIndexBuffer(
+        RHIBuffer& buffer, uint64_t offset = 0,
+        RHIFormat indexFormat = RHIFormat::R32_UINT) = 0;
+    virtual void SetGraphicsRootConstantBuffer(
+        uint32_t parameterIndex, RHIBuffer& buffer, uint64_t offset = 0) = 0;
+    virtual void SetGraphicsRootDescriptorTable(
+        uint32_t parameterIndex, RHIDescriptorHeap& heap,
+        uint32_t descriptorOffset = 0) = 0;
+
+    virtual void Draw(
+        uint32_t vertexCount, uint32_t instanceCount = 1,
+        uint32_t firstVertex = 0, uint32_t firstInstance = 0) = 0;
+    virtual void DrawIndexed(
+        uint32_t indexCount, uint32_t instanceCount = 1,
+        uint32_t firstIndex = 0, int32_t baseVertex = 0,
+        uint32_t firstInstance = 0) = 0;
+    virtual void CopyBuffer(
+        RHIBuffer& destination, uint64_t destinationOffset,
+        const RHIBuffer& source, uint64_t sourceOffset,
+        uint64_t sizeInBytes) = 0;
+};
+
+} // namespace Aether::RHI

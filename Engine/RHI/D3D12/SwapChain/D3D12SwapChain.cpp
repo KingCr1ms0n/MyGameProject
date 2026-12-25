@@ -3,19 +3,21 @@
 #include <dxgi1_6.h>
 
 #include "Core/Logging/Log.h"
+#include "RHI/D3D12/D3D12Compat.h"
 
 namespace Aether::RHI
 {
 
 bool D3D12SwapChain::Initialize(
     D3D12Device& device,
-    ID3D12CommandQueue* commandQueue,
-    HWND hwnd,
+    D3D12CommandQueue& commandQueue,
+    void* nativeWindow,
     uint32_t width,
     uint32_t height,
     uint32_t bufferCount)
 {
-    if (!commandQueue || !hwnd || width == 0 || height == 0 ||
+    const HWND hwnd = static_cast<HWND>(nativeWindow);
+    if (!hwnd || width == 0 || height == 0 ||
         bufferCount == 0 || bufferCount > kMaxBackBuffers)
     {
         return false;
@@ -24,7 +26,7 @@ bool D3D12SwapChain::Initialize(
     DXGI_SWAP_CHAIN_DESC1 desc{};
     desc.Width = width;
     desc.Height = height;
-    desc.Format = m_format;
+    desc.Format = D3D12Compat::ToDXGI(m_format);
     desc.SampleDesc.Count = 1;
     desc.SampleDesc.Quality = 0;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -35,8 +37,8 @@ bool D3D12SwapChain::Initialize(
 
     Microsoft::WRL::ComPtr<IDXGISwapChain1> swapChain1;
     // D3D12 requires the presenting CommandQueue, not the ID3D12Device.
-    const HRESULT hr = device.GetFactory()->CreateSwapChainForHwnd(
-        commandQueue, hwnd, &desc, nullptr, nullptr, &swapChain1);
+    const HRESULT hr = device.GetNativeFactory()->CreateSwapChainForHwnd(
+        commandQueue.GetNativeQueue(), hwnd, &desc, nullptr, nullptr, &swapChain1);
     if (FAILED(hr))
     {
         AETHER_LOG_ERROR("D3D12", "CreateSwapChainForHwnd failed (hr=0x", std::hex,
@@ -50,26 +52,22 @@ bool D3D12SwapChain::Initialize(
         return false;
     }
 
-    D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
-    heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    heapDesc.NumDescriptors = bufferCount;
-    heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
-    heapDesc.NodeMask = 0;
-
-    if (FAILED(device.GetDevice()->CreateDescriptorHeap(
-            &heapDesc, IID_PPV_ARGS(&m_rtvHeap))))
+    m_rtvHeap = std::make_unique<D3D12DescriptorHeap>();
+    RHIDescriptorHeapDesc heapDesc{};
+    heapDesc.Type = RHIDescriptorHeapType::RTV;
+    heapDesc.Capacity = bufferCount;
+    heapDesc.ShaderVisible = false;
+    if (!m_rtvHeap->Initialize(device.GetNativeDevice(), heapDesc))
     {
         AETHER_LOG_ERROR("D3D12", "Failed to create RTV descriptor heap");
         return false;
     }
 
-    m_rtvDescriptorSize = device.GetDevice()->GetDescriptorHandleIncrementSize(
-        D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     m_width = width;
     m_height = height;
     m_bufferCount = bufferCount;
 
-    if (!CreateRenderTargetViews())
+    if (!CreateBackBufferViews())
     {
         return false;
     }
@@ -79,45 +77,52 @@ bool D3D12SwapChain::Initialize(
     return true;
 }
 
-bool D3D12SwapChain::CreateRenderTargetViews()
+bool D3D12SwapChain::CreateBackBufferViews()
 {
     if (!m_swapChain || !m_rtvHeap)
     {
         return false;
     }
 
-    ID3D12Device* device = nullptr;
-    m_swapChain->GetDevice(IID_PPV_ARGS(&device));
-    if (!device)
-    {
-        return false;
-    }
-
-    D3D12_CPU_DESCRIPTOR_HANDLE handle = m_rtvHeap->GetCPUDescriptorHandleForHeapStart();
     for (uint32_t i = 0; i < m_bufferCount; ++i)
     {
-        if (FAILED(m_swapChain->GetBuffer(i, IID_PPV_ARGS(&m_backBuffers[i]))))
+        Microsoft::WRL::ComPtr<ID3D12Resource> buffer;
+        if (FAILED(m_swapChain->GetBuffer(i, IID_PPV_ARGS(&buffer))))
         {
             AETHER_LOG_ERROR("D3D12", "Failed to get swap chain buffer ", i);
-            device->Release();
+            ReleaseBackBuffers();
             return false;
         }
 
-        m_rtvHandles[i] = handle;
-        device->CreateRenderTargetView(m_backBuffers[i].Get(), nullptr, m_rtvHandles[i]);
-        handle.ptr += m_rtvDescriptorSize;
-    }
+        RHITextureDesc textureDesc{};
+        textureDesc.Width = m_width;
+        textureDesc.Height = m_height;
+        textureDesc.Format = m_format;
+        textureDesc.Usage = RHITextureUsage::RenderTarget;
+        textureDesc.InitialState = RHIResourceState::Present;
 
-    device->Release();
+        auto texture = std::make_unique<D3D12Texture>();
+        if (!texture->InitializeFromResource(buffer, textureDesc))
+        {
+            ReleaseBackBuffers();
+            return false;
+        }
+
+        if (!m_rtvHeap->CreateRenderTargetView(*texture, i).Valid)
+        {
+            ReleaseBackBuffers();
+            return false;
+        }
+        m_backBuffers[i] = std::move(texture);
+    }
     return true;
 }
 
-void D3D12SwapChain::ReleaseRenderTargets()
+void D3D12SwapChain::ReleaseBackBuffers()
 {
     for (uint32_t i = 0; i < kMaxBackBuffers; ++i)
     {
-        m_backBuffers[i].Reset();
-        m_rtvHandles[i] = {};
+        m_backBuffers[i].reset();
     }
 }
 
@@ -134,10 +139,10 @@ bool D3D12SwapChain::Resize(uint32_t width, uint32_t height)
     }
 
     // Caller must wait for the GPU before resizing buffers.
-    ReleaseRenderTargets();
+    ReleaseBackBuffers();
 
     const HRESULT hr = m_swapChain->ResizeBuffers(
-        m_bufferCount, width, height, m_format, 0);
+        m_bufferCount, width, height, D3D12Compat::ToDXGI(m_format), 0);
     if (FAILED(hr))
     {
         AETHER_LOG_ERROR("D3D12", "ResizeBuffers failed (hr=0x", std::hex,
@@ -148,7 +153,7 @@ bool D3D12SwapChain::Resize(uint32_t width, uint32_t height)
     m_width = width;
     m_height = height;
 
-    if (!CreateRenderTargetViews())
+    if (!CreateBackBufferViews())
     {
         return false;
     }
@@ -173,29 +178,24 @@ bool D3D12SwapChain::Present(uint32_t syncInterval)
     return true;
 }
 
-ID3D12Resource* D3D12SwapChain::GetBackBuffer(uint32_t index) const
-{
-    return index < m_bufferCount ? m_backBuffers[index].Get() : nullptr;
-}
-
-D3D12_CPU_DESCRIPTOR_HANDLE D3D12SwapChain::GetBackBufferView(uint32_t index) const
-{
-    return index < m_bufferCount ? m_rtvHandles[index] : D3D12_CPU_DESCRIPTOR_HANDLE{};
-}
-
-uint32_t D3D12SwapChain::GetCurrentBackBufferIndex() const
+uint32_t D3D12SwapChain::GetCurrentBackBufferIndex()
 {
     return m_swapChain ? m_swapChain->GetCurrentBackBufferIndex() : 0;
 }
 
-void D3D12SwapChain::Shutdown()
+RHITexture& D3D12SwapChain::GetBackBuffer(uint32_t index)
 {
-    ReleaseRenderTargets();
-    m_rtvHeap.Reset();
-    m_swapChain.Reset();
-    m_width = 0;
-    m_height = 0;
-    m_bufferCount = 0;
+    static D3D12Texture nullTexture;
+    return index < m_bufferCount && m_backBuffers[index]
+        ? *m_backBuffers[index]
+        : nullTexture;
+}
+
+RHIDescriptorHandle D3D12SwapChain::GetBackBufferView(uint32_t index)
+{
+    return index < m_bufferCount && m_rtvHeap
+        ? m_rtvHeap->GetCPUHandle(index)
+        : RHIDescriptorHandle{};
 }
 
 } // namespace Aether::RHI

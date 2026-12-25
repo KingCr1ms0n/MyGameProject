@@ -1,0 +1,242 @@
+#include "RHI/D3D12/CommandList/D3D12CommandList.h"
+
+#include "Core/Logging/Log.h"
+#include "RHI/D3D12/Buffer/D3D12Buffer.h"
+#include "RHI/D3D12/D3D12Compat.h"
+#include "RHI/D3D12/D3D12ResourceAdapter.h"
+#include "RHI/D3D12/Descriptor/D3D12DescriptorHeap.h"
+#include "RHI/D3D12/Pipeline/D3D12Pipeline.h"
+
+namespace Aether::RHI
+{
+
+bool D3D12CommandList::Initialize(ID3D12Device* device, RHICommandQueueType type)
+{
+    if (!device)
+    {
+        return false;
+    }
+
+    m_type = type;
+    const D3D12_COMMAND_LIST_TYPE nativeType = D3D12Compat::ToCommandListType(type);
+
+    if (FAILED(device->CreateCommandAllocator(
+            nativeType, IID_PPV_ARGS(&m_allocator))))
+    {
+        AETHER_LOG_ERROR("D3D12", "Failed to create command allocator");
+        return false;
+    }
+
+    if (FAILED(device->CreateCommandList(
+            0, nativeType, m_allocator.Get(), nullptr, IID_PPV_ARGS(&m_list))))
+    {
+        AETHER_LOG_ERROR("D3D12", "Failed to create command list");
+        return false;
+    }
+
+    // A newly created command list starts open; close it so Reset() works.
+    if (FAILED(m_list->Close()))
+    {
+        AETHER_LOG_ERROR("D3D12", "Failed to close initial command list");
+        return false;
+    }
+    return true;
+}
+
+bool D3D12CommandList::Reset()
+{
+    if (FAILED(m_allocator->Reset()))
+    {
+        AETHER_LOG_ERROR("D3D12", "CommandAllocator::Reset failed");
+        return false;
+    }
+
+    if (FAILED(m_list->Reset(m_allocator.Get(), nullptr)))
+    {
+        AETHER_LOG_ERROR("D3D12", "CommandList::Reset failed");
+        return false;
+    }
+    return true;
+}
+
+bool D3D12CommandList::Close()
+{
+    if (FAILED(m_list->Close()))
+    {
+        AETHER_LOG_ERROR("D3D12", "CommandList::Close failed");
+        return false;
+    }
+    return true;
+}
+
+void D3D12CommandList::TransitionBarrier(
+    RHIResource& resource, RHIResourceState before, RHIResourceState after)
+{
+    auto* adapter = dynamic_cast<D3D12ResourceAdapter*>(&resource);
+    if (!adapter)
+    {
+        AETHER_LOG_ERROR("D3D12", "TransitionBarrier received a non-D3D12 resource");
+        return;
+    }
+
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+    barrier.Transition.pResource = adapter->GetNativeResource();
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore = D3D12Compat::ToResourceState(before);
+    barrier.Transition.StateAfter = D3D12Compat::ToResourceState(after);
+    m_list->ResourceBarrier(1, &barrier);
+}
+
+void D3D12CommandList::ClearRenderTarget(RHIDescriptorHandle rtv, const float color[4])
+{
+    m_list->ClearRenderTargetView(D3D12Compat::ToCPUHandle(rtv), color, 0, nullptr);
+}
+
+void D3D12CommandList::ClearDepthStencil(
+    RHIDescriptorHandle dsv, float depth, uint8_t stencil)
+{
+    m_list->ClearDepthStencilView(
+        D3D12Compat::ToCPUHandle(dsv), D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL,
+        depth, stencil, 0, nullptr);
+}
+
+void D3D12CommandList::SetRenderTarget(
+    RHIDescriptorHandle rtv, RHIDescriptorHandle dsv)
+{
+    const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = D3D12Compat::ToCPUHandle(rtv);
+    const D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsv.Valid
+        ? D3D12Compat::ToCPUHandle(dsv)
+        : D3D12_CPU_DESCRIPTOR_HANDLE{};
+    m_list->OMSetRenderTargets(
+        1, rtv.Valid ? &rtvHandle : nullptr,
+        FALSE, dsv.Valid ? &dsvHandle : nullptr);
+}
+
+void D3D12CommandList::SetViewport(
+    float x, float y, float width, float height, float minDepth, float maxDepth)
+{
+    D3D12_VIEWPORT viewport{};
+    viewport.TopLeftX = x;
+    viewport.TopLeftY = y;
+    viewport.Width = width;
+    viewport.Height = height;
+    viewport.MinDepth = minDepth;
+    viewport.MaxDepth = maxDepth;
+    m_list->RSSetViewports(1, &viewport);
+}
+
+void D3D12CommandList::SetScissorRect(
+    int32_t left, int32_t top, int32_t right, int32_t bottom)
+{
+    D3D12_RECT rect{};
+    rect.left = left;
+    rect.top = top;
+    rect.right = right;
+    rect.bottom = bottom;
+    m_list->RSSetScissorRects(1, &rect);
+}
+
+void D3D12CommandList::SetPipelineState(RHIPipelineState& pipelineState)
+{
+    auto& native = static_cast<D3D12PipelineState&>(pipelineState);
+    m_list->SetPipelineState(native.GetNativePipelineState());
+    m_list->IASetPrimitiveTopology(D3D12Compat::ToPrimitiveTopology(native.GetTopology()));
+    m_vertexStrideInBytes = native.GetVertexStrideInBytes();
+}
+
+void D3D12CommandList::SetRootSignature(RHIRootSignature& rootSignature)
+{
+    auto& native = static_cast<D3D12RootSignature&>(rootSignature);
+    m_list->SetGraphicsRootSignature(native.GetNativeRootSignature());
+}
+
+void D3D12CommandList::SetDescriptorHeap(RHIDescriptorHeap& heap, uint32_t slot)
+{
+    auto& native = static_cast<D3D12DescriptorHeap&>(heap);
+    ID3D12DescriptorHeap* heaps[] = { native.GetNativeHeap() };
+    if (slot == 0 && native.GetNativeType() == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
+    {
+        m_list->SetDescriptorHeaps(1, heaps);
+    }
+    else if (slot == 1 && native.GetNativeType() == D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER)
+    {
+        m_list->SetDescriptorHeaps(1, heaps);
+    }
+    else
+    {
+        AETHER_LOG_ERROR("D3D12", "Unsupported descriptor heap slot/type combination");
+    }
+}
+
+void D3D12CommandList::SetVertexBuffer(uint32_t slot, RHIBuffer& buffer, uint64_t offset)
+{
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    D3D12_VERTEX_BUFFER_VIEW view{};
+    view.BufferLocation = native.GetNativeResource()->GetGPUVirtualAddress() + offset;
+    view.SizeInBytes = static_cast<UINT>(native.GetSizeInBytes() - offset);
+    view.StrideInBytes = m_vertexStrideInBytes;
+    m_list->IASetVertexBuffers(slot, 1, &view);
+}
+
+void D3D12CommandList::SetIndexBuffer(
+    RHIBuffer& buffer, uint64_t offset, RHIFormat indexFormat)
+{
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    D3D12_INDEX_BUFFER_VIEW view{};
+    view.BufferLocation = native.GetNativeResource()->GetGPUVirtualAddress() + offset;
+    view.SizeInBytes = static_cast<UINT>(native.GetSizeInBytes() - offset);
+    view.Format = indexFormat == RHIFormat::R16_UINT
+        ? DXGI_FORMAT_R16_UINT
+        : DXGI_FORMAT_R32_UINT;
+    m_list->IASetIndexBuffer(&view);
+}
+
+void D3D12CommandList::SetGraphicsRootConstantBuffer(
+    uint32_t parameterIndex, RHIBuffer& buffer, uint64_t offset)
+{
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    m_list->SetGraphicsRootConstantBufferView(
+        parameterIndex,
+        native.GetNativeResource()->GetGPUVirtualAddress() + offset);
+}
+
+void D3D12CommandList::SetGraphicsRootDescriptorTable(
+    uint32_t parameterIndex, RHIDescriptorHeap& heap, uint32_t descriptorOffset)
+{
+    auto& native = static_cast<D3D12DescriptorHeap&>(heap);
+    const RHIDescriptorHandle handle = native.GetGPUHandle(descriptorOffset);
+    D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle{};
+    gpuHandle.ptr = handle.GPUHandle;
+    m_list->SetGraphicsRootDescriptorTable(parameterIndex, gpuHandle);
+}
+
+void D3D12CommandList::Draw(
+    uint32_t vertexCount, uint32_t instanceCount,
+    uint32_t firstVertex, uint32_t firstInstance)
+{
+    m_list->DrawInstanced(vertexCount, instanceCount, firstVertex, firstInstance);
+}
+
+void D3D12CommandList::DrawIndexed(
+    uint32_t indexCount, uint32_t instanceCount,
+    uint32_t firstIndex, int32_t baseVertex, uint32_t firstInstance)
+{
+    m_list->DrawIndexedInstanced(
+        indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+}
+
+void D3D12CommandList::CopyBuffer(
+    RHIBuffer& destination, uint64_t destinationOffset,
+    const RHIBuffer& source, uint64_t sourceOffset,
+    uint64_t sizeInBytes)
+{
+    auto& dst = static_cast<D3D12Buffer&>(destination);
+    auto& src = static_cast<const D3D12Buffer&>(source);
+    m_list->CopyBufferRegion(
+        dst.GetNativeResource(), destinationOffset,
+        src.GetNativeResource(), sourceOffset, sizeInBytes);
+}
+
+} // namespace Aether::RHI
