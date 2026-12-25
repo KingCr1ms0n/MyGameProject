@@ -42,8 +42,10 @@ struct FrameConstants
     Math::Vector4 CascadeParams; // x = count, y = normalized depth bias,
                                  // z = world normal bias, w = PCF radius
     Math::Vector4 CameraForward;
+    Math::Vector4 CascadeBlend;  // x = blend fraction (0 disables),
+                                 // y/z/w = blend half-widths for splits 0/1/2
 };
-static_assert(sizeof(FrameConstants) == 1056, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 1072, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

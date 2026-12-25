@@ -79,3 +79,12 @@
 - Editor/Runtime 切换为 3 级 1024² CSM（MaxDistance=24）并更新窗口标题与启动日志。
 - 验收（Debug + Release `/W4` 零警告编译）：`ctest` 44/44 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
 - Stage 5 剩余任务（Point Light Shadow、Contact Shadow）仍为 Planned。
+
+## 2026-12-25 — Stage 5（任务 9 补充）：级联边界过渡混合
+
+- `CascadeShadowMapConfig` 新增 `CascadeBlendFraction`（默认 0.15，clamp 到 `[0, 0.25]`）；`CascadeShadowFrameData` 新增 `BlendFraction` 与 `BlendWidths[4]`；新增纯函数 `ComputeBlendWidths` 与 `ComputeBlendWeight`（smoothstep），供测试与 C++/HLSL 共享同一套过渡带定义。
+- `BuildCascades` 将每级光相机的子视锥 near/far 各扩展相邻过渡半宽，确保 split 两侧参与混合的两级联都完整覆盖过渡带，避免 UV 出界引入新的跳变。
+- `FrameConstants` 扩至 1072B（尾部新增 `CascadeBlend`）；`PBR.hlsl` 抽出 `SampleCascadeShadow`，在内部 split 的 `[Split[b] - W[b], Split[b] + W[b]]` 内同时采样相邻两级联做 `smoothstep` 交叉淡化，末级 split 之后仍不投影。
+- `Renderer::SetCascadeBlendingEnabled(bool)` 仅切换上传给着色器的 `g_CascadeBlend`，不改变光相机，用于同贴图 A/B 对比。
+- `CascadeShadowMapTest.cpp` 新增 2 项测试：过渡带宽度/权重连续单调性与相邻光相机覆盖；同光相机下硬切与混合的像素对照（差异严格限于理论过渡带行、跨 split 行跳变从 38 降至 30、Debug Layer 零错误）。
+- 验收（Debug + Release `/W4` 零警告编译）：Debug `ctest` 46/46 通过；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。Release 全量 ctest 仍偶发 `DXGI_ERROR_DEVICE_REMOVED (0x887A0005)`，与此前干净基线一致，属驱动/环境偶发。

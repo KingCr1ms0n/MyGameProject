@@ -419,6 +419,13 @@ void Renderer::WriteFrameConstants(
             m_cascadeShadowMap.GetConfig().PCFRadius }
         : Math::Vector4::Zero();
     constants.CameraForward = Math::Vector4(camera.GetForwardVector(), 0.0f);
+    constants.CascadeBlend = m_cascadeBlendingEnabled
+        ? Math::Vector4{
+            m_cascadeFrame.BlendFraction,
+            m_cascadeFrame.BlendWidths[0],
+            m_cascadeFrame.BlendWidths[1],
+            m_cascadeFrame.BlendWidths[2] }
+        : Math::Vector4::Zero();
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)

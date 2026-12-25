@@ -43,14 +43,23 @@ struct CascadeShadowMapConfig
     float DepthBiasNormalized = 0.0008f;
     float NormalBias = 0.025f;
     float PCFRadius = 1.25f; // in shadow texels
+    // Fraction of each cascade's depth span used as the half-width of the
+    // blend zone on both sides of its split. 0 = hard switch (no blending);
+    // clamped to [0, 0.25] so adjacent blend zones never overlap.
+    float CascadeBlendFraction = 0.15f;
 };
 
-// Per-frame cascade matrices and split distances uploaded into FrameConstants.
+// Per-frame cascade matrices, split distances and blend-zone half-widths
+// uploaded into FrameConstants.
 struct CascadeShadowFrameData
 {
     uint32_t Count = 0;
     std::array<Math::Matrix4x4, kMaxCascadeCount> ViewProjections;
     Math::Vector4 Splits = Math::Vector4::Zero();
+    float BlendFraction = 0.0f;
+    // BlendWidths[b] is the half-width of the transition zone around
+    // Splits[b] (b = 0 .. Count-2); unused entries are 0.
+    std::array<float, kMaxCascadeCount> BlendWidths{};
 };
 
 // Owns a D32_FLOAT Texture2DArray with one slice per directional light cascade,
@@ -69,8 +78,24 @@ public:
     static std::array<float, kMaxCascadeCount> ComputeSplitDistances(
         float nearZ, float farZ, uint32_t cascadeCount, float lambda);
 
+    // Half-width of the blend zone around each internal split (0..count-2).
+    // Computed as fraction * (split[b] - split[b-1]) with fraction clamped to
+    // [0, 0.25] so neighbouring transition zones never overlap.
+    static std::array<float, kMaxCascadeCount> ComputeBlendWidths(
+        float nearZ,
+        const std::array<float, kMaxCascadeCount>& splits,
+        uint32_t cascadeCount,
+        float blendFraction);
+
+    // Smoothstep blend factor between cascade b and b+1 across
+    // [split - blendWidth, split + blendWidth]. Returns 0 or 1 outside.
+    static float ComputeBlendWeight(
+        float viewDepth, float split, float blendWidth);
+
     // Fits one orthographic light frustum per cascade to the camera sub-frustum
-    // and snaps its center to light-space texels to reduce shimmering.
+    // (extended by the adjacent blend widths so both neighbouring cascades
+    // cover the transition zone) and snaps its center to light-space texels
+    // to reduce shimmering.
     static CascadeShadowFrameData BuildCascades(
         const Camera& camera,
         const Math::Vector4& lightDirection,

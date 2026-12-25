@@ -69,6 +69,42 @@ std::array<float, kMaxCascadeCount> CascadeShadowMap::ComputeSplitDistances(
     return splits;
 }
 
+std::array<float, kMaxCascadeCount> CascadeShadowMap::ComputeBlendWidths(
+    float nearZ,
+    const std::array<float, kMaxCascadeCount>& splits,
+    uint32_t cascadeCount,
+    float blendFraction)
+{
+    std::array<float, kMaxCascadeCount> widths{};
+    const uint32_t count = std::clamp<uint32_t>(cascadeCount, 1u, kMaxCascadeCount);
+    const float fraction = std::clamp(blendFraction, 0.0f, 0.25f);
+    if (fraction <= 0.0f)
+    {
+        return widths;
+    }
+
+    float previousSplit = std::max(nearZ, 0.001f);
+    for (uint32_t boundary = 0; boundary + 1u < count; ++boundary)
+    {
+        const float span = std::max(splits[boundary] - previousSplit, 0.0f);
+        widths[boundary] = fraction * span;
+        previousSplit = splits[boundary];
+    }
+    return widths;
+}
+
+float CascadeShadowMap::ComputeBlendWeight(
+    float viewDepth, float split, float blendWidth)
+{
+    if (blendWidth <= 0.0f)
+    {
+        return viewDepth <= split ? 0.0f : 1.0f;
+    }
+    const float t = std::clamp(
+        (viewDepth - (split - blendWidth)) / (2.0f * blendWidth), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 CascadeShadowFrameData CascadeShadowMap::BuildCascades(
     const Camera& camera,
     const Math::Vector4& lightDirection,
@@ -87,6 +123,9 @@ CascadeShadowFrameData CascadeShadowMap::BuildCascades(
     frame.Splits = {
         splits[0], splits[1], splits[2], splits[3]
     };
+    frame.BlendFraction = std::clamp(config.CascadeBlendFraction, 0.0f, 0.25f);
+    frame.BlendWidths = ComputeBlendWidths(
+        nearZ, splits, frame.Count, frame.BlendFraction);
 
     const Vector3 forward = camera.GetForwardVector().Normalize();
     const Vector3 right = camera.GetRightVector().Normalize();
@@ -102,8 +141,15 @@ CascadeShadowFrameData CascadeShadowMap::BuildCascades(
 
     for (uint32_t cascade = 0; cascade < frame.Count; ++cascade)
     {
-        const float nearCascade = (cascade == 0u) ? nearZ : splits[cascade - 1u];
-        const float farCascade = splits[cascade];
+        // Extend each cascade into its neighbour's blend zone so both
+        // cascades have valid light-frustum coverage throughout the transition
+        // (no UV falloff pop at the split boundary).
+        const float nearCascade = (cascade == 0u)
+            ? nearZ
+            : std::max(nearZ, splits[cascade - 1u] - frame.BlendWidths[cascade - 1u]);
+        const float farCascade = (cascade + 1u < frame.Count)
+            ? splits[cascade] + frame.BlendWidths[cascade]
+            : splits[cascade];
 
         std::array<Vector3, 8> corners{};
         Vector3 center = Vector3::Zero();
@@ -160,6 +206,8 @@ bool CascadeShadowMap::Initialize(
     m_config.Resolution = std::max<uint32_t>(m_config.Resolution, 64u);
     m_config.SplitLambda = std::clamp(m_config.SplitLambda, 0.0f, 1.0f);
     m_config.MaxDistance = std::max(m_config.MaxDistance, 1.0f);
+    m_config.CascadeBlendFraction = std::clamp(
+        m_config.CascadeBlendFraction, 0.0f, 0.25f);
 
     const ShaderCompileResult vs =
         compiler.CompileFile(shaderFilePath, "VSMain", "vs_6_0");
@@ -206,7 +254,8 @@ bool CascadeShadowMap::Initialize(
     AETHER_LOG_INFO("Renderer", "Cascade shadow maps initialized (",
         m_config.CascadeCount, " cascades, ", m_config.Resolution, "x",
         m_config.Resolution, ", max distance = ", m_config.MaxDistance,
-        ", lambda = ", m_config.SplitLambda, ")");
+        ", lambda = ", m_config.SplitLambda, ", blend = ",
+        m_config.CascadeBlendFraction, ")");
     return true;
 }
 
@@ -289,6 +338,8 @@ void CascadeShadowMap::SetConfig(const CascadeShadowMapConfig& config)
     m_config.Resolution = std::max<uint32_t>(m_config.Resolution, 64u);
     m_config.SplitLambda = std::clamp(m_config.SplitLambda, 0.0f, 1.0f);
     m_config.MaxDistance = std::max(m_config.MaxDistance, 1.0f);
+    m_config.CascadeBlendFraction = std::clamp(
+        m_config.CascadeBlendFraction, 0.0f, 0.25f);
 
     if (m_config.Resolution != previous.Resolution ||
         m_config.CascadeCount != previous.CascadeCount)

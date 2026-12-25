@@ -129,6 +129,10 @@ public:
     // up to four cascades so near geometry receives higher shadow resolution.
     void SetCascadeShadowsEnabled(bool enabled) { m_cascadeShadowsEnabled = enabled; }
     bool IsCascadeShadowsEnabled() const { return m_cascadeShadowsEnabled; }
+    // Toggles the shader-side cross-fade at cascade splits without changing
+    // the light frusta (useful for A/B comparison and diagnostics).
+    void SetCascadeBlendingEnabled(bool enabled) { m_cascadeBlendingEnabled = enabled; }
+    bool IsCascadeBlendingEnabled() const { return m_cascadeBlendingEnabled; }
     CascadeShadowMap& GetCascadeShadowMap() { return m_cascadeShadowMap; }
     const CascadeShadowMap& GetCascadeShadowMap() const { return m_cascadeShadowMap; }
     void SetCascadeShadowConfig(const CascadeShadowMapConfig& config)
@@ -199,6 +203,7 @@ private:
     bool m_useBRDFLUT = true;
     bool m_shadowsEnabled = false;
     bool m_cascadeShadowsEnabled = false;
+    bool m_cascadeBlendingEnabled = true;
     Math::Matrix4x4 m_shadowViewProjection = Math::Matrix4x4::Identity();
     Math::Vector4 m_shadowParams = Math::Vector4::Zero();
     CascadeShadowFrameData m_cascadeFrame;

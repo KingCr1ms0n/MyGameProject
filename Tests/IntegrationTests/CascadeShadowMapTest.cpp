@@ -220,6 +220,184 @@ TEST(CascadeShadowMap, ComputeSplitDistancesAreMonotonicAndHonorLambda)
     EXPECT_FLOAT_EQ(four[3], 64.0f);
 }
 
+TEST(CascadeShadowMap, BlendWidthsAndWeightAreContinuousAndOverlapNeighbouringCascades)
+{
+    const std::array<float, kMaxCascadeCount> splits{{ 5.6f, 10.0f, 16.0f, 16.0f }};
+
+    const auto widths = CascadeShadowMap::ComputeBlendWidths(2.0f, splits, 3, 0.15f);
+    EXPECT_NEAR(widths[0], 0.54f, 1e-5f);
+    EXPECT_NEAR(widths[1], 0.66f, 1e-5f);
+    EXPECT_FLOAT_EQ(widths[2], 0.0f);
+    EXPECT_LT(splits[0] + widths[0], splits[1] - widths[1])
+        << "Adjacent blend zones must not overlap";
+
+    const auto disabled = CascadeShadowMap::ComputeBlendWidths(2.0f, splits, 3, 0.0f);
+    for (float width : disabled)
+    {
+        EXPECT_FLOAT_EQ(width, 0.0f);
+    }
+    const auto clamped = CascadeShadowMap::ComputeBlendWidths(2.0f, splits, 3, 0.9f);
+    EXPECT_NEAR(clamped[0], 0.9f, 1e-5f); // 25% of (5.6 - 2.0)
+    EXPECT_NEAR(clamped[1], 1.1f, 1e-5f); // 25% of (10.0 - 5.6)
+    EXPECT_LT(splits[0] + clamped[0], splits[1] - clamped[1]);
+
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(5.6f - 0.54f, 5.6f, 0.54f), 0.0f);
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(5.6f, 5.6f, 0.54f), 0.5f);
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(5.6f + 0.54f, 5.6f, 0.54f), 1.0f);
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(4.0f, 5.6f, 0.54f), 0.0f);
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(7.0f, 5.6f, 0.54f), 1.0f);
+    float previous = CascadeShadowMap::ComputeBlendWeight(5.06f, 5.6f, 0.54f);
+    for (uint32_t i = 1; i <= 100; ++i)
+    {
+        const float depth = 5.06f + 1.08f * static_cast<float>(i) / 100.0f;
+        const float weight = CascadeShadowMap::ComputeBlendWeight(depth, 5.6f, 0.54f);
+        EXPECT_GE(weight, previous) << "Blend weight must be monotonic";
+        EXPECT_LT(weight - previous, 0.05f) << "Blend weight must be continuous";
+        previous = weight;
+    }
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(5.6f, 5.6f, 0.0f), 0.0f);
+    EXPECT_FLOAT_EQ(CascadeShadowMap::ComputeBlendWeight(5.7f, 5.6f, 0.0f), 1.0f);
+
+    // Both neighbouring light frusta must cover the same world points inside
+    // the transition zone, otherwise UV falloff would introduce another pop.
+    const Camera camera = MakeCascadeCamera();
+    CascadeShadowMapConfig config;
+    config.CascadeCount = 3;
+    config.MaxDistance = 16.0f;
+    config.CascadeBlendFraction = 0.2f;
+    const auto frame = CascadeShadowMap::BuildCascades(camera, kLight, config);
+    ASSERT_EQ(frame.BlendFraction, 0.2f);
+    const Vector3 forward = camera.GetForwardVector().Normalize();
+    const Vector3 right = camera.GetRightVector().Normalize();
+    for (uint32_t boundary = 0; boundary + 1u < frame.Count; ++boundary)
+    {
+        EXPECT_GT(frame.BlendWidths[boundary], 0.0f);
+        for (float offset : { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f })
+        {
+            const float depth = frame.Splits[boundary] +
+                                offset * frame.BlendWidths[boundary];
+            for (float lateral : { -0.5f, 0.0f, 0.5f })
+            {
+                const Vector3 worldPos = camera.Position + forward * depth +
+                                         right * (lateral * depth * 0.2f);
+                for (uint32_t cascade : { boundary, boundary + 1u })
+                {
+                    const Vector4 clip = Vector4(worldPos, 1.0f) *
+                                         frame.ViewProjections[cascade];
+                    const Vector3 ndc = clip.XYZ() / clip.W;
+                    EXPECT_GE(ndc.X, -1.0f);
+                    EXPECT_LE(ndc.X, 1.0f);
+                    EXPECT_GE(ndc.Y, -1.0f);
+                    EXPECT_LE(ndc.Y, 1.0f);
+                    EXPECT_GE(ndc.Z, 0.0f);
+                    EXPECT_LE(ndc.Z, 1.0f);
+                }
+            }
+        }
+    }
+}
+
+TEST(CascadeShadowMap, BlendingRemovesHardVisibilityJumpAtSplitBoundary)
+{
+    CascadeHarness harness;
+    ASSERT_TRUE(harness.Initialize());
+    CascadeScene scene;
+    ASSERT_TRUE(scene.Initialize(harness));
+    const Camera camera = MakeCascadeCamera();
+    RenderProbe probe(*harness.Device, *harness.Context.GetQueue(), 128, 128);
+    ASSERT_TRUE(probe.IsValid());
+
+    CascadeShadowMapConfig config = harness.Stage5Renderer.GetCascadeShadowMap().GetConfig();
+    config.CascadeCount = 3;
+    config.Resolution = 128;
+    config.MaxDistance = 16.0f;
+    config.SplitLambda = 0.6f;
+    config.PCFRadius = 0.5f;
+    config.CascadeBlendFraction = 0.2f;
+
+    // Place a caster so its shadow edge crosses split 1 (~screen row 64).
+    RenderItem edgeCaster;
+    edgeCaster.Mesh = &harness.Stage5Renderer.GetSphereMesh();
+    edgeCaster.PBR = &scene.CasterMaterial;
+    edgeCaster.Model = Matrix4x4::Scaling(0.45f, 0.45f, 0.45f) *
+                       Matrix4x4::Translation(0.0f, 2.5f, 0.49f);
+    edgeCaster.NormalMatrix = edgeCaster.Model.NormalMatrix();
+    scene.Items.push_back(edgeCaster);
+
+    harness.Stage5Renderer.SetCascadeShadowsEnabled(false);
+    const PixelImage baseline = RenderCascadeScene(harness, scene, probe, camera);
+
+    // Same light frusta for both images; only the shader-side cross-fade differs.
+    harness.Stage5Renderer.SetCascadeShadowsEnabled(true);
+    harness.Stage5Renderer.SetCascadeShadowConfig(config);
+    harness.Stage5Renderer.SetCascadeBlendingEnabled(false);
+    const PixelImage hard = RenderCascadeScene(harness, scene, probe, camera);
+
+    harness.Stage5Renderer.SetCascadeBlendingEnabled(true);
+    const PixelImage blended = RenderCascadeScene(harness, scene, probe, camera);
+
+    auto shadowDelta = [&baseline](const PixelImage& image, uint32_t x, uint32_t y)
+    {
+        return static_cast<int32_t>(baseline.At(x, y).R) -
+               static_cast<int32_t>(image.At(x, y).R);
+    };
+    // Split 1 (viewDepth = 10.0) lands at screen row ~64; measure the maximum
+    // row-to-row shadow discontinuity across that exact boundary.
+    auto maxBoundaryJump = [&](const PixelImage& image)
+    {
+        int32_t worst = 0;
+        for (uint32_t x = 8; x < 120; ++x)
+        {
+            worst = std::max(worst, std::abs(
+                shadowDelta(image, x, 64) - shadowDelta(image, x, 65)));
+        }
+        return worst;
+    };
+    // Split 1 (viewDepth 10.0, blend width 0.88) maps to screen rows 57..74;
+    // split 0 (viewDepth 5.6, blend width 0.72) maps to rows 106..127.
+    auto inBlendZone = [](uint32_t y)
+    {
+        return (y >= 56 && y <= 75) || y >= 105;
+    };
+    uint32_t changedInBlendZone = 0;
+    uint32_t changedOutsideBlendZone = 0;
+    for (uint32_t y = 0; y < 128; ++y)
+    {
+        for (uint32_t x = 0; x < 128; ++x)
+        {
+            const int32_t diff = std::abs(
+                static_cast<int32_t>(hard.At(x, y).R) -
+                static_cast<int32_t>(blended.At(x, y).R));
+            if (diff > 2)
+            {
+                if (inBlendZone(y))
+                {
+                    ++changedInBlendZone;
+                }
+                else
+                {
+                    ++changedOutsideBlendZone;
+                }
+            }
+        }
+    }
+    const int32_t hardJump = maxBoundaryJump(hard);
+    const int32_t blendedJump = maxBoundaryJump(blended);
+
+    EXPECT_GT(changedInBlendZone, 20u)
+        << "Blending must affect the split transition zones";
+    EXPECT_EQ(changedOutsideBlendZone, 0u)
+        << "Blending must be confined to the split transition zones";
+    EXPECT_LE(blendedJump, hardJump - 5)
+        << "Cascade blending must soften the sharp visibility jump at the split";
+    EXPECT_EQ(harness.Device->GetDebugErrorCount(), 0u);
+
+    harness.Stage5Renderer.SetCascadeBlendingEnabled(true);
+    harness.Stage5Renderer.SetCascadeShadowsEnabled(false);
+    scene.Shutdown();
+    harness.Shutdown();
+}
+
 TEST(CascadeShadowMap, NearAndFarCastersCastShadowsWithinCascadeRange)
 {
     CascadeHarness harness;

@@ -37,6 +37,8 @@ cbuffer FrameConstants : register(b0)
                              // y = normalized depth bias, z = world normal bias,
                              // w = PCF radius in texels (w <= 0 disables CSM)
     float4 g_CameraForward;  // xyz = normalized camera forward
+    float4 g_CascadeBlend;   // x = blend fraction (0 = hard switch),
+                             // y/z/w = blend zone half-widths for splits 0/1/2
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -193,11 +195,72 @@ float3 EvaluateLight(
     return (diffuse + specular) * radiance * NdotL;
 }
 
+float GetCascadeSplit(uint index)
+{
+    return index == 0u ? g_CascadeSplits.x :
+           index == 1u ? g_CascadeSplits.y :
+           index == 2u ? g_CascadeSplits.z : g_CascadeSplits.w;
+}
+
+float GetCascadeBlendWidth(uint index)
+{
+    return index == 0u ? g_CascadeBlend.y :
+           index == 1u ? g_CascadeBlend.z : g_CascadeBlend.w;
+}
+
+row_major float4x4 GetCascadeViewProjection(uint index)
+{
+    row_major float4x4 vp = g_CascadeViewProjections[0];
+    [unroll]
+    for (uint c = 1; c < MAX_CASCADES; ++c)
+    {
+        if (c == index)
+        {
+            vp = g_CascadeViewProjections[c];
+        }
+    }
+    return vp;
+}
+
+// 3x3 tap hardware-PCF lookup in one cascade slice (16 depth comparisons).
+float SampleCascadeShadow(
+    uint cascade, float3 biasedWorldPos, float depthBias)
+{
+    const row_major float4x4 cascadeVP = GetCascadeViewProjection(cascade);
+    const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), cascadeVP);
+    const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
+    const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
+        ndc.z <= 0.0f || ndc.z >= 1.0f)
+    {
+        return 1.0f;
+    }
+
+    const float compareDepth = ndc.z - depthBias;
+    const float step = g_ShadowParams.z * g_CascadeParams.w;
+    float visibility = 0.0f;
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+                g_ShadowSampler,
+                float3(uv + float2(x, y) * step, (float)cascade),
+                compareDepth);
+        }
+    }
+    return visibility / 9.0f;
+}
+
 // 3x3 tap hardware-PCF shadow lookup for the directional light. Each tap uses
 // a LESS_EQUAL comparison sampler (2x2 bilinear PCF), giving 16 depth tests.
-// When g_CascadeParams.x > 0 the Cascade Shadow Map array is sampled: the
-// cascade is selected by linear view-space depth against g_CascadeSplits, and
-// pixels beyond the last split are unshadowed. Otherwise the single directional
+// When g_CascadeParams.x > 0 the Cascade Shadow Map array is sampled: near
+// each internal split the two neighbouring cascades are both sampled and
+// cross-faded with a smoothstep weight over [split - width, split + width],
+// removing the visibility pop otherwise visible at cascade boundaries. Pixels
+// beyond the last split are unshadowed. Otherwise the single directional
 // shadow map (g_ShadowMap) is used for backward compatibility.
 float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
 {
@@ -209,63 +272,53 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
             return 1.0f;
         }
 
+        const float3 biasedWorldPos = worldPos + N * g_CascadeParams.z;
+        const float depthBias = g_CascadeParams.y;
+
+        // Blend zones are non-overlapping (half-width <= 25% of cascade span),
+        // so at most one internal boundary matches viewDepth.
+        uint blendBoundary = cascadeCount;
+        [unroll]
+        for (uint b = 0; b < MAX_CASCADES - 1u; ++b)
+        {
+            if (b + 1u < cascadeCount)
+            {
+                const float split = GetCascadeSplit(b);
+                const float width = GetCascadeBlendWidth(b);
+                if (width > 0.0f &&
+                    viewDepth >= split - width && viewDepth <= split + width)
+                {
+                    blendBoundary = b;
+                }
+            }
+        }
+        if (blendBoundary < cascadeCount - 1u)
+        {
+            const float split = GetCascadeSplit(blendBoundary);
+            const float width = GetCascadeBlendWidth(blendBoundary);
+            const float t = smoothstep(split - width, split + width, viewDepth);
+            return lerp(
+                SampleCascadeShadow(blendBoundary, biasedWorldPos, depthBias),
+                SampleCascadeShadow(blendBoundary + 1u, biasedWorldPos, depthBias),
+                t);
+        }
+
         uint cascade = cascadeCount;
         [unroll]
         for (uint c = 0; c < MAX_CASCADES; ++c)
         {
-            if (c < cascadeCount)
+            if (c < cascadeCount && cascade == cascadeCount &&
+                viewDepth <= GetCascadeSplit(c))
             {
-                const float split = c == 0u ? g_CascadeSplits.x :
-                                    c == 1u ? g_CascadeSplits.y :
-                                    c == 2u ? g_CascadeSplits.z : g_CascadeSplits.w;
-                if (viewDepth <= split && cascade == cascadeCount)
-                {
-                    cascade = c;
-                }
+                cascade = c;
             }
         }
         if (cascade >= cascadeCount)
         {
             return 1.0f;
         }
-
-        row_major float4x4 cascadeVP = g_CascadeViewProjections[0];
-        [unroll]
-        for (uint c = 1; c < MAX_CASCADES; ++c)
-        {
-            if (c == cascade)
-            {
-                cascadeVP = g_CascadeViewProjections[c];
-            }
-        }
-
-        const float3 biasedWorldPos = worldPos + N * g_CascadeParams.z;
-        const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), cascadeVP);
-        const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
-        const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
-        if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
-            ndc.z <= 0.0f || ndc.z >= 1.0f)
-        {
-            return 1.0f;
-        }
-
-        const float compareDepth = ndc.z - g_CascadeParams.y;
-        const float step = g_ShadowParams.z * g_CascadeParams.w;
-        float visibility = 0.0f;
-        [unroll]
-        for (int y = -1; y <= 1; ++y)
-        {
-            [unroll]
-            for (int x = -1; x <= 1; ++x)
-            {
-                visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
-                    g_ShadowSampler,
-                    float3(uv + float2(x, y) * step, (float)cascade),
-                    compareDepth);
-            }
-        }
-    return visibility / 9.0f;
-}
+        return SampleCascadeShadow(cascade, biasedWorldPos, depthBias);
+    }
 
     if (g_ShadowParams.w <= 0.0f)
     {

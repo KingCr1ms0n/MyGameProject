@@ -49,7 +49,7 @@ GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需�
 - **已实现（Stage 5 · 多光源与法线贴图）**：`Lighting/Light.h` 的方向光/点光/聚光描述（最多 8 盏局部灯），`Texture2D` 与切线空间 Normal Mapping（`MeshFactory::ComputeTangents`、`CreatePlane`），RHI 静态采样器与 `CopyBufferToTexture`。
 - **已实现（Stage 5 · Environment Map / IBL / BRDF LUT）**：HDR Cube 环境贴图与程序化天空盒、Hammersley/GGX 重要性采样生成辐照度 Cube 与 5 级预过滤 Cube、256×256 GPU 预计算 split-sum BRDF LUT，`PBR.hlsl` 使用 `F0 * A + B` 并保留解析近似开关；浮点纹理回读逐点比对 CPU 积分。
 - **已实现（Stage 5 · Shadow Mapping）**：`ShadowMap` 与 `Shadow.hlsl` 深度-only Pass（D32_FLOAT 1024²、光空间正交相机自动包围盒拟合与纹素对齐）、光栅化 Slope-Scaled Bias + 着色器法线/深度偏置、3×3 硬件比较采样 PCF；PBR 方向光阴影可通过 `Renderer::SetShadowsEnabled` 开启（默认关闭以保持既有管线像素输出不变），Editor/Runtime 已启用并加入地面接收体。
-- **已实现（Stage 5 · Cascade Shadow Maps）**：`CascadeShadowMap` 管理 D32_FLOAT `Texture2DArray`（默认 3 级 1024²），按对数/线性混合 splits 将相机视锥切分为多级光空间正交相机并做纹素对齐；`PBR.hlsl` 按相机线性深度选择级联并从 t5 阵列做 3×3 硬件 PCF，超出末级 split 不投影；通过 `Renderer::SetCascadeShadowsEnabled` 开启（与单级阴影互斥），Editor/Runtime 已启用。
+- **已实现（Stage 5 · Cascade Shadow Maps）**：`CascadeShadowMap` 管理 D32_FLOAT `Texture2DArray`（默认 3 级 1024²），按对数/线性混合 splits 将相机视锥切分为多级光空间正交相机并做纹素对齐；`PBR.hlsl` 按相机线性深度选择级联并从 t5 阵列做 3×3 硬件 PCF，超出末级 split 不投影；在内部 split 两侧按 `CascadeBlendFraction` 同时采样相邻两级联并做 smoothstep 交叉淡化，同时扩展光相机深度范围覆盖过渡带，消除级联边界跳变；通过 `Renderer::SetCascadeShadowsEnabled` 开启（与单级阴影互斥），`SetCascadeBlendingEnabled` 可单独切换过渡，Editor/Runtime 已启用。
 - **Planned**：Stage 5 剩余任务（点光阴影、接触阴影）、Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
