@@ -30,8 +30,9 @@ struct FrameConstants
     Math::Vector4 AmbientLight;  // rgb diffuse ambient irradiance (PBR)
     Math::Vector4 LightCounts;   // x = local light count in Lights
     LightData Lights[kMaxLights];
+    Math::Vector4 IBLParams;     // x = IBL intensity (0 disables), y = prefilter max mip
 };
-static_assert(sizeof(FrameConstants) == 656, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 672, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

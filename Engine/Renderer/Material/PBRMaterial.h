@@ -63,7 +63,9 @@ public:
     static constexpr uint32_t kFrameConstantsParameter = 0;
     static constexpr uint32_t kObjectConstantsParameter = 1;
     static constexpr uint32_t kMaterialConstantsParameter = 2;
-    static constexpr uint32_t kNormalTextureParameter = 3; // t0 descriptor table
+    static constexpr uint32_t kNormalTextureParameter = 3;     // t0 descriptor table
+    static constexpr uint32_t kIrradianceTextureParameter = 4; // t1 descriptor table
+    static constexpr uint32_t kPrefilteredTextureParameter = 5; // t2 descriptor table
 
     bool Initialize(
         RHI::RHIDevice& device,

@@ -151,9 +151,13 @@ set(AETHER_PBR_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/PBR.hlsl")
 set(AETHER_SKYBOX_SHADER_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Skybox.hlsl")
 set(AETHER_SKYBOX_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Skybox.hlsl")
+set(AETHER_IBL_SHADER_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/IBLConvolve.hlsl")
+set(AETHER_IBL_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/IBLConvolve.hlsl")
 
 add_custom_command(
-    OUTPUT "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}" "${AETHER_SKYBOX_SHADER_OUT}"
+    OUTPUT "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}"
+           "${AETHER_SKYBOX_SHADER_OUT}" "${AETHER_IBL_SHADER_OUT}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/Shaders"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${AETHER_BASIC_SHADER_SRC}" "${AETHER_BASIC_SHADER_OUT}"
@@ -161,11 +165,15 @@ add_custom_command(
         "${AETHER_PBR_SHADER_SRC}" "${AETHER_PBR_SHADER_OUT}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${AETHER_SKYBOX_SHADER_SRC}" "${AETHER_SKYBOX_SHADER_OUT}"
-    DEPENDS "${AETHER_BASIC_SHADER_SRC}" "${AETHER_PBR_SHADER_SRC}" "${AETHER_SKYBOX_SHADER_SRC}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${AETHER_IBL_SHADER_SRC}" "${AETHER_IBL_SHADER_OUT}"
+    DEPENDS "${AETHER_BASIC_SHADER_SRC}" "${AETHER_PBR_SHADER_SRC}"
+            "${AETHER_SKYBOX_SHADER_SRC}" "${AETHER_IBL_SHADER_SRC}"
     COMMENT "Copying engine shaders into build directory"
 )
 add_custom_target(AetherEngineShaders
-    DEPENDS "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}" "${AETHER_SKYBOX_SHADER_OUT}")
+    DEPENDS "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}"
+            "${AETHER_SKYBOX_SHADER_OUT}" "${AETHER_IBL_SHADER_OUT}")
 
 add_library(AetherRenderer STATIC
     Engine/Renderer/Shader/ShaderCompiler.cpp
@@ -176,6 +184,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Material/SkyboxMaterial.cpp
     Engine/Renderer/Texture/Texture2D.cpp
     Engine/Renderer/Texture/EnvironmentMap.cpp
+    Engine/Renderer/Texture/IBLMap.cpp
     Engine/Renderer/Scene/Camera.cpp
     Engine/Renderer/Renderer.cpp
 )
@@ -198,6 +207,7 @@ target_compile_definitions(AetherRenderer
         AETHER_BASIC_SHADER_PATH="${AETHER_BASIC_SHADER_OUT}"
         AETHER_PBR_SHADER_PATH="${AETHER_PBR_SHADER_OUT}"
         AETHER_SKYBOX_SHADER_PATH="${AETHER_SKYBOX_SHADER_OUT}"
+        AETHER_IBL_SHADER_PATH="${AETHER_IBL_SHADER_OUT}"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -268,6 +278,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/PBRMaterialIntegrationTest.cpp
         Tests/IntegrationTests/LightingAndNormalMappingTest.cpp
         Tests/IntegrationTests/EnvironmentMapTest.cpp
+        Tests/IntegrationTests/IBLTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

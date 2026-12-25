@@ -54,7 +54,7 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 5 Environment Map", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 5 IBL", 1280, 720)
     {
     }
 
@@ -83,7 +83,11 @@ protected:
             AETHER_LOG_ERROR("Editor", "Failed to upload environment map");
             return false;
         }
-        m_renderer.SetEnvironmentMap(&m_environmentMap);
+        if (!m_renderer.SetEnvironmentMap(&m_environmentMap))
+        {
+            AETHER_LOG_ERROR("Editor", "Failed to generate IBL maps");
+            return false;
+        }
 
         const std::vector<uint8_t> normalPixels = MakeRidgedNormalPixels(64);
         if (!uploadFence || !m_normalTexture.Initialize(
@@ -147,7 +151,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map)");
+            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }

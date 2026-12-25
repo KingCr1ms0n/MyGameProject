@@ -14,7 +14,8 @@ bool Renderer::Initialize(
     RHI::RHIContext& context,
     const std::string& shaderFilePath,
     const std::string& pbrShaderFilePath,
-    const std::string& skyboxShaderFilePath)
+    const std::string& skyboxShaderFilePath,
+    const std::string& iblShaderFilePath)
 {
     Shutdown();
     m_device = &device;
@@ -85,6 +86,35 @@ bool Renderer::Initialize(
         return false;
     }
 
+    // Fallback 1x1 black cube keeps IBL texture bindings valid when no
+    // environment map is active; the shader skips sampling it (intensity 0).
+    const uint16_t zeroHalfs[6 * 4] = {};
+    if (!m_fallbackEnvironment.Initialize(
+            device, *queue, *m_uploadFence, 1, zeroHalfs,
+            sizeof(zeroHalfs) / sizeof(zeroHalfs[0]), "IBLFallbackCube") ||
+        !m_iblMap.Initialize(device, m_shaderCompiler, iblShaderFilePath))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize IBL resources");
+        Shutdown();
+        return false;
+    }
+
+    m_pbrTextureHeaps.clear();
+    for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
+    {
+        RHI::RHIDescriptorHeapDesc heapDesc{};
+        heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
+        heapDesc.Capacity = 3;
+        heapDesc.ShaderVisible = true;
+        auto heap = m_device->CreateDescriptorHeap(heapDesc);
+        if (!heap)
+        {
+            Shutdown();
+            return false;
+        }
+        m_pbrTextureHeaps.push_back(std::move(heap));
+    }
+
     if (!EnsureDepthBuffer(context.GetWidth(), context.GetHeight()) ||
         !EnsureConstantBuffers())
     {
@@ -113,8 +143,12 @@ void Renderer::Shutdown()
     m_objectConstantBuffers.clear();
     m_frameConstantBuffers.clear();
     m_skyboxConstantBuffers.clear();
+    m_pbrTextureHeaps.clear();
     m_skyboxMaterial.Shutdown();
     m_environmentMap = nullptr;
+    m_iblIntensity = 0.0f;
+    m_iblMap.Shutdown();
+    m_fallbackEnvironment.Shutdown();
     m_depthHeap.reset();
     m_depthTexture.reset();
     if (m_defaultNormalTexture)
@@ -135,6 +169,33 @@ void Renderer::Shutdown()
     m_context = nullptr;
     m_device = nullptr;
     m_initialized = false;
+}
+
+bool Renderer::SetEnvironmentMap(const EnvironmentMap* environmentMap)
+{
+    if (!m_initialized || !m_device || !m_context || !m_uploadFence)
+    {
+        return false;
+    }
+    if (!environmentMap)
+    {
+        m_environmentMap = nullptr;
+        m_iblIntensity = 0.0f;
+        return true;
+    }
+
+    // In-flight frames may still sample the IBL textures; wait before changing
+    // their resource state and contents.
+    m_context->WaitForGPU();
+    if (!m_iblMap.Generate(
+            *m_device, *m_context->GetQueue(), *m_uploadFence, *environmentMap))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to convolve environment map into IBL maps");
+        return false;
+    }
+    m_environmentMap = environmentMap;
+    m_iblIntensity = 1.0f;
+    return true;
 }
 
 RHI::RHIDescriptorHandle Renderer::GetDepthStencilView() const
@@ -271,6 +332,11 @@ void Renderer::WriteFrameConstants(
     {
         constants.Lights[i] = PackLightData(localLights[i]);
     }
+    constants.IBLParams = {
+        m_iblIntensity,
+        static_cast<float>(m_iblMap.GetMaxPrefilterMip()),
+        0.0f, 0.0f
+    };
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
@@ -465,12 +531,32 @@ void Renderer::Render(
             commandList.SetGraphicsRootConstantBuffer(
                 PBRMaterial::kMaterialConstantsParameter,
                 pbr->GetMaterialConstantsBuffer());
-            auto& normalHeap = (pbr->HasNormalMap() && pbr->GetNormalTexture())
-                ? pbr->GetNormalSRVHeap()
-                : m_defaultNormalTexture->GetSRVHeap();
-            commandList.SetDescriptorHeap(normalHeap);
+
+            // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
+            // all three PBR SRVs share a per-frame descriptor heap.
+            auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
+            const Texture2D* normalTexture =
+                (pbr->HasNormalMap() && pbr->GetNormalTexture())
+                    ? pbr->GetNormalTexture() : m_defaultNormalTexture.get();
+            const bool iblActive = m_iblIntensity > 0.001f &&
+                                   m_environmentMap && m_iblMap.HasGenerated();
+            RHI::RHITexture& irradianceTexture = iblActive
+                ? m_iblMap.GetIrradianceTexture()
+                : m_fallbackEnvironment.GetTexture();
+            RHI::RHITexture& prefilteredTexture = iblActive
+                ? m_iblMap.GetPrefilteredTexture()
+                : m_fallbackEnvironment.GetTexture();
+
+            textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
+            textureHeap.CreateShaderResourceView(irradianceTexture, 1);
+            textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
+            commandList.SetDescriptorHeap(textureHeap);
             commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kNormalTextureParameter, normalHeap, 0);
+                PBRMaterial::kNormalTextureParameter, textureHeap, 0);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kIrradianceTextureParameter, textureHeap, 1);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kPrefilteredTextureParameter, textureHeap, 2);
         }
         if (item.Mesh != boundMesh)
         {

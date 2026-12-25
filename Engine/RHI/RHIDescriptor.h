@@ -26,12 +26,16 @@ public:
 
     // Views are written into an explicit slot; all of these return a handle
     // whose Valid flag is false when the slot or resource is invalid.
+    // arrayIndex selects a single face/slice of a 2D array or cube texture.
     virtual RHIDescriptorHandle CreateRenderTargetView(
-        RHITexture& texture, uint32_t index, uint32_t mipLevel = 0) = 0;
+        RHITexture& texture, uint32_t index, uint32_t mipLevel = 0,
+        uint32_t arrayIndex = 0) = 0;
     virtual RHIDescriptorHandle CreateDepthStencilView(
         RHITexture& texture, uint32_t index) = 0;
+    // mipLevels == 0 selects all remaining mips starting at mostDetailedMip.
     virtual RHIDescriptorHandle CreateShaderResourceView(
-        RHITexture& texture, uint32_t index) = 0;
+        RHITexture& texture, uint32_t index,
+        uint32_t mostDetailedMip = 0, uint32_t mipLevels = 0) = 0;
     virtual RHIDescriptorHandle CreateConstantBufferView(
         RHIBuffer& buffer, uint32_t index,
         uint64_t offsetInBytes = 0, uint64_t sizeInBytes = 0) = 0;

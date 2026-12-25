@@ -53,7 +53,7 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 5 Environment Map", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 5 IBL", 1280, 720)
     {
     }
 
@@ -82,7 +82,11 @@ protected:
             AETHER_LOG_ERROR("Runtime", "Failed to upload environment map");
             return false;
         }
-        m_renderer.SetEnvironmentMap(&m_environmentMap);
+        if (!m_renderer.SetEnvironmentMap(&m_environmentMap))
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to generate IBL maps");
+            return false;
+        }
 
         const std::vector<uint8_t> normalPixels = MakeRidgedNormalPixels(64);
         if (!uploadFence || !m_normalTexture.Initialize(
@@ -143,7 +147,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL)");
         return true;
     }
 

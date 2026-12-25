@@ -15,6 +15,7 @@
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/Texture/EnvironmentMap.h"
+#include "Renderer/Texture/IBLMap.h"
 #include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
@@ -57,7 +58,8 @@ public:
         RHI::RHIContext& context,
         const std::string& shaderFilePath,
         const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH,
-        const std::string& skyboxShaderFilePath = AETHER_SKYBOX_SHADER_PATH);
+        const std::string& skyboxShaderFilePath = AETHER_SKYBOX_SHADER_PATH,
+        const std::string& iblShaderFilePath = AETHER_IBL_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
 
@@ -94,13 +96,14 @@ public:
         const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
         const std::vector<Light>& localLights = {});
 
-    // Optional environment map rendered as the skybox background. Passing
-    // nullptr disables the skybox and leaves the clear color visible.
-    void SetEnvironmentMap(const EnvironmentMap* environmentMap)
-    {
-        m_environmentMap = environmentMap;
-    }
+    // Optional environment map rendered as the skybox and used to generate
+    // split-sum IBL maps. Passing nullptr disables both skybox and IBL, leaving
+    // the clear color and legacy ambient term visible.
+    bool SetEnvironmentMap(const EnvironmentMap* environmentMap);
     const EnvironmentMap* GetEnvironmentMap() const { return m_environmentMap; }
+    void SetIBLIntensity(float intensity) { m_iblIntensity = intensity; }
+    float GetIBLIntensity() const { return m_iblIntensity; }
+    const IBLMap& GetIBLMap() const { return m_iblMap; }
     void SetSkyboxExposure(float exposure) { m_skyboxExposure = exposure; }
     void SetSkyboxTint(const Math::Vector4& tint) { m_skyboxTint = tint; }
 
@@ -141,6 +144,10 @@ private:
     Mesh m_plane;
     std::unique_ptr<RHI::RHIFence> m_uploadFence;
     std::unique_ptr<Texture2D> m_defaultNormalTexture;
+    IBLMap m_iblMap;
+    EnvironmentMap m_fallbackEnvironment;
+    float m_iblIntensity = 0.0f;
+    std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_frameConstantBuffers;

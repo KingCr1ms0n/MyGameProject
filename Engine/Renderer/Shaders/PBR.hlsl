@@ -1,8 +1,8 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
-// directional / point / spot lights and tangent-space normal mapping.
+// directional / point / spot lights, tangent-space normal mapping and IBL
+// (diffuse irradiance + GGX prefiltered specular with analytic environment BRDF).
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
-// Environment Map / IBL / Shadow Mapping are later Stage 5 tasks; the ambient
-// term below is a deliberate diffuse-only placeholder, not an IBL approximation.
+// Shadow Mapping and the BRDF LUT replacement for EnvBRDFApprox are later tasks.
 
 static const float PI = 3.14159265359f;
 static const uint MAX_LIGHTS = 8;
@@ -24,6 +24,7 @@ cbuffer FrameConstants : register(b0)
     float4 g_AmbientLight;   // rgb diffuse ambient irradiance
     float4 g_LightCounts;    // x = local light count in g_Lights
     LightData g_Lights[MAX_LIGHTS];
+    float4 g_IBLParams;      // x = IBL intensity (0 = legacy ambient), y = prefilter max mip
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -42,7 +43,10 @@ cbuffer PBRMaterialConstants : register(b2)
 };
 
 Texture2D g_NormalMap : register(t0);
-SamplerState g_NormalSampler : register(s0);
+TextureCube g_IrradianceMap : register(t1);
+TextureCube g_PrefilteredMap : register(t2);
+SamplerState g_NormalSampler : register(s0); // linear clamp
+SamplerState g_CubeSampler : register(s1);   // linear wrap
 
 struct VSInput
 {
@@ -106,6 +110,18 @@ float GeometrySmith(float NdotV, float NdotL, float roughness)
 float3 FresnelSchlick(float cosTheta, float3 F0)
 {
     return F0 + (1.0f - F0) * pow(saturate(1.0f - cosTheta), 5.0f);
+}
+
+// Karis analytic environment BRDF (split-sum scale/bias approximation).
+// Replaced by the precomputed 2D BRDF LUT in the next Stage 5 task.
+float3 EnvBRDFApprox(float3 specularColor, float roughness, float NoV)
+{
+    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
+    const float4 c1 = float4( 1.0f,  0.0425f,  1.040f, -0.04f);
+    const float4 r = roughness * c0 + c1;
+    const float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
+    const float2 AB = float2(-1.04f, 1.04f) * a004 + r.zw;
+    return specularColor * AB.x + AB.y;
 }
 
 // Windowed inverse-square falloff, clamped to zero at the light's range.
@@ -220,9 +236,28 @@ float4 PSMain(PSInput input) : SV_TARGET
             N, V, L, radiance, albedo, metallic, roughness, F0);
     }
 
-    // Diffuse-only ambient placeholder: metals have no diffuse component, so
-    // their environment response stays black until IBL is implemented.
-    const float3 ambient = g_AmbientLight.rgb * albedo * ao * (1.0f - metallic);
+    // Image-based lighting replaces the diffuse-only ambient placeholder when
+    // an environment map is bound; without it the legacy ambient stays intact.
+    const float iblIntensity = g_IBLParams.x;
+    float3 ambient;
+    if (iblIntensity > 0.001f)
+    {
+        const float NdotV = max(dot(N, V), 0.0f);
+        const float3 irradiance =
+            g_IrradianceMap.SampleLevel(g_CubeSampler, N, 0.0f).rgb;
+        const float3 R = reflect(-V, N);
+        const float lod = g_IBLParams.y * roughness;
+        const float3 prefiltered =
+            g_PrefilteredMap.SampleLevel(g_CubeSampler, R, lod).rgb;
+        const float3 diffuseIBL = irradiance * albedo * (1.0f - metallic);
+        const float3 specularIBL =
+            prefiltered * EnvBRDFApprox(F0, roughness, NdotV);
+        ambient = (diffuseIBL + specularIBL) * ao * iblIntensity;
+    }
+    else
+    {
+        ambient = g_AmbientLight.rgb * albedo * ao * (1.0f - metallic);
+    }
     const float3 emissive = g_EmissiveColor.rgb * g_PBRParams.w;
 
     return float4(saturate(direct + ambient + emissive),

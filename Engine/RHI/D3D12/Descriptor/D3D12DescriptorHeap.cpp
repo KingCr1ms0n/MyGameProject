@@ -78,10 +78,11 @@ RHIDescriptorHandle D3D12DescriptorHeap::GetGPUHandle(uint32_t index) const
 }
 
 RHIDescriptorHandle D3D12DescriptorHeap::CreateRenderTargetView(
-    RHITexture& texture, uint32_t index, uint32_t mipLevel)
+    RHITexture& texture, uint32_t index, uint32_t mipLevel, uint32_t arrayIndex)
 {
     const RHIDescriptorHandle handle = MakeHandle(index);
-    if (!handle.Valid)
+    if (!handle.Valid || mipLevel >= texture.GetMipLevels() ||
+        arrayIndex >= texture.GetArraySize())
     {
         return {};
     }
@@ -95,8 +96,11 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateRenderTargetView(
 
     D3D12_RENDER_TARGET_VIEW_DESC viewDesc{};
     viewDesc.Format = D3D12Compat::ToDXGI(texture.GetFormat());
-    viewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
-    viewDesc.Texture2D.MipSlice = mipLevel;
+    // Cube faces are addressable as a 6-element Texture2DArray in D3D12.
+    viewDesc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
+    viewDesc.Texture2DArray.MipSlice = mipLevel;
+    viewDesc.Texture2DArray.FirstArraySlice = arrayIndex;
+    viewDesc.Texture2DArray.ArraySize = 1;
     device->CreateRenderTargetView(
         native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
     return handle;
@@ -128,10 +132,17 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateDepthStencilView(
 }
 
 RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
-    RHITexture& texture, uint32_t index)
+    RHITexture& texture, uint32_t index,
+    uint32_t mostDetailedMip, uint32_t mipLevels)
 {
     const RHIDescriptorHandle handle = MakeHandle(index);
-    if (!handle.Valid)
+    if (!handle.Valid || mostDetailedMip >= texture.GetMipLevels())
+    {
+        return {};
+    }
+    const uint32_t remainingMips = texture.GetMipLevels() - mostDetailedMip;
+    const uint32_t effectiveMips = mipLevels == 0 ? remainingMips : mipLevels;
+    if (effectiveMips > remainingMips)
     {
         return {};
     }
@@ -149,14 +160,14 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
     if (texture.GetDimension() == RHITextureDimension::TextureCube)
     {
         viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-        viewDesc.TextureCube.MostDetailedMip = 0;
-        viewDesc.TextureCube.MipLevels = texture.GetMipLevels();
+        viewDesc.TextureCube.MostDetailedMip = mostDetailedMip;
+        viewDesc.TextureCube.MipLevels = effectiveMips;
     }
     else
     {
         viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-        viewDesc.Texture2D.MostDetailedMip = 0;
-        viewDesc.Texture2D.MipLevels = texture.GetMipLevels();
+        viewDesc.Texture2D.MostDetailedMip = mostDetailedMip;
+        viewDesc.Texture2D.MipLevels = effectiveMips;
     }
     device->CreateShaderResourceView(
         native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));

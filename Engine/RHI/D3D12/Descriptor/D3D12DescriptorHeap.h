@@ -22,11 +22,13 @@ public:
     RHIDescriptorHandle GetGPUHandle(uint32_t index) const override;
 
     RHIDescriptorHandle CreateRenderTargetView(
-        RHITexture& texture, uint32_t index, uint32_t mipLevel = 0) override;
+        RHITexture& texture, uint32_t index, uint32_t mipLevel = 0,
+        uint32_t arrayIndex = 0) override;
     RHIDescriptorHandle CreateDepthStencilView(
         RHITexture& texture, uint32_t index) override;
     RHIDescriptorHandle CreateShaderResourceView(
-        RHITexture& texture, uint32_t index) override;
+        RHITexture& texture, uint32_t index,
+        uint32_t mostDetailedMip = 0, uint32_t mipLevels = 0) override;
     RHIDescriptorHandle CreateConstantBufferView(
         RHIBuffer& buffer, uint32_t index,
         uint64_t offsetInBytes = 0, uint64_t sizeInBytes = 0) override;

@@ -36,20 +36,31 @@ bool PBRMaterial::Initialize(
     }
 
     // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
-    // t0=normal map SRV table, s0=linear clamp static sampler.
+    // t0=normal map, t1=irradiance cube, t2=prefiltered cube,
+    // s0=linear clamp sampler, s1=linear wrap cube sampler.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    RHI::RHIDescriptorTableDesc normalTable{};
-    normalTable.Visibility = RHI::RHIShaderVisibility::Pixel;
-    normalTable.Ranges.push_back({ RHI::RHIDescriptorType::SRV, 0, 1, 0 });
-    rootDesc.Tables.push_back(normalTable);
-    RHI::RHIStaticSamplerDesc sampler{};
-    sampler.ShaderRegister = 0;
-    sampler.Filter = RHI::RHISamplerFilter::Linear;
-    sampler.AddressU = RHI::RHISamplerAddressMode::Clamp;
-    sampler.AddressV = RHI::RHISamplerAddressMode::Clamp;
-    sampler.AddressW = RHI::RHISamplerAddressMode::Clamp;
-    rootDesc.StaticSamplers.push_back(sampler);
+    for (uint32_t registerIndex = 0; registerIndex < 3; ++registerIndex)
+    {
+        RHI::RHIDescriptorTableDesc table{};
+        table.Visibility = RHI::RHIShaderVisibility::Pixel;
+        table.Ranges.push_back({ RHI::RHIDescriptorType::SRV, registerIndex, 1, 0 });
+        rootDesc.Tables.push_back(table);
+    }
+    RHI::RHIStaticSamplerDesc normalSampler{};
+    normalSampler.ShaderRegister = 0;
+    normalSampler.Filter = RHI::RHISamplerFilter::Linear;
+    normalSampler.AddressU = RHI::RHISamplerAddressMode::Clamp;
+    normalSampler.AddressV = RHI::RHISamplerAddressMode::Clamp;
+    normalSampler.AddressW = RHI::RHISamplerAddressMode::Clamp;
+    rootDesc.StaticSamplers.push_back(normalSampler);
+    RHI::RHIStaticSamplerDesc cubeSampler{};
+    cubeSampler.ShaderRegister = 1;
+    cubeSampler.Filter = RHI::RHISamplerFilter::Linear;
+    cubeSampler.AddressU = RHI::RHISamplerAddressMode::Wrap;
+    cubeSampler.AddressV = RHI::RHISamplerAddressMode::Wrap;
+    cubeSampler.AddressW = RHI::RHISamplerAddressMode::Wrap;
+    rootDesc.StaticSamplers.push_back(cubeSampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};

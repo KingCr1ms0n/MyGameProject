@@ -290,8 +290,10 @@ TEST(EnvironmentMap, SkyboxFillsBackgroundBehindGeometryAndHonorsExposure)
     EXPECT_GT(baseline.At(64, 64).R, 60u) << "Sphere should be visible in the center";
 
     // With the environment map, the skybox fills only the background; the
-    // sphere drawn afterward must still occlude it at the center.
+    // sphere drawn afterward must still occlude it at the center. Disable IBL
+    // here so this test isolates skybox compositing from IBL lighting.
     harness.Stage5Renderer.SetEnvironmentMap(&environment);
+    harness.Stage5Renderer.SetIBLIntensity(0.0f);
     harness.Stage5Renderer.RenderFrameToTarget(
         probe.Target(), camera, { sphere }, clearColor,
         { 0.0f, 0.0f, 1.0f, 0.0f }, { 1.0f, 1.0f, 1.0f, 0.0f }, noLight);
