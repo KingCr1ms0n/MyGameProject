@@ -37,9 +37,9 @@ AetherRenderer   AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
 | AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 4） | 可移动相机的基础 3D 场景预览，编辑器 UI 为 Planned |
-| AetherRuntime | 已实现（Stage 4） | 独立 3D 场景运行，游戏加载为 Planned |
-| AetherRenderer | 已实现（Stage 4） | DXC 编译、Basic 材质、Mesh、Transform、Camera、Depth Buffer、前向渲染 |
+| AetherEditor | 已实现（Stage 5） | PBR 材质球展示（介质/金属 × 光滑/粗糙），编辑器 UI 为 Planned |
+| AetherRuntime | 已实现（Stage 5） | 独立 PBR 场景运行，游戏加载为 Planned |
+| AetherRenderer | 已实现（Stage 4–5） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere）、Transform、Camera、Depth Buffer、前向渲染 |
 | AetherScene | Planned | Stage 6 |
 | AetherResource | Planned | Stage 6 |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
@@ -50,7 +50,7 @@ AetherRenderer   AetherApplication (Application lifecycle)
 - 左手坐标系，行主序矩阵（内存布局与 DirectXMath / HLSL `row_major` 一致），行向量约定 `v' = v * M`，组合顺序 `A * B` 表示先应用 A 再应用 B，Y 轴向上，Z 轴向前。
 - 全引擎统一使用 `Engine/Core/Math` 自研数学库，不混用 DirectXMath，避免矩阵主序与乘法约定冲突。
 - 法线变换使用 `Matrix4x4::NormalMatrix()`（世界矩阵左上 3×3 的逆转置），着色器再做归一化，以正确处理非均匀缩放。
-- D3D12 默认 `FrontCounterClockwise = FALSE`，正面为 NDC 中的顺时针绕序；`MeshFactory` 以此生成三角形与立方体索引。
+- D3D12 默认 `FrontCounterClockwise = FALSE`，正面为 NDC 中的顺时针绕序；`MeshFactory` 以此生成三角形、立方体与 UV Sphere 索引。
 
 ## RHI 生命周期与资源约定
 
@@ -61,3 +61,10 @@ AetherRenderer   AetherApplication (Application lifecycle)
 - `RHICommandList::CopyTextureToBuffer` 配合 `RHIBufferUsage::Readback`（D3D12 `READBACK` 堆）提供 GPU 像素回读；渲染集成测试通过离屏 RTV/DSV + 像素回读验证三角形、立方体、深度测试、相机与模型变换。
 - `Renderer::Shutdown()` 与 `EnsureDepthBuffer()` 在释放 GPU 资源前调用 `RHIContext::WaitForGPU()`，避免销毁在途命令列表仍在引用的资源。
 - Debug 构建启用 D3D12 Debug Layer、GPU-Based Validation 与 InfoQueue 严重错误累计统计；Release 构建不启用。
+
+## 着色器与材质约定（Stage 4–5）
+
+- `Basic.hlsl` 与 `PBR.hlsl` 共享 `FrameConstants`（b0，128 字节）与 `ObjectConstants`（b1，144 字节）；Basic 只读前 96/144 字节，因此两套材质可在同一帧混合绘制。`PBRMaterial` 额外绑定 b2 的 `PBRMaterialConstants`（48 字节）。
+- PBR 参数使用线性空间的 metallic-roughness 工作流：GGX 法线分布 + Smith 几何遮蔽 + Schlick Fresnel，F0 = lerp(0.04, albedo, metallic)。当前输出直接写入 UNORM 目标，HDR 与 Tone Mapping 属于 Stage 7。
+- `g_AmbientLight` 目前只驱动漫反射环境项（金属无漫反射，故仅环境光下纯金属为黑），这是明确标注的占位；Environment Map / IBL / BRDF LUT 实现后由 IBL 接管环境照明，不应误当作完整 IBL。
+- `PBRMaterial::SetParameters()` 直接写入材质常量缓冲，调用方需保证 GPU 已空闲（初始化或 `WaitForGPU()` 之后）；运行时逐帧动画参数应改用 per-frame 上传缓冲。

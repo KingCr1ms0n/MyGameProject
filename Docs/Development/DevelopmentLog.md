@@ -42,3 +42,13 @@
 - 新增 `RendererIntegrationTest.cpp`：离屏渲染 + READBACK 像素回读，逐像素验证三角形、深度测试与绘制顺序、关闭深度测试后的覆盖行为、立方体多物体、模型平移/旋转/非均匀缩放、相机移动，以及 960×540 Resize 后的 on-screen 路径。
 - 修复记录（均由 Debug Layer / 实机测试暴露）：Root Signature 绑定前调用 `SetGraphicsRootConstantBufferView` 导致驱动访问违例；`CopyTextureRegion` 目标不能是 UPLOAD 堆，需 READBACK 堆；三角形与立方体绕序与 D3D12 默认 `FrontCounterClockwise=FALSE` 相反导致正面被剔除；`BeginFrame` 默认路径未绑定 DSV 导致 PSO 深度格式不匹配；`Renderer::Shutdown()` 先于 `WaitForGPU()` 释放常量缓冲导致在途命令列表引用已销毁资源。
 - 验收（Debug + Release 均零警告编译）：`ctest` 17/17 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机运行、两次 Resize、WM_CLOSE 退出码 0 且无 `[ERROR]` 输出；Adapter 为 RTX 4070 SUPER / FL 12_1。
+
+## 2026-12-25 — Stage 5（任务 1）：PBR Material
+
+- 新增 `Engine/Renderer/Shaders/PBR.hlsl`：Cook-Torrance GGX 法线分布、Smith-SchlickGGX 几何项、Schlick Fresnel，金属度-粗糙度工作流，支持方向光颜色/强度、漫反射环境光、AO 与自发光；明确将环境项标注为 IBL 之前的占位，不冒充 IBL。
+- 新增 `Engine/Renderer/Material/PBRMaterial.h/.cpp`：独立 Root Signature（b0/b1/b2）、PSO 与材质常量缓冲，持有 `PBRMaterialParams`（BaseColor、Metallic、Roughness、AO、EmissiveColor/Intensity）。
+- 扩展 `FrameConstants` 至 128 字节（新增 LightColor / AmbientLight），保持 Basic.hlsl 前 96 字节布局不变；`Renderer` 支持同一绘制批次混合 Basic 与 PBR 材质，并新增 `MeshFactory::CreateSphere()` 与 `Renderer::GetSphereMesh()`。
+- 抽出 `Tests/IntegrationTests/RenderProbe.h` 复用像素回读工具；新增 `PBRMaterialIntegrationTest.cpp`，像素级验证低/高粗糙度高光峰值、金属无漫反射与金属高光色调、光方向/强度、AO、自发光，以及 Basic+PBR 混批与 Resize。
+- Editor/Runtime 接入 4 个 PBR 材质球（介质/金属 × 光滑/粗糙）展示。
+- 验收（Debug + Release 均零警告编译）：`ctest` 20/20 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0 且无 `[ERROR]` 输出。
+- Stage 5 剩余任务（点光/聚光、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、CSM）仍为 Planned。

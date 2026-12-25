@@ -9,6 +9,7 @@
 #include "Core/Math/Vector4.h"
 #include "Renderer/Geometry/Mesh.h"
 #include "Renderer/Material/BasicMaterial.h"
+#include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "RHI/RHICommandList.h"
@@ -24,7 +25,8 @@ namespace Aether::Renderer
 struct RenderItem
 {
     const Mesh* Mesh = nullptr;
-    const BasicMaterial* Material = nullptr; // nullptr uses the default material
+    const BasicMaterial* Material = nullptr; // nullptr uses the default Stage 4 material
+    const PBRMaterial* PBR = nullptr;        // takes precedence over Material when set
     Math::Matrix4x4 Model = Math::Matrix4x4::Identity();
     Math::Matrix4x4 NormalMatrix = Math::Matrix4x4::Identity();
     Math::Vector4 BaseColor = Math::Vector4::One();
@@ -38,8 +40,9 @@ struct RenderTargetDesc
     uint32_t Height = 0;
 };
 
-// Stage 4 forward renderer: owns shader compilation, default material,
-// built-in meshes, depth buffer, and per-frame constant buffers.
+// Forward renderer: owns shader compilation, default material, built-in meshes,
+// depth buffer, and per-frame constant buffers. Supports both Stage 4 basic
+// materials and Stage 5 PBR materials in the same draw batch.
 class Renderer
 {
 public:
@@ -48,7 +51,8 @@ public:
     bool Initialize(
         RHI::RHIDevice& device,
         RHI::RHIContext& context,
-        const std::string& shaderFilePath);
+        const std::string& shaderFilePath,
+        const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
 
@@ -59,14 +63,18 @@ public:
         const Camera& camera,
         const std::vector<RenderItem>& items,
         const float clearColor[4],
-        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
+        const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
 
     void RenderFrameToTarget(
         const RenderTargetDesc& target,
         const Camera& camera,
         const std::vector<RenderItem>& items,
         const float clearColor[4],
-        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
+        const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
 
     // Issues draw calls into an already-begun command list whose render target
     // and depth stencil are bound by RHIContext::BeginFrame.
@@ -74,28 +82,36 @@ public:
         RHI::RHICommandList& commandList,
         const Camera& camera,
         const std::vector<RenderItem>& items,
-        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
+        const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
 
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
+    Mesh& GetSphereMesh() { return m_sphere; }
     ShaderCompiler& GetShaderCompiler() { return m_shaderCompiler; }
+    const std::string& GetPBRShaderPath() const { return m_pbrShaderFilePath; }
     RHI::RHIDescriptorHandle GetDepthStencilView() const;
 
 private:
     bool EnsureDepthBuffer(uint32_t width, uint32_t height);
     bool EnsureConstantBuffers();
     void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
-                             const Math::Vector4& lightDirection) const;
+                             const Math::Vector4& lightDirection,
+                             const Math::Vector4& lightColor,
+                             const Math::Vector4& ambientLight) const;
     void WriteObjectConstants(uint32_t frameIndex, uint32_t itemIndex,
                               const RenderItem& item) const;
 
     RHI::RHIDevice* m_device = nullptr;
     RHI::RHIContext* m_context = nullptr;
     ShaderCompiler m_shaderCompiler;
+    std::string m_pbrShaderFilePath;
     BasicMaterial m_defaultMaterial;
     Mesh m_triangle;
     Mesh m_cube;
+    Mesh m_sphere;
     std::unique_ptr<RHI::RHIFence> m_uploadFence;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;

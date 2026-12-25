@@ -1,5 +1,6 @@
 #include "Renderer/Geometry/Mesh.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "Core/Logging/Log.h"
@@ -176,6 +177,68 @@ MeshData MeshFactory::CreateCube()
         data.Indices.push_back(base + 0);
         data.Indices.push_back(base + 3);
         data.Indices.push_back(base + 2);
+    }
+    return data;
+}
+
+MeshData MeshFactory::CreateSphere(float radius, uint32_t slices, uint32_t stacks)
+{
+    MeshData data;
+    if (radius <= 0.0f || slices < 3 || stacks < 2)
+    {
+        return data;
+    }
+
+    const Math::Vector4 white = Math::Vector4::One();
+    const float pi = 3.14159265359f;
+    const float twoPi = 2.0f * pi;
+
+    data.Vertices.reserve(static_cast<std::size_t>(slices + 1) * (stacks + 1));
+    data.Indices.reserve(static_cast<std::size_t>(slices) * (stacks - 1) * 6);
+
+    for (uint32_t row = 0; row <= stacks; ++row)
+    {
+        const float phi = (static_cast<float>(row) / stacks) * pi;
+        const float sinPhi = std::sin(phi);
+        const float cosPhi = std::cos(phi);
+
+        for (uint32_t col = 0; col <= slices; ++col)
+        {
+            const float theta = (static_cast<float>(col) / slices) * twoPi;
+            const float sinTheta = std::sin(theta);
+            const float cosTheta = std::cos(theta);
+            const Math::Vector3 normal{
+                sinPhi * sinTheta, cosPhi, sinPhi * cosTheta
+            };
+            data.Vertices.push_back({ normal * radius, normal, white });
+        }
+    }
+
+    const uint32_t stride = slices + 1;
+    for (uint32_t row = 0; row < stacks; ++row)
+    {
+        for (uint32_t col = 0; col < slices; ++col)
+        {
+            const uint32_t a = row * stride + col;
+            const uint32_t b = a + 1;
+            const uint32_t c = (row + 1) * stride + col + 1;
+            const uint32_t d = (row + 1) * stride + col;
+
+            // cross(c-a, b-a) aligns with the outward normal for FrontCounterClockwise=FALSE.
+            // Skip triangles that collapse at the north/south poles.
+            if (row > 0)
+            {
+                data.Indices.push_back(a);
+                data.Indices.push_back(c);
+                data.Indices.push_back(b);
+            }
+            if (row + 1 < stacks)
+            {
+                data.Indices.push_back(a);
+                data.Indices.push_back(d);
+                data.Indices.push_back(c);
+            }
+        }
     }
     return data;
 }

@@ -17,14 +17,17 @@ namespace Aether::Renderer
 
 class ShaderCompiler;
 
-// Must match the cbuffer layout in Basic.hlsl.
+// Shared frame constants for Basic.hlsl (reads the first 96 bytes) and PBR.hlsl
+// (reads all 128 bytes). Kept in one place so both shaders stay in sync.
 struct FrameConstants
 {
     Math::Matrix4x4 ViewProjection;
     Math::Vector4 LightDirection;
     Math::Vector4 CameraPosition;
+    Math::Vector4 LightColor;    // rgb radiance * intensity (PBR)
+    Math::Vector4 AmbientLight;  // rgb diffuse ambient irradiance (PBR)
 };
-static_assert(sizeof(FrameConstants) == 96, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 128, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

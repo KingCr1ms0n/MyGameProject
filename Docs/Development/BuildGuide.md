@@ -42,5 +42,6 @@ Stage 3 的集成测试使用 Windows SDK 自带的 `dxc.exe`（自动查找 `D:
 编译 `Tests/IntegrationTests/Shaders/RHIStage3Test.hlsl`，产物写入 `Build/vs2026-debug/Generated/`。
 该着色器仅用于测试 PSO 创建。
 
-Stage 4 的引擎着色器为 `Engine/Renderer/Shaders/Basic.hlsl`，构建时复制到 `Build/<preset>/Shaders/`，
+引擎着色器 `Engine/Renderer/Shaders/Basic.hlsl` 与 `PBR.hlsl` 在构建时复制到 `Build/<preset>/Shaders/`，
 运行时由 `ShaderCompiler` 通过 `dxcompiler.dll`（优先 CMake 探测到的 Windows SDK 路径，回退 `LoadLibrary("dxcompiler.dll")`）动态编译。
+`Renderer::Initialize()` 默认使用 `AETHER_BASIC_SHADER_PATH` 与 `AETHER_PBR_SHADER_PATH`，可在调用时显式覆盖。

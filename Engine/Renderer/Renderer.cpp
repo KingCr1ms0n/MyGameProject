@@ -11,7 +11,8 @@ namespace Aether::Renderer
 bool Renderer::Initialize(
     RHI::RHIDevice& device,
     RHI::RHIContext& context,
-    const std::string& shaderFilePath)
+    const std::string& shaderFilePath,
+    const std::string& pbrShaderFilePath)
 {
     Shutdown();
     m_device = &device;
@@ -37,9 +38,22 @@ bool Renderer::Initialize(
 
     m_uploadFence = device.CreateFence();
     auto* queue = context.GetQueue();
+    // Verify that the PBR shader is available before the renderer reports ready;
+    // PBR material instances are created by the caller from this shader file.
+    const ShaderCompileResult pbrProbe =
+        m_shaderCompiler.CompileFile(pbrShaderFilePath, "PSMain", "ps_6_0");
+    if (!pbrProbe.Success)
+    {
+        AETHER_LOG_ERROR("Renderer", "PBR shader compilation failed: ", pbrProbe.Diagnostics);
+        Shutdown();
+        return false;
+    }
+    m_pbrShaderFilePath = pbrShaderFilePath;
+
     if (!m_uploadFence || !queue ||
         !m_triangle.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateTriangle()) ||
-        !m_cube.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateCube()))
+        !m_cube.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateCube()) ||
+        !m_sphere.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateSphere()))
     {
         AETHER_LOG_ERROR("Renderer", "Failed to upload built-in meshes");
         Shutdown();
@@ -54,9 +68,10 @@ bool Renderer::Initialize(
     }
 
     m_initialized = true;
-    AETHER_LOG_INFO("Renderer", "Stage 4 basic renderer initialized (",
+    AETHER_LOG_INFO("Renderer", "Forward renderer initialized (",
         m_triangle.GetVertexCount(), " triangle vertices, ",
-        m_cube.GetIndexCount(), " cube indices)");
+        m_cube.GetIndexCount(), " cube indices, ",
+        m_sphere.GetIndexCount(), " sphere indices)");
     return true;
 }
 
@@ -74,6 +89,7 @@ void Renderer::Shutdown()
     m_depthHeap.reset();
     m_depthTexture.reset();
     m_uploadFence.reset();
+    m_sphere.Shutdown();
     m_cube.Shutdown();
     m_triangle.Shutdown();
     m_defaultMaterial.Shutdown();
@@ -188,12 +204,16 @@ bool Renderer::EnsureConstantBuffers()
 
 void Renderer::WriteFrameConstants(
     uint32_t frameIndex, const Camera& camera,
-    const Math::Vector4& lightDirection) const
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight) const
 {
     FrameConstants constants{};
     constants.ViewProjection = camera.GetViewProjectionMatrix();
     constants.LightDirection = lightDirection;
     constants.CameraPosition = Math::Vector4(camera.Position, 1.0f);
+    constants.LightColor = lightColor;
+    constants.AmbientLight = ambientLight;
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
@@ -225,7 +245,9 @@ void Renderer::RenderFrame(
     const Camera& camera,
     const std::vector<RenderItem>& items,
     const float clearColor[4],
-    const Math::Vector4& lightDirection)
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight)
 {
     if (!m_initialized || !m_context)
     {
@@ -241,7 +263,7 @@ void Renderer::RenderFrame(
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection);
+    Render(*commandList, camera, items, lightDirection, lightColor, ambientLight);
     m_context->EndFrame();
 }
 
@@ -250,7 +272,9 @@ void Renderer::RenderFrameToTarget(
     const Camera& camera,
     const std::vector<RenderItem>& items,
     const float clearColor[4],
-    const Math::Vector4& lightDirection)
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight)
 {
     if (!m_initialized || !m_context)
     {
@@ -263,7 +287,7 @@ void Renderer::RenderFrameToTarget(
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection);
+    Render(*commandList, camera, items, lightDirection, lightColor, ambientLight);
     m_context->EndFrame();
 }
 
@@ -271,7 +295,9 @@ void Renderer::Render(
     RHI::RHICommandList& commandList,
     const Camera& camera,
     const std::vector<RenderItem>& items,
-    const Math::Vector4& lightDirection)
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight)
 {
     if (!m_initialized || !m_context || items.empty() || items.size() > kMaxRenderItems)
     {
@@ -279,9 +305,9 @@ void Renderer::Render(
     }
 
     const uint32_t frameIndex = m_context->GetCurrentFrameIndex();
-    WriteFrameConstants(frameIndex, camera, lightDirection);
+    WriteFrameConstants(frameIndex, camera, lightDirection, lightColor, ambientLight);
 
-    const BasicMaterial* boundMaterial = nullptr;
+    RHI::RHIRootSignature* boundRootSignature = nullptr;
     const Mesh* boundMesh = nullptr;
 
     for (uint32_t i = 0; i < items.size(); ++i)
@@ -291,20 +317,44 @@ void Renderer::Render(
         {
             continue;
         }
-        const BasicMaterial* material = item.Material ? item.Material : &m_defaultMaterial;
-        if (!material->IsInitialized())
+
+        RHI::RHIRootSignature* rootSignature = nullptr;
+        RHI::RHIPipelineState* pipelineState = nullptr;
+        const PBRMaterial* pbr = nullptr;
+
+        if (item.PBR && item.PBR->IsInitialized())
         {
-            continue;
+            pbr = item.PBR;
+            rootSignature = &pbr->GetRootSignature();
+            pipelineState = &pbr->GetPipelineState();
+        }
+        else
+        {
+            const BasicMaterial* material =
+                (item.Material && item.Material->IsInitialized())
+                    ? item.Material : &m_defaultMaterial;
+            if (!material->IsInitialized())
+            {
+                continue;
+            }
+            rootSignature = &material->GetRootSignature();
+            pipelineState = &material->GetPipelineState();
         }
 
-        if (material != boundMaterial)
+        if (rootSignature != boundRootSignature)
         {
-            commandList.SetRootSignature(material->GetRootSignature());
-            commandList.SetPipelineState(material->GetPipelineState());
+            commandList.SetRootSignature(*rootSignature);
+            commandList.SetPipelineState(*pipelineState);
             commandList.SetGraphicsRootConstantBuffer(
                 BasicMaterial::kFrameConstantsParameter, *m_frameConstantBuffers[frameIndex]);
-            boundMaterial = material;
+            boundRootSignature = rootSignature;
             boundMesh = nullptr;
+        }
+        if (pbr)
+        {
+            commandList.SetGraphicsRootConstantBuffer(
+                PBRMaterial::kMaterialConstantsParameter,
+                pbr->GetMaterialConstantsBuffer());
         }
         if (item.Mesh != boundMesh)
         {

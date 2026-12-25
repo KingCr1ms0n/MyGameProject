@@ -60,6 +60,8 @@ class MeshFactory
 public:
     static MeshData CreateTriangle();
     static MeshData CreateCube();
+    static MeshData CreateSphere(
+        float radius = 1.0f, uint32_t slices = 32, uint32_t stacks = 16);
 };
 
 } // namespace Aether::Renderer
