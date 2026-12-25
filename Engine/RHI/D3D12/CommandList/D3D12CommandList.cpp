@@ -21,6 +21,7 @@ uint32_t GetBytesPerPixel(RHIFormat format)
     case RHIFormat::R8G8B8A8_UNORM:
     case RHIFormat::R8G8B8A8_UNORM_SRGB:
     case RHIFormat::R32_UINT:
+    case RHIFormat::D32_FLOAT:
         return 4u;
     case RHIFormat::R16G16B16A16_FLOAT:
     case RHIFormat::R32G32_FLOAT:
@@ -139,8 +140,9 @@ void D3D12CommandList::SetRenderTarget(
     const D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsv.Valid
         ? D3D12Compat::ToCPUHandle(dsv)
         : D3D12_CPU_DESCRIPTOR_HANDLE{};
+    const UINT renderTargetCount = rtv.Valid ? 1u : 0u;
     m_list->OMSetRenderTargets(
-        1, rtv.Valid ? &rtvHandle : nullptr,
+        renderTargetCount, rtv.Valid ? &rtvHandle : nullptr,
         FALSE, dsv.Valid ? &dsvHandle : nullptr);
 }
 

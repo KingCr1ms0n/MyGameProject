@@ -13,6 +13,7 @@
 #include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
+#include "Renderer/Shadow/ShadowMap.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/Texture/BRDFLUT.h"
 #include "Renderer/Texture/EnvironmentMap.h"
@@ -61,7 +62,8 @@ public:
         const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH,
         const std::string& skyboxShaderFilePath = AETHER_SKYBOX_SHADER_PATH,
         const std::string& iblShaderFilePath = AETHER_IBL_SHADER_PATH,
-        const std::string& brdfLUTShaderFilePath = AETHER_BRDFLUT_SHADER_PATH);
+        const std::string& brdfLUTShaderFilePath = AETHER_BRDFLUT_SHADER_PATH,
+        const std::string& shadowShaderFilePath = AETHER_SHADOW_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
 
@@ -112,6 +114,15 @@ public:
     void SetSkyboxExposure(float exposure) { m_skyboxExposure = exposure; }
     void SetSkyboxTint(const Math::Vector4& tint) { m_skyboxTint = tint; }
 
+    // Directional light shadow mapping is opt-in so existing forward-render
+    // pipelines and tests keep their exact pixel output. Enabling it runs a
+    // depth-only shadow pass before the main pass in every RenderFrame call.
+    void SetShadowsEnabled(bool enabled) { m_shadowsEnabled = enabled; }
+    bool IsShadowsEnabled() const { return m_shadowsEnabled; }
+    ShadowMap& GetShadowMap() { return m_shadowMap; }
+    const ShadowMap& GetShadowMap() const { return m_shadowMap; }
+    void SetShadowConfig(const ShadowMapConfig& config) { m_shadowMap.SetConfig(config); }
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -123,6 +134,16 @@ public:
 
 private:
     void DrawSkybox(RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera);
+    Math::Matrix4x4 ComputeShadowViewProjection(
+        const std::vector<RenderItem>& items,
+        const Math::Vector4& lightDirection) const;
+    void PrepareShadowPass(
+        const std::vector<RenderItem>& items,
+        const Math::Vector4& lightDirection);
+    void RenderShadowPass(
+        RHI::RHICommandList& commandList,
+        uint32_t frameIndex,
+        const std::vector<RenderItem>& items);
     bool EnsureDepthBuffer(uint32_t width, uint32_t height);
     bool EnsureConstantBuffers();
     void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
@@ -149,11 +170,16 @@ private:
     Mesh m_plane;
     std::unique_ptr<RHI::RHIFence> m_uploadFence;
     std::unique_ptr<Texture2D> m_defaultNormalTexture;
+    std::unique_ptr<Texture2D> m_whiteTexture;
     IBLMap m_iblMap;
     BRDFLUT m_brdfLUT;
+    ShadowMap m_shadowMap;
     EnvironmentMap m_fallbackEnvironment;
     float m_iblIntensity = 0.0f;
     bool m_useBRDFLUT = true;
+    bool m_shadowsEnabled = false;
+    Math::Matrix4x4 m_shadowViewProjection = Math::Matrix4x4::Identity();
+    Math::Vector4 m_shadowParams = Math::Vector4::Zero();
     std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;

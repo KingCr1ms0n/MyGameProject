@@ -11,8 +11,12 @@ namespace Aether::RHI
 namespace
 {
 
-D3D12_FILTER ToNativeFilter(RHISamplerFilter filter)
+D3D12_FILTER ToNativeFilter(RHISamplerFilter filter, bool comparison)
 {
+    if (comparison)
+    {
+        return D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    }
     return filter == RHISamplerFilter::Point
         ? D3D12_FILTER_MIN_MAG_MIP_POINT
         : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
@@ -89,13 +93,15 @@ bool D3D12RootSignature::Initialize(
     for (const RHIStaticSamplerDesc& sampler : desc.StaticSamplers)
     {
         D3D12_STATIC_SAMPLER_DESC native{};
-        native.Filter = ToNativeFilter(sampler.Filter);
+        native.Filter = ToNativeFilter(sampler.Filter, sampler.Comparison);
         native.AddressU = ToNativeAddress(sampler.AddressU);
         native.AddressV = ToNativeAddress(sampler.AddressV);
         native.AddressW = ToNativeAddress(sampler.AddressW);
         native.MipLODBias = 0.0f;
         native.MaxAnisotropy = 0;
-        native.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+        native.ComparisonFunc = sampler.Comparison
+            ? D3D12_COMPARISON_FUNC_LESS_EQUAL
+            : D3D12_COMPARISON_FUNC_NEVER;
         native.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
         native.MinLOD = 0.0f;
         native.MaxLOD = D3D12_FLOAT32_MAX;
@@ -140,9 +146,12 @@ bool D3D12RootSignature::Initialize(
 bool D3D12PipelineState::Initialize(
     ID3D12Device* device, const RHIGraphicsPipelineDesc& desc)
 {
+    // Depth-only passes (e.g. shadow maps) have no color target and therefore
+    // no pixel shader; all color-target pipelines still require one.
+    const bool depthOnly = desc.ColorTargetFormat == RHIFormat::Unknown;
     if (!device || !desc.RootSignature ||
         !desc.VertexShader.Data || desc.VertexShader.SizeInBytes == 0 ||
-        !desc.PixelShader.Data || desc.PixelShader.SizeInBytes == 0)
+        (!depthOnly && (!desc.PixelShader.Data || desc.PixelShader.SizeInBytes == 0)))
     {
         return false;
     }
@@ -170,8 +179,11 @@ bool D3D12PipelineState::Initialize(
     psoDesc.pRootSignature = rootSignature.GetNativeRootSignature();
     psoDesc.VS.pShaderBytecode = desc.VertexShader.Data;
     psoDesc.VS.BytecodeLength = desc.VertexShader.SizeInBytes;
-    psoDesc.PS.pShaderBytecode = desc.PixelShader.Data;
-    psoDesc.PS.BytecodeLength = desc.PixelShader.SizeInBytes;
+    if (!depthOnly)
+    {
+        psoDesc.PS.pShaderBytecode = desc.PixelShader.Data;
+        psoDesc.PS.BytecodeLength = desc.PixelShader.SizeInBytes;
+    }
 
     D3D12_BLEND_DESC& blend = psoDesc.BlendState;
     blend.AlphaToCoverageEnable = FALSE;
@@ -190,9 +202,9 @@ bool D3D12PipelineState::Initialize(
     raster.FillMode = D3D12Compat::ToFillMode(desc.FillMode);
     raster.CullMode = D3D12Compat::ToCullMode(desc.CullMode);
     raster.FrontCounterClockwise = FALSE;
-    raster.DepthBias = 0;
+    raster.DepthBias = desc.DepthBias;
     raster.DepthBiasClamp = 0.0f;
-    raster.SlopeScaledDepthBias = 0.0f;
+    raster.SlopeScaledDepthBias = desc.SlopeScaledDepthBias;
     raster.DepthClipEnable = TRUE;
     raster.MultisampleEnable = FALSE;
     raster.AntialiasedLineEnable = FALSE;

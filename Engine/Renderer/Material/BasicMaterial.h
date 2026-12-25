@@ -31,8 +31,11 @@ struct FrameConstants
     Math::Vector4 LightCounts;   // x = local light count in Lights
     LightData Lights[kMaxLights];
     Math::Vector4 IBLParams;     // x = IBL intensity (0 disables), y = prefilter max mip
+    Math::Matrix4x4 ShadowViewProjection;
+    Math::Vector4 ShadowParams;  // x = normalized depth bias, y = world normal bias,
+                                 // z = shadow texel size, w = PCF radius (<=0 disables)
 };
-static_assert(sizeof(FrameConstants) == 672, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 752, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

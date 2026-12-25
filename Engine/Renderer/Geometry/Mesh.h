@@ -50,12 +50,16 @@ public:
     RHI::RHIBuffer& GetVertexBuffer() const { return *m_vertexBuffer; }
     RHI::RHIBuffer& GetIndexBuffer() const { return *m_indexBuffer; }
     bool IsInitialized() const { return m_vertexBuffer != nullptr; }
+    const Math::Vector3& GetLocalMin() const { return m_localMin; }
+    const Math::Vector3& GetLocalMax() const { return m_localMax; }
 
 private:
     std::unique_ptr<RHI::RHIBuffer> m_vertexBuffer;
     std::unique_ptr<RHI::RHIBuffer> m_indexBuffer;
     uint32_t m_vertexCount = 0;
     uint32_t m_indexCount = 0;
+    Math::Vector3 m_localMin = Math::Vector3::Zero();
+    Math::Vector3 m_localMax = Math::Vector3::Zero();
 };
 
 class MeshFactory

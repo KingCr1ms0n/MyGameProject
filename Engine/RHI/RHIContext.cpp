@@ -100,15 +100,17 @@ void RHIContext::WaitForGPU()
 
 RHICommandList* RHIContext::BeginFrame(const float clearColor[4])
 {
-    return BeginFrameInternal(clearColor, {}, {}, 0, 0, 1.0f);
+    return BeginFrameInternal(clearColor, {}, {}, 0, 0, 1.0f, {});
 }
 
 RHICommandList* RHIContext::BeginFrame(
     const float clearColor[4],
     RHIDescriptorHandle depthStencilOverride,
-    float depthClear)
+    float depthClear,
+    const FramePrePass& prePass)
 {
-    return BeginFrameInternal(clearColor, {}, depthStencilOverride, 0, 0, depthClear);
+    return BeginFrameInternal(
+        clearColor, {}, depthStencilOverride, 0, 0, depthClear, prePass);
 }
 
 RHICommandList* RHIContext::BeginFrame(
@@ -117,7 +119,8 @@ RHICommandList* RHIContext::BeginFrame(
     RHIDescriptorHandle depthStencilOverride,
     uint32_t widthOverride,
     uint32_t heightOverride,
-    float depthClear)
+    float depthClear,
+    const FramePrePass& prePass)
 {
     if (!renderTargetOverride.Valid || !depthStencilOverride.Valid ||
         widthOverride == 0 || heightOverride == 0)
@@ -126,7 +129,7 @@ RHICommandList* RHIContext::BeginFrame(
     }
     return BeginFrameInternal(
         clearColor, renderTargetOverride, depthStencilOverride,
-        widthOverride, heightOverride, depthClear);
+        widthOverride, heightOverride, depthClear, prePass);
 }
 
 RHICommandList* RHIContext::BeginFrameInternal(
@@ -135,7 +138,8 @@ RHICommandList* RHIContext::BeginFrameInternal(
     RHIDescriptorHandle depthStencilOverride,
     uint32_t widthOverride,
     uint32_t heightOverride,
-    float depthClear)
+    float depthClear,
+    const FramePrePass& prePass)
 {
     if (!m_initialized)
     {
@@ -149,6 +153,11 @@ RHICommandList* RHIContext::BeginFrameInternal(
     {
         AETHER_LOG_ERROR("RHI", "CommandList::Reset failed");
         return nullptr;
+    }
+
+    if (prePass)
+    {
+        prePass(*frame.CommandList);
     }
 
     m_usingOverrideTarget = renderTargetOverride.Valid;

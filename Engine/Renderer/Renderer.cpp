@@ -1,6 +1,7 @@
 #include "Renderer/Renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "Core/Logging/Log.h"
@@ -16,7 +17,8 @@ bool Renderer::Initialize(
     const std::string& pbrShaderFilePath,
     const std::string& skyboxShaderFilePath,
     const std::string& iblShaderFilePath,
-    const std::string& brdfLUTShaderFilePath)
+    const std::string& brdfLUTShaderFilePath,
+    const std::string& shadowShaderFilePath)
 {
     Shutdown();
     m_device = &device;
@@ -109,12 +111,32 @@ bool Renderer::Initialize(
         return false;
     }
 
+    // Directional light shadow depth pass (off by default; opt in via
+    // SetShadowsEnabled). Also create a white 1x1 fallback for t4.
+    if (!m_shadowMap.Initialize(
+            device, m_shaderCompiler, shadowShaderFilePath, m_shadowMap.GetConfig()))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize shadow map");
+        Shutdown();
+        return false;
+    }
+    m_whiteTexture = std::make_unique<Texture2D>();
+    const uint8_t whitePixel[4] = { 255, 255, 255, 255 };
+    if (!m_whiteTexture->Initialize(
+            device, *queue, *m_uploadFence, 1, 1, whitePixel,
+            sizeof(whitePixel), "ShadowFallbackWhite"))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create shadow fallback texture");
+        Shutdown();
+        return false;
+    }
+
     m_pbrTextureHeaps.clear();
     for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 4;
+        heapDesc.Capacity = 5;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -158,6 +180,14 @@ void Renderer::Shutdown()
     m_environmentMap = nullptr;
     m_iblIntensity = 0.0f;
     m_useBRDFLUT = true;
+    m_shadowsEnabled = false;
+    m_shadowParams = Math::Vector4::Zero();
+    m_shadowMap.Shutdown();
+    if (m_whiteTexture)
+    {
+        m_whiteTexture->Shutdown();
+    }
+    m_whiteTexture.reset();
     m_brdfLUT.Shutdown();
     m_iblMap.Shutdown();
     m_fallbackEnvironment.Shutdown();
@@ -350,6 +380,8 @@ void Renderer::WriteFrameConstants(
         (m_useBRDFLUT && m_brdfLUT.HasGenerated()) ? 1.0f : 0.0f,
         0.0f
     };
+    constants.ShadowViewProjection = m_shadowViewProjection;
+    constants.ShadowParams = m_shadowParams;
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
@@ -377,6 +409,135 @@ void Renderer::WriteObjectConstants(
     }
 }
 
+Math::Matrix4x4 Renderer::ComputeShadowViewProjection(
+    const std::vector<RenderItem>& items,
+    const Math::Vector4& lightDirection) const
+{
+    using namespace Math;
+
+    Vector3 minBounds(1e9f, 1e9f, 1e9f);
+    Vector3 maxBounds(-1e9f, -1e9f, -1e9f);
+    bool hasBounds = false;
+    for (const RenderItem& item : items)
+    {
+        if (!item.Mesh || !item.Mesh->IsInitialized())
+        {
+            continue;
+        }
+        const Vector3& localMin = item.Mesh->GetLocalMin();
+        const Vector3& localMax = item.Mesh->GetLocalMax();
+        for (uint32_t corner = 0; corner < 8; ++corner)
+        {
+            const Vector3 local{
+                (corner & 1u) ? localMax.X : localMin.X,
+                (corner & 2u) ? localMax.Y : localMin.Y,
+                (corner & 4u) ? localMax.Z : localMin.Z
+            };
+            const Vector3 world = item.Model.TransformPoint(local);
+            minBounds.X = std::min(minBounds.X, world.X);
+            minBounds.Y = std::min(minBounds.Y, world.Y);
+            minBounds.Z = std::min(minBounds.Z, world.Z);
+            maxBounds.X = std::max(maxBounds.X, world.X);
+            maxBounds.Y = std::max(maxBounds.Y, world.Y);
+            maxBounds.Z = std::max(maxBounds.Z, world.Z);
+            hasBounds = true;
+        }
+    }
+
+    const Vector3 center = hasBounds ? (minBounds + maxBounds) * 0.5f : Vector3::Zero();
+    const Vector3 extent = hasBounds ? (maxBounds - minBounds) * 0.5f
+                                     : Vector3(8.0f, 8.0f, 8.0f);
+    const float radius = std::max(extent.Length() + 0.5f, 1.0f);
+    const Vector3 travel = lightDirection.XYZ().LengthSquared() > 1e-6f
+        ? lightDirection.XYZ().Normalize() : Vector3(0.0f, -1.0f, 0.0f);
+    const float distance = radius * 2.0f + 2.0f;
+    const Vector3 up = std::abs(travel.Y) > 0.98f
+        ? Vector3::UnitZ() : Vector3::UnitY();
+
+    Vector3 eye = center - travel * distance;
+    Matrix4x4 view = Matrix4x4::LookAtLH(eye, center, up);
+
+    // Snap the light-space center to texel boundaries to reduce shadow
+    // shimmering when the scene (or light direction) moves slightly.
+    const float worldPerTexel = (2.0f * radius) /
+        static_cast<float>(m_shadowMap.GetResolution());
+    const Vector3 centerLS = view.TransformPoint(center);
+    const float snappedX = std::round(centerLS.X / worldPerTexel) * worldPerTexel;
+    const float snappedY = std::round(centerLS.Y / worldPerTexel) * worldPerTexel;
+    const Vector3 rightAxis(view.At(0, 0), view.At(1, 0), view.At(2, 0));
+    const Vector3 upAxis(view.At(0, 1), view.At(1, 1), view.At(2, 1));
+    eye += rightAxis * (centerLS.X - snappedX) + upAxis * (centerLS.Y - snappedY);
+    view = Matrix4x4::LookAtLH(eye, center, up);
+
+    const Matrix4x4 projection = Matrix4x4::OrthographicLH(
+        2.0f * radius, 2.0f * radius, 0.1f, distance + radius + 2.0f);
+    return view * projection;
+}
+
+void Renderer::PrepareShadowPass(
+    const std::vector<RenderItem>& items,
+    const Math::Vector4& lightDirection)
+{
+    if (!m_shadowsEnabled || !m_shadowMap.IsInitialized())
+    {
+        m_shadowParams = Math::Vector4::Zero();
+        return;
+    }
+    m_shadowViewProjection = ComputeShadowViewProjection(items, lightDirection);
+    const ShadowMapConfig& config = m_shadowMap.GetConfig();
+    m_shadowParams = {
+        config.DepthBiasNormalized,
+        config.NormalBias,
+        1.0f / static_cast<float>(config.Resolution),
+        config.PCFRadius
+    };
+}
+
+void Renderer::RenderShadowPass(
+    RHI::RHICommandList& commandList,
+    uint32_t frameIndex,
+    const std::vector<RenderItem>& items)
+{
+    if (!m_shadowsEnabled || !m_shadowMap.IsInitialized() ||
+        frameIndex >= m_frameConstantBuffers.size())
+    {
+        return;
+    }
+
+    m_shadowMap.BeginPass(commandList, frameIndex, m_shadowViewProjection);
+    RHI::RHIRootSignature* boundRootSignature = nullptr;
+    const Mesh* boundMesh = nullptr;
+
+    for (uint32_t i = 0; i < items.size() && i < kMaxRenderItems; ++i)
+    {
+        const RenderItem& item = items[i];
+        if (!item.Mesh || !item.Mesh->IsInitialized())
+        {
+            continue;
+        }
+        if (boundRootSignature != &m_shadowMap.GetRootSignature())
+        {
+            commandList.SetRootSignature(m_shadowMap.GetRootSignature());
+            commandList.SetPipelineState(m_shadowMap.GetPipelineState());
+            boundRootSignature = &m_shadowMap.GetRootSignature();
+            boundMesh = nullptr;
+        }
+        if (item.Mesh != boundMesh)
+        {
+            commandList.SetVertexBuffer(0, item.Mesh->GetVertexBuffer());
+            commandList.SetIndexBuffer(
+                item.Mesh->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
+            boundMesh = item.Mesh;
+        }
+        WriteObjectConstants(frameIndex, i, item);
+        commandList.SetGraphicsRootConstantBuffer(
+            ShadowMap::kObjectConstantsParameter,
+            *m_objectConstantBuffers[frameIndex * kMaxRenderItems + i]);
+        commandList.DrawIndexed(item.Mesh->GetIndexCount());
+    }
+    m_shadowMap.EndPass(commandList);
+}
+
 void Renderer::RenderFrame(
     const Camera& camera,
     const std::vector<RenderItem>& items,
@@ -395,7 +556,18 @@ void Renderer::RenderFrame(
         return;
     }
 
-    auto* commandList = m_context->BeginFrame(clearColor, GetDepthStencilView());
+    PrepareShadowPass(items, lightDirection);
+    RHI::RHIContext::FramePrePass prePass;
+    if (m_shadowsEnabled && m_shadowMap.IsInitialized() && !items.empty())
+    {
+        prePass = [this, &items](RHI::RHICommandList& commandList)
+        {
+            RenderShadowPass(commandList, m_context->GetCurrentFrameIndex(), items);
+        };
+    }
+
+    auto* commandList = m_context->BeginFrame(
+        clearColor, GetDepthStencilView(), 1.0f, prePass);
     if (!commandList)
     {
         return;
@@ -420,8 +592,18 @@ void Renderer::RenderFrameToTarget(
         return;
     }
 
+    PrepareShadowPass(items, lightDirection);
+    RHI::RHIContext::FramePrePass prePass;
+    if (m_shadowsEnabled && m_shadowMap.IsInitialized() && !items.empty())
+    {
+        prePass = [this, &items](RHI::RHICommandList& commandList)
+        {
+            RenderShadowPass(commandList, m_context->GetCurrentFrameIndex(), items);
+        };
+    }
+
     auto* commandList = m_context->BeginFrame(
-        clearColor, target.RTV, target.DSV, target.Width, target.Height, 1.0f);
+        clearColor, target.RTV, target.DSV, target.Width, target.Height, 1.0f, prePass);
     if (!commandList)
     {
         return;
@@ -546,7 +728,7 @@ void Renderer::Render(
                 pbr->GetMaterialConstantsBuffer());
 
             // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
-            // all four PBR SRVs share a per-frame descriptor heap.
+            // all five PBR SRVs share a per-frame descriptor heap.
             auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
             const Texture2D* normalTexture =
                 (pbr->HasNormalMap() && pbr->GetNormalTexture())
@@ -560,10 +742,15 @@ void Renderer::Render(
                 ? m_iblMap.GetPrefilteredTexture()
                 : m_fallbackEnvironment.GetTexture();
 
+            const bool shadowActive = m_shadowsEnabled && m_shadowMap.IsInitialized();
+            RHI::RHITexture& shadowTexture = shadowActive
+                ? m_shadowMap.GetTexture() : m_whiteTexture->GetTexture();
+
             textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
             textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
             textureHeap.CreateShaderResourceView(m_brdfLUT.GetTexture(), 3);
+            textureHeap.CreateShaderResourceView(shadowTexture, 4);
             commandList.SetDescriptorHeap(textureHeap);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kNormalTextureParameter, textureHeap, 0);
@@ -573,6 +760,8 @@ void Renderer::Render(
                 PBRMaterial::kPrefilteredTextureParameter, textureHeap, 2);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kBRDFLUTParameter, textureHeap, 3);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kShadowTextureParameter, textureHeap, 4);
         }
         if (item.Mesh != boundMesh)
         {

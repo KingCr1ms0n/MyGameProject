@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 #include "RHI/RHIDevice.h"
@@ -19,6 +20,10 @@ class RHIContext
 public:
     static constexpr uint32_t kFramesInFlight = 2;
 
+    // Called after the frame command list is reset but before the main render
+    // target is bound/cleared. Used by offscreen pre-passes such as shadow maps.
+    using FramePrePass = std::function<void(RHICommandList&)>;
+
     bool Initialize(
         RHIDevice& device,
         void* nativeWindow,
@@ -34,7 +39,8 @@ public:
     RHICommandList* BeginFrame(
         const float clearColor[4],
         RHIDescriptorHandle depthStencilOverride,
-        float depthClear = 1.0f);
+        float depthClear = 1.0f,
+        const FramePrePass& prePass = {});
 
     // Renders into an explicit offscreen target (used by render tests and
     // screenshot capture). Both RTV and DSV must be valid.
@@ -44,7 +50,8 @@ public:
         RHIDescriptorHandle depthStencilOverride,
         uint32_t widthOverride,
         uint32_t heightOverride,
-        float depthClear = 1.0f);
+        float depthClear = 1.0f,
+        const FramePrePass& prePass = {});
     void EndFrame();
     bool Resize(uint32_t width, uint32_t height);
     void WaitForGPU();
@@ -73,7 +80,8 @@ private:
         RHIDescriptorHandle depthStencilOverride,
         uint32_t widthOverride,
         uint32_t heightOverride,
-        float depthClear);
+        float depthClear,
+        const FramePrePass& prePass);
 
     RHIDevice* m_device = nullptr;
     std::unique_ptr<RHICommandQueue> m_commandQueue;

@@ -81,6 +81,22 @@ TEST(MathTests, PerspectiveLHAndLookAtLH)
     EXPECT_NEAR(eye.X, -view.At(3, 0), 1e-5f);
 }
 
+TEST(MathTests, OrthographicLHMapsBoundsToUnitDepth)
+{
+    const Matrix4x4 proj = Matrix4x4::OrthographicLH(10.0f, 8.0f, 1.0f, 21.0f);
+    const Vector4 bottomLeftNear = Vector4(-5.0f, -4.0f, 1.0f, 1.0f) * proj;
+    EXPECT_NEAR(bottomLeftNear.X, -1.0f, 1e-5f);
+    EXPECT_NEAR(bottomLeftNear.Y, -1.0f, 1e-5f);
+    EXPECT_NEAR(bottomLeftNear.Z, 0.0f, 1e-5f);
+    EXPECT_NEAR(bottomLeftNear.W, 1.0f, 1e-5f);
+
+    const Vector4 topRightFar = Vector4(5.0f, 4.0f, 21.0f, 1.0f) * proj;
+    EXPECT_NEAR(topRightFar.X, 1.0f, 1e-5f);
+    EXPECT_NEAR(topRightFar.Y, 1.0f, 1e-5f);
+    EXPECT_NEAR(topRightFar.Z, 1.0f, 1e-5f);
+    EXPECT_NEAR(topRightFar.W, 1.0f, 1e-5f);
+}
+
 TEST(MathTests, InvertAndNormalMatrixUnderNonUniformScale)
 {
     const Matrix4x4 model =

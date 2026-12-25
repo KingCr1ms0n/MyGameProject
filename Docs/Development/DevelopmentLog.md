@@ -51,4 +51,21 @@
 - 抽出 `Tests/IntegrationTests/RenderProbe.h` 复用像素回读工具；新增 `PBRMaterialIntegrationTest.cpp`，像素级验证低/高粗糙度高光峰值、金属无漫反射与金属高光色调、光方向/强度、AO、自发光，以及 Basic+PBR 混批与 Resize。
 - Editor/Runtime 接入 4 个 PBR 材质球（介质/金属 × 光滑/粗糙）展示。
 - 验收（Debug + Release 均零警告编译）：`ctest` 20/20 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0 且无 `[ERROR]` 输出。
-- Stage 5 剩余任务（点光/聚光、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、CSM）仍为 Planned。
+- Stage 5 其余任务（点光/聚光、Normal Mapping、Environment Map、IBL、BRDF LUT）已完成，见以下阶段记录。
+
+## 2026-12-25 — Stage 5（任务 2–7）：点光/聚光、Normal Mapping、Environment Map、IBL、BRDF LUT
+
+- `Lighting/Light.h` 定义 `LightType`/`Light`/64B `LightData`，`FrameConstants` 扩至 672B，`Vertex` 扩至 64B 含切线；新增 `Texture2D`、RHI `CopyBufferToTexture` 与静态采样器；`MeshFactory::ComputeTangents` 与 `CreatePlane`。
+- `EnvironmentMap` 管理 6 面 `R16G16B16A16_FLOAT` Cube 与程序化天空；`Skybox.hlsl`/`SkyboxMaterial` 提供天空盒绘制。
+- `IBLMap` 用 Hammersley/GGX 重要性采样生成 32² 辐照度 Cube 与 128²×5 mip 预过滤 Cube；`BRDFLUT` 生成 256×256 浮点 split-sum scale/bias 表，`PBR.hlsl` 使用 `F0 * A + B` 并保留 `EnvBRDFApprox` 可切换；`CopyTextureToBuffer` 按源格式推导 footprint 支持浮点回读。
+- 新增 `LightingAndNormalMappingTest.cpp`、`EnvironmentMapTest.cpp`、`IBLTest.cpp`、`BRDFLUTTest.cpp`，均以 GPU 像素回读 / CPU 同公式积分比对验收。
+
+## 2026-12-25 — Stage 5（任务 8）：Shadow Mapping
+
+- RHI/数学扩展：`D3D12PipelineState` 支持深度-only PSO（无像素着色器、无 RTV）与光栅化 DepthBias/SlopeScaledDepthBias；`RHIStaticSamplerDesc` 支持 LESS_EQUAL 比较采样器；`D3D12CommandList` 修正 `OMSetRenderTargets` 在深度-only Pass 下必须传 `NumRenderTargetDescriptors = 0`（否则 D3D12 运行时访问违例），并补齐 `D32_FLOAT` 回读字节数；`RHIContext::BeginFrame` 支持 `FramePrePass` 回调；`Matrix4x4::OrthographicLH` 与 `Mesh` 局部 AABB。
+- 新增 `Engine/Renderer/Shadow/ShadowMap.h/.cpp` 与 `Shaders/Shadow.hlsl`：1024² D32_FLOAT 方向光阴影贴图、2 帧 `ShadowConstants`、自动状态转换（`DepthWrite` ↔ `ShaderResource`）、场景包围盒拟合的正交光相机与纹素对齐。
+- `PBR.hlsl` 新增 `g_ShadowViewProjection`/`g_ShadowParams`、t4 阴影贴图与 s3 比较采样器，`ComputeDirectionalShadow` 做 3×3 硬件 PCF（每 tap 2×2 比较滤波，共 16 次深度比较），作用于方向光直接光照；`PBRMaterial` 根签名增至 t0–t4 / s0–s3，`FrameConstants` 扩至 752B。
+- `Renderer` 通过 `SetShadowsEnabled(bool)` 默认关闭阴影以保持既有管线像素输出不变；开启时在 `RenderFrame`/`RenderFrameToTarget` 前录制深度 Pass，提供 `SetShadowConfig` 与 `GetShadowMap`；Editor/Runtime 开启阴影并新增地面接收体。
+- 新增 `Tests/IntegrationTests/ShadowMappingTest.cpp`（3 项）与 `MathTests.OrthographicLHMapsBoundsToUnitDepth`：验证方向光投影位置与光向响应、Bias 抑制自阴影、PCF 增大半影、D32_FLOAT 深度图回读、多帧/Resize 与 Debug Layer 零错误。
+- 验收（Debug + Release `/W4` 零警告编译）：`ctest` 40/40 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。Release 全量 ctest 偶发 `DXGI_ERROR_DEVICE_REMOVED (0x887A0005)` 与此前干净基线一致，属驱动/环境偶发。
+- Stage 5 剩余任务（Cascade Shadow Maps、Point Light Shadow、Contact Shadow）仍为 Planned。

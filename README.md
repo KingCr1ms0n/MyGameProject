@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 5（PBR 材质已完成，光照/IBL/阴影为后续任务）。** 游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 5（PBR、多光源、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping 已完成；Cascade Shadow Maps 为下一步）。** 游戏内容开发在引擎完成后的独立阶段进行。
 
 ## 开发环境
 
@@ -46,7 +46,10 @@ GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需�
 - **已实现（Stage 3）**：后端中立的 RHI 抽象接口（`RHIDevice`、`RHICommandQueue`、`RHICommandList`、`RHIBuffer`、`RHITexture`、`RHISwapChain`、`RHIFence`、`RHIDescriptorHeap`、`RHIRootSignature`、`RHIPipelineState`）、D3D12 完整实现、独立后端创建/销毁工厂、仅依赖接口的 `RHIContext` 帧编排。`Application` 与后续 Renderer 不直接依赖任何 DX12 具体类型。
 - **已实现（Stage 4）**：自研基础数学库（左手系/行主序/行向量）、DXC 运行时 Shader 编译、`Basic.hlsl`（Root Signature + 常量缓冲 + 方向光）、Vertex/Index/Constant Buffer、Mesh 与 MeshFactory（Triangle/Cube）、Transform（含父子层级与法线矩阵）、Camera（WASD/QE + 鼠标视角）、BasicMaterial 与 Depth Buffer、多物体前向渲染；新增 `CopyTextureToBuffer` 与 READBACK 堆用于像素级渲染验收。
 - **已实现（Stage 5 · PBR Material）**：`PBR.hlsl` Cook-Torrance GGX / Smith / Schlick 金属度-粗糙度 BRDF、`PBRMaterial`（独立 Root Signature/PSO/材质常量缓冲，参数含 BaseColor/Metallic/Roughness/AO/Emissive）、UV Sphere 网格、方向光颜色与强度及漫反射环境光项；Renderer 支持同一批次混合 Basic 与 PBR 材质，并通过像素回读验证粗糙度、金属度、光强/方向、AO 与自发光。
-- **Planned**：Stage 5 其余任务（点光/聚光、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、CSM）、Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 5 · 多光源与法线贴图）**：`Lighting/Light.h` 的方向光/点光/聚光描述（最多 8 盏局部灯），`Texture2D` 与切线空间 Normal Mapping（`MeshFactory::ComputeTangents`、`CreatePlane`），RHI 静态采样器与 `CopyBufferToTexture`。
+- **已实现（Stage 5 · Environment Map / IBL / BRDF LUT）**：HDR Cube 环境贴图与程序化天空盒、Hammersley/GGX 重要性采样生成辐照度 Cube 与 5 级预过滤 Cube、256×256 GPU 预计算 split-sum BRDF LUT，`PBR.hlsl` 使用 `F0 * A + B` 并保留解析近似开关；浮点纹理回读逐点比对 CPU 积分。
+- **已实现（Stage 5 · Shadow Mapping）**：`ShadowMap` 与 `Shadow.hlsl` 深度-only Pass（D32_FLOAT 1024²、光空间正交相机自动包围盒拟合与纹素对齐）、光栅化 Slope-Scaled Bias + 着色器法线/深度偏置、3×3 硬件比较采样 PCF；PBR 方向光阴影可通过 `Renderer::SetShadowsEnabled` 开启（默认关闭以保持既有管线像素输出不变），Editor/Runtime 已启用并加入地面接收体。
+- **Planned**：Stage 5 剩余任务（Cascade Shadow Maps、点光阴影、接触阴影）、Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

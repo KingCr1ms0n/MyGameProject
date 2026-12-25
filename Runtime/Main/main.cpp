@@ -53,7 +53,7 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 5 BRDF LUT", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 5 Shadow Mapping", 1280, 720)
     {
     }
 
@@ -69,6 +69,7 @@ protected:
             AETHER_LOG_ERROR("Runtime", "Failed to initialize renderer");
             return false;
         }
+        m_renderer.SetShadowsEnabled(true);
 
         auto uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -140,6 +141,17 @@ protected:
             return false;
         }
 
+        params.BaseColor = { 0.58f, 0.60f, 0.63f, 1.0f };
+        params.Metallic = 0.0f;
+        params.Roughness = 0.88f;
+        materialDesc.NormalTexture = nullptr;
+        if (!m_floorMaterial.Initialize(
+                GetDevice(), m_renderer.GetShaderCompiler(),
+                m_renderer.GetPBRShaderPath(), materialDesc, params))
+        {
+            return false;
+        }
+
         m_camera.Position = { 0.0f, 0.0f, -9.0f };
         m_camera.LookAt(Aether::Math::Vector3::Zero());
         m_camera.SetAspect(
@@ -147,7 +159,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + shadow mapping)");
         return true;
     }
 
@@ -162,7 +174,15 @@ protected:
         using namespace Aether::Renderer;
         const float positions[4] = { -3.8f, -1.3f, 1.3f, 3.8f };
         std::vector<RenderItem> items;
-        items.reserve(4);
+        items.reserve(5);
+        RenderItem floor;
+        floor.Mesh = &m_renderer.GetPlaneMesh();
+        floor.PBR = &m_floorMaterial;
+        floor.Model = Aether::Math::Matrix4x4::Scaling(7.5f, 7.5f, 1.0f) *
+                      Aether::Math::Matrix4x4::RotationX(Aether::Math::kPi * 0.5f) *
+                      Aether::Math::Matrix4x4::Translation(0.0f, -1.05f, 0.0f);
+        floor.NormalMatrix = floor.Model.NormalMatrix();
+        items.push_back(floor);
         for (uint32_t i = 0; i < 4; ++i)
         {
             Transform transform;
@@ -193,6 +213,7 @@ protected:
     void OnShutdown() override
     {
         m_renderer.Shutdown();
+        m_floorMaterial.Shutdown();
         for (auto& material : m_materials)
         {
             material.Shutdown();
@@ -209,6 +230,7 @@ private:
     Aether::Renderer::Texture2D m_normalTexture;
     Aether::Renderer::EnvironmentMap m_environmentMap;
     std::array<Aether::Renderer::PBRMaterial, 4> m_materials;
+    Aether::Renderer::PBRMaterial m_floorMaterial;
     float m_elapsed = 0.0f;
 };
 

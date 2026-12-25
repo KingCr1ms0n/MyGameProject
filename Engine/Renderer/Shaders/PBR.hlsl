@@ -1,8 +1,8 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
-// directional / point / spot lights, tangent-space normal mapping and split-sum
-// IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT).
+// directional / point / spot lights, tangent-space normal mapping, split-sum
+// IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT)
+// and directional light shadow mapping with hardware PCF.
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
-// Shadow Mapping is a later Stage 5 task.
 
 static const float PI = 3.14159265359f;
 static const uint MAX_LIGHTS = 8;
@@ -26,6 +26,10 @@ cbuffer FrameConstants : register(b0)
     LightData g_Lights[MAX_LIGHTS];
     float4 g_IBLParams;      // x = IBL intensity (0 = legacy ambient), y = prefilter max mip,
                              // z = use BRDF LUT (1) vs analytic EnvBRDFApprox (0)
+    row_major float4x4 g_ShadowViewProjection;
+    float4 g_ShadowParams;   // x = normalized depth bias, y = world normal bias,
+                             // z = shadow texel size (1 / resolution), w = PCF radius in texels
+                             // (w <= 0 disables shadow lookup)
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -47,9 +51,11 @@ Texture2D g_NormalMap : register(t0);
 TextureCube g_IrradianceMap : register(t1);
 TextureCube g_PrefilteredMap : register(t2);
 Texture2D g_BRDFLUT : register(t3);
+Texture2D g_ShadowMap : register(t4);
 SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
+SamplerComparisonState g_ShadowSampler : register(s3); // LESS_EQUAL comparison PCF
 
 struct VSInput
 {
@@ -179,6 +185,41 @@ float3 EvaluateLight(
     return (diffuse + specular) * radiance * NdotL;
 }
 
+// 3x3 tap hardware-PCF shadow lookup for the directional light. Each tap uses
+// a LESS_EQUAL comparison sampler (2x2 bilinear PCF), giving 16 depth tests.
+float ComputeDirectionalShadow(float3 worldPos, float3 N)
+{
+    if (g_ShadowParams.w <= 0.0f)
+    {
+        return 1.0f;
+    }
+
+    const float3 biasedWorldPos = worldPos + N * g_ShadowParams.y;
+    const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), g_ShadowViewProjection);
+    const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
+    const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
+        ndc.z <= 0.0f || ndc.z >= 1.0f)
+    {
+        return 1.0f;
+    }
+
+    const float compareDepth = ndc.z - g_ShadowParams.x;
+    const float step = g_ShadowParams.z * g_ShadowParams.w;
+    float visibility = 0.0f;
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            visibility += g_ShadowMap.SampleCmpLevelZero(
+                g_ShadowSampler, uv + float2(x, y) * step, compareDepth);
+        }
+    }
+    return visibility / 9.0f;
+}
+
 float4 PSMain(PSInput input) : SV_TARGET
 {
     float3 N = normalize(input.Normal);
@@ -204,10 +245,12 @@ float4 PSMain(PSInput input) : SV_TARGET
     // Dielectrics reflect ~4% at normal incidence; metals tint F0 with albedo.
     const float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
 
-    // Directional light (legacy frame slot, always active).
+    // Directional light (legacy frame slot, always active) with shadow map.
     const float3 dirL = normalize(-g_LightDirection.xyz);
+    const float directionalShadow = ComputeDirectionalShadow(input.WorldPos, N);
     float3 direct = EvaluateLight(
-        N, V, dirL, g_LightColor.rgb, albedo, metallic, roughness, F0);
+        N, V, dirL, g_LightColor.rgb, albedo, metallic, roughness, F0)
+        * directionalShadow;
 
     // Point / spot / extra directional lights.
     const uint localCount = min((uint)max(g_LightCounts.x, 0.0f), MAX_LIGHTS);

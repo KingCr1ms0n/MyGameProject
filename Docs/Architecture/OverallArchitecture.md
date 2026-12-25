@@ -39,7 +39,7 @@ AetherRenderer   AetherApplication (Application lifecycle)
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
 | AetherEditor | 已实现（Stage 5） | PBR 材质球展示（介质/金属 × 光滑/粗糙），编辑器 UI 为 Planned |
 | AetherRuntime | 已实现（Stage 5） | 独立 PBR 场景运行，游戏加载为 Planned |
-| AetherRenderer | 已实现（Stage 4–5） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere）、Transform、Camera、Depth Buffer、前向渲染 |
+| AetherRenderer | 已实现（Stage 4–5） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 PCF |
 | AetherScene | Planned | Stage 6 |
 | AetherResource | Planned | Stage 6 |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
@@ -68,3 +68,6 @@ AetherRenderer   AetherApplication (Application lifecycle)
 - PBR 参数使用线性空间的 metallic-roughness 工作流：GGX 法线分布 + Smith 几何遮蔽 + Schlick Fresnel，F0 = lerp(0.04, albedo, metallic)。当前输出直接写入 UNORM 目标，HDR 与 Tone Mapping 属于 Stage 7。
 - `g_AmbientLight` 目前只驱动漫反射环境项（金属无漫反射，故仅环境光下纯金属为黑），这是明确标注的占位；Environment Map / IBL / BRDF LUT 实现后由 IBL 接管环境照明，不应误当作完整 IBL。
 - `PBRMaterial::SetParameters()` 直接写入材质常量缓冲，调用方需保证 GPU 已空闲（初始化或 `WaitForGPU()` 之后）；运行时逐帧动画参数应改用 per-frame 上传缓冲。
+- `FrameConstants` 现为 752 字节（`Basic.hlsl` 仍只读前 96 字节），末尾含 `g_ShadowViewProjection` 与 `g_ShadowParams`；`PBRMaterial` 根签名为 b0–b2 root CBV、t0–t4 描述符表、s0–s3 静态采样器（s3 为 LESS_EQUAL 比较采样器）。
+- 方向光阴影通过 `RHIContext::BeginFrame` 的 `FramePrePass` 回调在同一命令列表中先于主 Pass 录制：`ShadowMap::BeginPass` 将深度贴图置于 `DepthWrite`、清空并绘制深度-only PSO（无像素着色器、无 RTV），`EndPass` 转为 `ShaderResource` 供 `PBR.hlsl` 做 3×3 硬件 PCF。阴影默认关闭，由 `Renderer::SetShadowsEnabled(true)` 开启，避免改变既有渲染测试结果。
+- 阴影正交相机由所有 `RenderItem` 的网格局部 AABB 经 `Model` 变换后拟合，并进行光空间纹素对齐；`ShadowMapConfig` 可配置分辨率、光栅化深度偏移、斜率偏移、法线偏移、归一化深度偏置与 PCF 半径（改变配置需 GPU 空闲）。

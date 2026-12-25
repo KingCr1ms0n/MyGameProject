@@ -221,6 +221,9 @@ struct RHIStaticSamplerDesc
     RHISamplerAddressMode AddressU = RHISamplerAddressMode::Clamp;
     RHISamplerAddressMode AddressV = RHISamplerAddressMode::Clamp;
     RHISamplerAddressMode AddressW = RHISamplerAddressMode::Clamp;
+    // Comparison samplers perform hardware PCF via SampleCmpLevelZero using
+    // LESS_EQUAL ( shadow depth <= stored depth means lit ).
+    bool Comparison = false;
 };
 
 struct RHIRootSignatureDesc
@@ -260,6 +263,9 @@ struct RHIGraphicsPipelineDesc
     bool DepthTestEnabled = true;
     bool DepthWriteEnabled = true;
     bool AlphaBlendEnabled = false;
+    // Rasterizer depth offsets (shadow depth pass uses slope-scaled bias).
+    int32_t DepthBias = 0;
+    float SlopeScaledDepthBias = 0.0f;
 };
 
 } // namespace Aether::RHI

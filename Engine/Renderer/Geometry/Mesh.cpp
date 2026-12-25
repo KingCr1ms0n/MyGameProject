@@ -1,5 +1,6 @@
 #include "Renderer/Geometry/Mesh.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -110,6 +111,17 @@ bool Mesh::Initialize(
         return false;
     }
 
+    m_localMin = data.Vertices.front().Position;
+    m_localMax = data.Vertices.front().Position;
+    for (const Vertex& vertex : data.Vertices)
+    {
+        m_localMin.X = std::min(m_localMin.X, vertex.Position.X);
+        m_localMin.Y = std::min(m_localMin.Y, vertex.Position.Y);
+        m_localMin.Z = std::min(m_localMin.Z, vertex.Position.Z);
+        m_localMax.X = std::max(m_localMax.X, vertex.Position.X);
+        m_localMax.Y = std::max(m_localMax.Y, vertex.Position.Y);
+        m_localMax.Z = std::max(m_localMax.Z, vertex.Position.Z);
+    }
     m_vertexCount = static_cast<uint32_t>(data.Vertices.size());
     m_indexCount = static_cast<uint32_t>(data.Indices.size());
     return true;
@@ -121,6 +133,8 @@ void Mesh::Shutdown()
     m_vertexBuffer.reset();
     m_vertexCount = 0;
     m_indexCount = 0;
+    m_localMin = Math::Vector3::Zero();
+    m_localMax = Math::Vector3::Zero();
 }
 
 MeshData MeshFactory::CreateTriangle()

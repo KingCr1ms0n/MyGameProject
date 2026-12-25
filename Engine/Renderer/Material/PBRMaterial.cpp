@@ -37,10 +37,11 @@ bool PBRMaterial::Initialize(
 
     // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
     // t0=normal map, t1=irradiance cube, t2=prefiltered cube, t3=BRDF LUT,
-    // s0=linear clamp sampler, s1=linear wrap cube sampler, s2=linear clamp LUT sampler.
+    // t4=shadow map, s0=linear clamp, s1=linear wrap cube, s2=linear clamp LUT,
+    // s3=LESS_EQUAL comparison sampler for hardware PCF.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    for (uint32_t registerIndex = 0; registerIndex < 4; ++registerIndex)
+    for (uint32_t registerIndex = 0; registerIndex < 5; ++registerIndex)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -64,6 +65,10 @@ bool PBRMaterial::Initialize(
     cubeSampler.AddressV = RHI::RHISamplerAddressMode::Wrap;
     cubeSampler.AddressW = RHI::RHISamplerAddressMode::Wrap;
     rootDesc.StaticSamplers.push_back(cubeSampler);
+    RHI::RHIStaticSamplerDesc shadowSampler = normalSampler;
+    shadowSampler.ShaderRegister = 3;
+    shadowSampler.Comparison = true;
+    rootDesc.StaticSamplers.push_back(shadowSampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};

@@ -250,6 +250,20 @@ public:
         });
     }
 
+    // Left-handed orthographic projection centered on the origin, depth [0, 1].
+    // Used by directional light shadow cameras.
+    static inline Matrix4x4 OrthographicLH(
+        float width, float height, float nearZ, float farZ) noexcept
+    {
+        const float invDepth = 1.0f / std::max(farZ - nearZ, 1e-5f);
+        return Matrix4x4(std::array<float, 16>{
+            2.0f / std::max(width, 1e-5f), 0.0f, 0.0f, 0.0f,
+            0.0f, 2.0f / std::max(height, 1e-5f), 0.0f, 0.0f,
+            0.0f, 0.0f, invDepth, 0.0f,
+            0.0f, 0.0f, -nearZ * invDepth, 1.0f
+        });
+    }
+
     static inline Matrix4x4 LookAtLH(
         const Vector3& eye, const Vector3& target, const Vector3& up) noexcept
     {
