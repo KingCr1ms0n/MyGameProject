@@ -15,9 +15,12 @@ bool D3D12Buffer::Initialize(ID3D12Device* device, const RHIBufferDesc& desc)
 
     m_desc = desc;
     const uint64_t alignedSize = (desc.SizeInBytes + 255ULL) & ~255ULL;
+    const bool isReadback = HasFlag(desc.Usage, RHIBufferUsage::Readback);
 
     D3D12_HEAP_PROPERTIES heapProps{};
-    heapProps.Type = desc.CPUAccessible ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT;
+    heapProps.Type = isReadback
+        ? D3D12_HEAP_TYPE_READBACK
+        : (desc.CPUAccessible ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT);
     heapProps.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
     heapProps.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
     heapProps.CreationNodeMask = 0;
@@ -36,9 +39,9 @@ bool D3D12Buffer::Initialize(ID3D12Device* device, const RHIBufferDesc& desc)
     resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     resourceDesc.Flags = D3D12_RESOURCE_FLAG_NONE;
 
-    const D3D12_RESOURCE_STATES initialState = desc.CPUAccessible
-        ? D3D12_RESOURCE_STATE_GENERIC_READ
-        : D3D12_RESOURCE_STATE_COMMON;
+    const D3D12_RESOURCE_STATES initialState = isReadback
+        ? D3D12_RESOURCE_STATE_COPY_DEST
+        : (desc.CPUAccessible ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON);
 
     const HRESULT hr = device->CreateCommittedResource(
         &heapProps,

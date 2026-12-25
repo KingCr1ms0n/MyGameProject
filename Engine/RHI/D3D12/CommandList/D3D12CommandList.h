@@ -54,6 +54,10 @@ public:
         RHIBuffer& destination, uint64_t destinationOffset,
         const RHIBuffer& source, uint64_t sourceOffset,
         uint64_t sizeInBytes) override;
+    void CopyTextureToBuffer(
+        RHITexture& texture, RHIBuffer& destination,
+        uint32_t sourceX, uint32_t sourceY,
+        uint32_t width, uint32_t height) override;
 
     ID3D12GraphicsCommandList* GetNativeList() const { return m_list.Get(); }
 

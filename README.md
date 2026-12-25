@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 3（RHI 基础架构已完成）。** 游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 4（基础 Renderer 已完成）。** 游戏内容开发在引擎完成后的独立阶段进行。
 
 ## 开发环境
 
@@ -34,8 +34,9 @@ ctest --preset vs2026-debug
 | 名称 | 版本 | 许可证 | 用途 | 接入模块 |
 |---|---|---|---|---|
 | GoogleTest | 1.17.0 | BSD-3-Clause | 单元测试 | AetherUnitTests |
+| DXC (`dxcompiler.dll`) | Windows SDK 10.0.26100 | MIT | 运行时 HLSL 编译 | AetherRenderer |
 
-依赖以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网。
+GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。
 
 ## 当前状态
 
@@ -43,7 +44,10 @@ ctest --preset vs2026-debug
 - **已实现（Stage 1）**：Win32 窗口创建/销毁、消息循环、Resize、最小化、DPI 感知、键鼠输入状态与边沿检测。
 - **已实现（Stage 2）**：D3D12 Debug Layer + GPU-Based Validation、高性能硬件 Adapter 选择、Feature Level 自动降级、SwapChain 与 RTV、双帧 FrameResource 与 Fence 同步、清屏与 Present、窗口 Resize 后的 SwapChain 重建。
 - **已实现（Stage 3）**：后端中立的 RHI 抽象接口（`RHIDevice`、`RHICommandQueue`、`RHICommandList`、`RHIBuffer`、`RHITexture`、`RHISwapChain`、`RHIFence`、`RHIDescriptorHeap`、`RHIRootSignature`、`RHIPipelineState`）、D3D12 完整实现、独立后端创建/销毁工厂、仅依赖接口的 `RHIContext` 帧编排。`Application` 与后续 Renderer 不直接依赖任何 DX12 具体类型。
-- **Planned**：Stage 4 基础渲染器，以及后续渲染/场景/资源/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 4）**：自研基础数学库（左手系/行主序/行向量）、DXC 运行时 Shader 编译、`Basic.hlsl`（Root Signature + 常量缓冲 + 方向光）、Vertex/Index/Constant Buffer、Mesh 与 MeshFactory（Triangle/Cube）、Transform（含父子层级与法线矩阵）、Camera（WASD/QE + 鼠标视角）、BasicMaterial 与 Depth Buffer、多物体前向渲染；新增 `CopyTextureToBuffer` 与 READBACK 堆用于像素级渲染验收。
+- **Planned**：Stage 5 PBR 与光照、Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
+
+Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 
 未实现功能一律标注为 Planned，详见 `Docs/Architecture/OverallArchitecture.md`。
 

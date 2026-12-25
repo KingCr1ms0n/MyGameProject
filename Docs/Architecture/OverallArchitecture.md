@@ -7,16 +7,18 @@
 ```text
 AetherEditor / AetherRuntime
         |
- AetherApplication      (Application lifecycle)
-        |
    +----+----+
    |         |
-AetherRHI  AetherPlatform
-   |         |          (Win32Window, WindowsInput)
-   |         |
-   |      AetherCore     (Logging)
-   |
-   +--(PRIVATE link)--> AetherRHID3D12 --> AetherRHIInterface (backend-neutral headers)
+AetherRenderer   AetherApplication (Application lifecycle)
+   |         |         |
+   |         +----+----+
+   |              |
+   |           AetherRHI  AetherPlatform (Win32Window, WindowsInput)
+   |              |         |
+   |              |      AetherCore (Logging, Math)
+   |              |
+   |              +--(PRIVATE link)--> AetherRHID3D12 --> AetherRHIInterface
+   +-----------------------------> AetherRHI (backend-neutral interfaces only)
 ```
 
 - `AetherRHIInterface` 是仅含头文件的接口层，不包含任何 D3D12/Windows 图形 API 类型；所有公共 RHI 契约位于 `Engine/RHI/*.h`。
@@ -30,23 +32,25 @@ AetherRHI  AetherPlatform
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | AetherPlatform | 已实现（Stage 1） | Win32 窗口、输入、DPI 感知 |
-| AetherCore | 已实现（Stage 0） | 日志基础设施 |
-| AetherRHIInterface | 已实现（Stage 3） | 纯抽象 RHI 接口与通用描述符类型，零后端头文件 |
-| AetherRHID3D12 | 已实现（Stage 2–3） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline |
-| AetherRHI | 已实现（Stage 3） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize） |
-| AetherApplication | 已实现（Stage 0–3） | 引擎生命周期、主循环、Resize 协调 |
-| AetherEditor | 已实现（Stage 3） | 清屏窗口，编辑器 UI 为 Planned |
-| AetherRuntime | 已实现（Stage 3） | 独立清屏运行，游戏加载为 Planned |
-| AetherRenderer | Planned | Stage 4–5, 7, 11 |
+| AetherCore | 已实现（Stage 0, 4） | 日志基础设施 + 自研数学库 `Core/Math` |
+| AetherRHIInterface | 已实现（Stage 3–4） | 纯抽象 RHI 接口与通用描述符类型，零后端头文件 |
+| AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
+| AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
+| AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
+| AetherEditor | 已实现（Stage 4） | 可移动相机的基础 3D 场景预览，编辑器 UI 为 Planned |
+| AetherRuntime | 已实现（Stage 4） | 独立 3D 场景运行，游戏加载为 Planned |
+| AetherRenderer | 已实现（Stage 4） | DXC 编译、Basic 材质、Mesh、Transform、Camera、Depth Buffer、前向渲染 |
 | AetherScene | Planned | Stage 6 |
 | AetherResource | Planned | Stage 6 |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
 | Editor UI | Planned | Stage 9 |
 
-## 坐标与数学约定（Planned，需在 Stage 4 前定稿）
+## 坐标与数学约定（Stage 4 已定稿）
 
-- 左手坐标系，行主序矩阵（与 DirectXMath 一致），Y 轴向上，Z 轴向前。
-- 数学库优先统一使用 DirectXMath，避免自研数学与 DirectXMath 混用造成约定冲突。
+- 左手坐标系，行主序矩阵（内存布局与 DirectXMath / HLSL `row_major` 一致），行向量约定 `v' = v * M`，组合顺序 `A * B` 表示先应用 A 再应用 B，Y 轴向上，Z 轴向前。
+- 全引擎统一使用 `Engine/Core/Math` 自研数学库，不混用 DirectXMath，避免矩阵主序与乘法约定冲突。
+- 法线变换使用 `Matrix4x4::NormalMatrix()`（世界矩阵左上 3×3 的逆转置），着色器再做归一化，以正确处理非均匀缩放。
+- D3D12 默认 `FrontCounterClockwise = FALSE`，正面为 NDC 中的顺时针绕序；`MeshFactory` 以此生成三角形与立方体索引。
 
 ## RHI 生命周期与资源约定
 
@@ -54,4 +58,6 @@ AetherRHI  AetherPlatform
 - Frame In Flight = 2，每帧独立的 `RHICommandList`（内部持有独立 CommandAllocator）与 Fence Value；复用前必须等待对应 GPU 工作完成。
 - SwapChain 使用 `DXGI_SWAP_EFFECT_FLIP_DISCARD`、`DXGI_FORMAT_R8G8B8A8_UNORM`，Resize 前必须 `WaitForGPU()`。
 - `RHICommandList::TransitionBarrier(RHIResource&, before, after)` 提供显式资源状态转换；Stage 7 的 Render Graph 将在此基础上统一管理资源依赖与屏障，无需推翻 RHI 接口。
+- `RHICommandList::CopyTextureToBuffer` 配合 `RHIBufferUsage::Readback`（D3D12 `READBACK` 堆）提供 GPU 像素回读；渲染集成测试通过离屏 RTV/DSV + 像素回读验证三角形、立方体、深度测试、相机与模型变换。
+- `Renderer::Shutdown()` 与 `EnsureDepthBuffer()` 在释放 GPU 资源前调用 `RHIContext::WaitForGPU()`，避免销毁在途命令列表仍在引用的资源。
 - Debug 构建启用 D3D12 Debug Layer、GPU-Based Validation 与 InfoQueue 严重错误累计统计；Release 构建不启用。

@@ -1,0 +1,110 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Core/Math/Matrix4x4.h"
+#include "Core/Math/Vector4.h"
+#include "Renderer/Geometry/Mesh.h"
+#include "Renderer/Material/BasicMaterial.h"
+#include "Renderer/Scene/Camera.h"
+#include "Renderer/Shader/ShaderCompiler.h"
+#include "RHI/RHICommandList.h"
+#include "RHI/RHIContext.h"
+#include "RHI/RHIDescriptor.h"
+#include "RHI/RHIDevice.h"
+#include "RHI/RHIFence.h"
+#include "RHI/RHITexture.h"
+
+namespace Aether::Renderer
+{
+
+struct RenderItem
+{
+    const Mesh* Mesh = nullptr;
+    const BasicMaterial* Material = nullptr; // nullptr uses the default material
+    Math::Matrix4x4 Model = Math::Matrix4x4::Identity();
+    Math::Matrix4x4 NormalMatrix = Math::Matrix4x4::Identity();
+    Math::Vector4 BaseColor = Math::Vector4::One();
+};
+
+struct RenderTargetDesc
+{
+    RHI::RHIDescriptorHandle RTV;
+    RHI::RHIDescriptorHandle DSV;
+    uint32_t Width = 0;
+    uint32_t Height = 0;
+};
+
+// Stage 4 forward renderer: owns shader compilation, default material,
+// built-in meshes, depth buffer, and per-frame constant buffers.
+class Renderer
+{
+public:
+    static constexpr uint32_t kMaxRenderItems = 32;
+
+    bool Initialize(
+        RHI::RHIDevice& device,
+        RHI::RHIContext& context,
+        const std::string& shaderFilePath);
+    void Shutdown();
+    bool IsInitialized() const { return m_initialized; }
+
+    // RenderFrame renders into the swapchain back buffer using the renderer's
+    // own depth buffer. RenderFrameToTarget renders into an explicit offscreen
+    // RTV/DSV pair (used by render tests and screenshot capture).
+    void RenderFrame(
+        const Camera& camera,
+        const std::vector<RenderItem>& items,
+        const float clearColor[4],
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+
+    void RenderFrameToTarget(
+        const RenderTargetDesc& target,
+        const Camera& camera,
+        const std::vector<RenderItem>& items,
+        const float clearColor[4],
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+
+    // Issues draw calls into an already-begun command list whose render target
+    // and depth stencil are bound by RHIContext::BeginFrame.
+    void Render(
+        RHI::RHICommandList& commandList,
+        const Camera& camera,
+        const std::vector<RenderItem>& items,
+        const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f });
+
+    BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
+    Mesh& GetTriangleMesh() { return m_triangle; }
+    Mesh& GetCubeMesh() { return m_cube; }
+    ShaderCompiler& GetShaderCompiler() { return m_shaderCompiler; }
+    RHI::RHIDescriptorHandle GetDepthStencilView() const;
+
+private:
+    bool EnsureDepthBuffer(uint32_t width, uint32_t height);
+    bool EnsureConstantBuffers();
+    void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
+                             const Math::Vector4& lightDirection) const;
+    void WriteObjectConstants(uint32_t frameIndex, uint32_t itemIndex,
+                              const RenderItem& item) const;
+
+    RHI::RHIDevice* m_device = nullptr;
+    RHI::RHIContext* m_context = nullptr;
+    ShaderCompiler m_shaderCompiler;
+    BasicMaterial m_defaultMaterial;
+    Mesh m_triangle;
+    Mesh m_cube;
+    std::unique_ptr<RHI::RHIFence> m_uploadFence;
+    std::unique_ptr<RHI::RHITexture> m_depthTexture;
+    std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_frameConstantBuffers;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_objectConstantBuffers;
+    uint32_t m_depthWidth = 0;
+    uint32_t m_depthHeight = 0;
+    bool m_constantBuffersReady = false;
+    bool m_initialized = false;
+};
+
+} // namespace Aether::Renderer

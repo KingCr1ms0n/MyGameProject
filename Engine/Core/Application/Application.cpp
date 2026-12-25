@@ -45,7 +45,7 @@ bool Application::OnInit()
     return true;
 }
 
-void Application::OnUpdate(float /*deltaTime*/)
+void Application::OnUpdate(float deltaTime)
 {
     if (!m_rhi.Resize(
             static_cast<uint32_t>(m_window.GetWidth()),
@@ -55,6 +55,11 @@ void Application::OnUpdate(float /*deltaTime*/)
         return;
     }
 
+    OnRender(deltaTime);
+}
+
+void Application::OnRender(float /*deltaTime*/)
+{
     if (m_rhi.BeginFrame(kClearColor))
     {
         m_rhi.EndFrame();

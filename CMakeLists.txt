@@ -140,14 +140,71 @@ target_link_libraries(AetherApplication
 )
 
 # -----------------------------------------------------------------------------
-# Applications (console subsystem during Stage 0-3 so logs are visible)
+# AetherRenderer: Stage 4 basic forward renderer (DXC shader compiler)
+# -----------------------------------------------------------------------------
+set(AETHER_BASIC_SHADER_SRC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Basic.hlsl")
+set(AETHER_BASIC_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Basic.hlsl")
+
+add_custom_command(
+    OUTPUT "${AETHER_BASIC_SHADER_OUT}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/Shaders"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${AETHER_BASIC_SHADER_SRC}" "${AETHER_BASIC_SHADER_OUT}"
+    DEPENDS "${AETHER_BASIC_SHADER_SRC}"
+    COMMENT "Copying engine shaders into build directory"
+)
+add_custom_target(AetherEngineShaders DEPENDS "${AETHER_BASIC_SHADER_OUT}")
+
+add_library(AetherRenderer STATIC
+    Engine/Renderer/Shader/ShaderCompiler.cpp
+    Engine/Renderer/Geometry/Mesh.cpp
+    Engine/Renderer/Material/BasicMaterial.cpp
+    Engine/Renderer/Scene/Camera.cpp
+    Engine/Renderer/Renderer.cpp
+)
+
+add_dependencies(AetherRenderer AetherEngineShaders)
+
+target_include_directories(AetherRenderer
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherRenderer
+    PUBLIC
+        AetherCore
+        AetherPlatform
+        AetherRHI
+)
+
+target_compile_definitions(AetherRenderer
+    PUBLIC
+        AETHER_BASIC_SHADER_PATH="${AETHER_BASIC_SHADER_OUT}"
+)
+
+find_file(DXC_COMPILER_DLL dxcompiler.dll
+    PATHS
+        "D:/Windows Kits/10/bin/10.0.26100.0/x64"
+        "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
+)
+if(DXC_COMPILER_DLL)
+    target_compile_definitions(AetherRenderer
+        PRIVATE
+            AETHER_DXC_DLL_PATH=L\"${DXC_COMPILER_DLL}\"
+    )
+endif()
+
+# -----------------------------------------------------------------------------
+# Applications (console subsystem during Stage 0-4 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
     Editor/Main/main.cpp
 )
 
 target_link_libraries(AetherEditor
-    PRIVATE AetherApplication
+    PRIVATE
+        AetherApplication
+        AetherRenderer
 )
 
 add_executable(AetherRuntime
@@ -155,7 +212,9 @@ add_executable(AetherRuntime
 )
 
 target_link_libraries(AetherRuntime
-    PRIVATE AetherApplication
+    PRIVATE
+        AetherApplication
+        AetherRenderer
 )
 
 # -----------------------------------------------------------------------------
@@ -174,6 +233,7 @@ if(AETHER_BUILD_TESTS)
 
     add_executable(AetherUnitTests
         Tests/UnitTests/CoreTests.cpp
+        Tests/UnitTests/MathTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
@@ -186,6 +246,7 @@ if(AETHER_BUILD_TESTS)
     add_executable(AetherIntegrationTests
         Tests/IntegrationTests/WindowIntegrationTest.cpp
         Tests/IntegrationTests/RHIIntegrationTest.cpp
+        Tests/IntegrationTests/RendererIntegrationTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
@@ -193,6 +254,7 @@ if(AETHER_BUILD_TESTS)
             AetherCore
             AetherPlatform
             AetherRHI
+            AetherRenderer
             GTest::gtest_main
     )
 

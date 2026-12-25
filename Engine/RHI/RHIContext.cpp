@@ -100,6 +100,43 @@ void RHIContext::WaitForGPU()
 
 RHICommandList* RHIContext::BeginFrame(const float clearColor[4])
 {
+    return BeginFrameInternal(clearColor, {}, {}, 0, 0, 1.0f);
+}
+
+RHICommandList* RHIContext::BeginFrame(
+    const float clearColor[4],
+    RHIDescriptorHandle depthStencilOverride,
+    float depthClear)
+{
+    return BeginFrameInternal(clearColor, {}, depthStencilOverride, 0, 0, depthClear);
+}
+
+RHICommandList* RHIContext::BeginFrame(
+    const float clearColor[4],
+    RHIDescriptorHandle renderTargetOverride,
+    RHIDescriptorHandle depthStencilOverride,
+    uint32_t widthOverride,
+    uint32_t heightOverride,
+    float depthClear)
+{
+    if (!renderTargetOverride.Valid || !depthStencilOverride.Valid ||
+        widthOverride == 0 || heightOverride == 0)
+    {
+        return nullptr;
+    }
+    return BeginFrameInternal(
+        clearColor, renderTargetOverride, depthStencilOverride,
+        widthOverride, heightOverride, depthClear);
+}
+
+RHICommandList* RHIContext::BeginFrameInternal(
+    const float clearColor[4],
+    RHIDescriptorHandle renderTargetOverride,
+    RHIDescriptorHandle depthStencilOverride,
+    uint32_t widthOverride,
+    uint32_t heightOverride,
+    float depthClear)
+{
     if (!m_initialized)
     {
         return nullptr;
@@ -114,23 +151,40 @@ RHICommandList* RHIContext::BeginFrame(const float clearColor[4])
         return nullptr;
     }
 
-    m_currentBackBufferIndex = m_swapChain->GetCurrentBackBufferIndex();
-    RHITexture& backBuffer = m_swapChain->GetBackBuffer(m_currentBackBufferIndex);
-    const RHIDescriptorHandle rtv = m_swapChain->GetBackBufferView(m_currentBackBufferIndex);
+    m_usingOverrideTarget = renderTargetOverride.Valid;
+    const uint32_t renderWidth = m_usingOverrideTarget
+        ? widthOverride : m_swapChain->GetWidth();
+    const uint32_t renderHeight = m_usingOverrideTarget
+        ? heightOverride : m_swapChain->GetHeight();
 
-    // Stage 7 will replace this explicit transition with Render Graph state tracking.
-    frame.CommandList->TransitionBarrier(
-        backBuffer, RHIResourceState::Present, RHIResourceState::RenderTarget);
+    RHIDescriptorHandle rtv = renderTargetOverride;
+    RHIDescriptorHandle dsv = depthStencilOverride;
+
+    if (!m_usingOverrideTarget)
+    {
+        m_currentBackBufferIndex = m_swapChain->GetCurrentBackBufferIndex();
+        RHITexture& backBuffer = m_swapChain->GetBackBuffer(m_currentBackBufferIndex);
+        rtv = m_swapChain->GetBackBufferView(m_currentBackBufferIndex);
+
+        // Stage 7 will replace this explicit transition with Render Graph state tracking.
+        frame.CommandList->TransitionBarrier(
+            backBuffer, RHIResourceState::Present, RHIResourceState::RenderTarget);
+    }
+
     frame.CommandList->ClearRenderTarget(rtv, clearColor);
-    frame.CommandList->SetRenderTarget(rtv);
+    if (dsv.Valid)
+    {
+        frame.CommandList->ClearDepthStencil(dsv, depthClear);
+    }
+    frame.CommandList->SetRenderTarget(rtv, dsv);
     frame.CommandList->SetViewport(
         0.0f, 0.0f,
-        static_cast<float>(m_swapChain->GetWidth()),
-        static_cast<float>(m_swapChain->GetHeight()));
+        static_cast<float>(renderWidth),
+        static_cast<float>(renderHeight));
     frame.CommandList->SetScissorRect(
         0, 0,
-        static_cast<int32_t>(m_swapChain->GetWidth()),
-        static_cast<int32_t>(m_swapChain->GetHeight()));
+        static_cast<int32_t>(renderWidth),
+        static_cast<int32_t>(renderHeight));
 
     return frame.CommandList.get();
 }
@@ -143,14 +197,18 @@ void RHIContext::EndFrame()
     }
 
     FrameResource& frame = m_frames[m_currentFrameIndex];
-    RHITexture& backBuffer = m_swapChain->GetBackBuffer(m_currentBackBufferIndex);
-
-    frame.CommandList->TransitionBarrier(
-        backBuffer, RHIResourceState::RenderTarget, RHIResourceState::Present);
+    if (!m_usingOverrideTarget)
+    {
+        RHITexture& backBuffer = m_swapChain->GetBackBuffer(m_currentBackBufferIndex);
+        frame.CommandList->TransitionBarrier(
+            backBuffer, RHIResourceState::RenderTarget, RHIResourceState::Present);
+    }
+    m_usingOverrideTarget = false;
 
     if (!frame.CommandList->Close())
     {
         AETHER_LOG_ERROR("RHI", "CommandList::Close failed");
+        m_device->FlushDebugMessages();
         return;
     }
 

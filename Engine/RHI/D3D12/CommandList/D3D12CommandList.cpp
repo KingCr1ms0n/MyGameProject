@@ -6,6 +6,7 @@
 #include "RHI/D3D12/D3D12ResourceAdapter.h"
 #include "RHI/D3D12/Descriptor/D3D12DescriptorHeap.h"
 #include "RHI/D3D12/Pipeline/D3D12Pipeline.h"
+#include "RHI/D3D12/Texture/D3D12Texture.h"
 
 namespace Aether::RHI
 {
@@ -61,9 +62,11 @@ bool D3D12CommandList::Reset()
 
 bool D3D12CommandList::Close()
 {
-    if (FAILED(m_list->Close()))
+    const HRESULT hr = m_list->Close();
+    if (FAILED(hr))
     {
-        AETHER_LOG_ERROR("D3D12", "CommandList::Close failed");
+        AETHER_LOG_ERROR("D3D12", "CommandList::Close failed (hr=0x", std::hex,
+            static_cast<uint32_t>(hr), std::dec, ")");
         return false;
     }
     return true;
@@ -237,6 +240,55 @@ void D3D12CommandList::CopyBuffer(
     m_list->CopyBufferRegion(
         dst.GetNativeResource(), destinationOffset,
         src.GetNativeResource(), sourceOffset, sizeInBytes);
+}
+
+void D3D12CommandList::CopyTextureToBuffer(
+    RHITexture& texture, RHIBuffer& destination,
+    uint32_t sourceX, uint32_t sourceY,
+    uint32_t width, uint32_t height)
+{
+    auto& src = static_cast<D3D12Texture&>(texture);
+    auto& dst = static_cast<D3D12Buffer&>(destination);
+
+    if (width == 0 || height == 0 ||
+        sourceX + width > src.GetWidth() ||
+        sourceY + height > src.GetHeight())
+    {
+        AETHER_LOG_ERROR("D3D12", "CopyTextureToBuffer received an invalid region");
+        return;
+    }
+
+    const UINT rowPitch = (width * 4u + 255u) & ~255u;
+    if (dst.GetSizeInBytes() < static_cast<uint64_t>(rowPitch) * height)
+    {
+        AETHER_LOG_ERROR("D3D12", "CopyTextureToBuffer destination buffer is too small");
+        return;
+    }
+
+    D3D12_TEXTURE_COPY_LOCATION sourceLocation{};
+    sourceLocation.pResource = src.GetNativeResource();
+    sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    sourceLocation.SubresourceIndex = 0;
+
+    D3D12_TEXTURE_COPY_LOCATION destinationLocation{};
+    destinationLocation.pResource = dst.GetNativeResource();
+    destinationLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    destinationLocation.PlacedFootprint.Offset = 0;
+    destinationLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    destinationLocation.PlacedFootprint.Footprint.Width = width;
+    destinationLocation.PlacedFootprint.Footprint.Height = height;
+    destinationLocation.PlacedFootprint.Footprint.Depth = 1;
+    destinationLocation.PlacedFootprint.Footprint.RowPitch = rowPitch;
+
+    D3D12_BOX box{};
+    box.left = sourceX;
+    box.top = sourceY;
+    box.front = 0;
+    box.right = sourceX + width;
+    box.bottom = sourceY + height;
+    box.back = 1;
+
+    m_list->CopyTextureRegion(&destinationLocation, 0, 0, 0, &sourceLocation, &box);
 }
 
 } // namespace Aether::RHI

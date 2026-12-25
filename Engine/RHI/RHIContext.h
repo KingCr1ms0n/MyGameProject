@@ -29,6 +29,22 @@ public:
     // Returns the command list for recording this frame's draw calls, or
     // nullptr if a GPU synchronization or command-list reset failed.
     RHICommandList* BeginFrame(const float clearColor[4]);
+
+    // Renders into the swapchain back buffer with an explicit depth buffer.
+    RHICommandList* BeginFrame(
+        const float clearColor[4],
+        RHIDescriptorHandle depthStencilOverride,
+        float depthClear = 1.0f);
+
+    // Renders into an explicit offscreen target (used by render tests and
+    // screenshot capture). Both RTV and DSV must be valid.
+    RHICommandList* BeginFrame(
+        const float clearColor[4],
+        RHIDescriptorHandle renderTargetOverride,
+        RHIDescriptorHandle depthStencilOverride,
+        uint32_t widthOverride,
+        uint32_t heightOverride,
+        float depthClear = 1.0f);
     void EndFrame();
     bool Resize(uint32_t width, uint32_t height);
     void WaitForGPU();
@@ -39,6 +55,7 @@ public:
     uint32_t GetWidth() const { return m_swapChain ? m_swapChain->GetWidth() : 0; }
     uint32_t GetHeight() const { return m_swapChain ? m_swapChain->GetHeight() : 0; }
     uint32_t GetFrameCount() const { return m_frameCounter; }
+    uint32_t GetCurrentFrameIndex() const { return m_currentFrameIndex; }
     uint32_t GetDebugErrorCount() const { return m_device ? m_device->GetDebugErrorCount() : 0; }
     bool IsInitialized() const { return m_initialized; }
 
@@ -50,6 +67,13 @@ private:
     };
 
     void WaitForFence(uint64_t fenceValue);
+    RHICommandList* BeginFrameInternal(
+        const float clearColor[4],
+        RHIDescriptorHandle renderTargetOverride,
+        RHIDescriptorHandle depthStencilOverride,
+        uint32_t widthOverride,
+        uint32_t heightOverride,
+        float depthClear);
 
     RHIDevice* m_device = nullptr;
     std::unique_ptr<RHICommandQueue> m_commandQueue;
@@ -60,6 +84,7 @@ private:
     uint32_t m_currentBackBufferIndex = 0;
     uint64_t m_nextFenceValue = 1;
     uint32_t m_frameCounter = 0;
+    bool m_usingOverrideTarget = false;
     bool m_initialized = false;
 };
 

@@ -26,6 +26,7 @@ public:
 protected:
     virtual bool OnInit();
     virtual void OnUpdate(float deltaTime);
+    virtual void OnRender(float deltaTime);
     virtual void OnShutdown();
 
     Win32Window& GetWindow() { return m_window; }

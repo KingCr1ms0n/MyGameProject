@@ -32,3 +32,13 @@
 - 集成测试引入 dxc 编译的最小 HLSL 测试着色器（仅测试资产），验证真实 PSO 创建、顶点缓冲上传、资源屏障、描述符视图与绘制。
 - 修复记录：Debug Layer / GPU-Based Validation 捕获两处真实缺陷——`D3D12_GRAPHICS_PIPELINE_STATE_DESC::SampleMask` 未设为 `0xFFFFFFFF` 导致混合警告，以及 PSO 绑定后未调用 `IASetPrimitiveTopology` 导致 `D3D_PRIMITIVE_TOPOLOGY_UNDEFINED` 错误；另补齐 `RHIFormat::R16_UINT`、修正 `D3D12_RESOURCE_DESC` 构造方式与根签名参数结构。
 - 验收（Debug + Release 均零警告编译）：`ctest` 9/9 通过，含 `BackendIndependentCreateAndDestroy`（两次独立后端实例创建销毁）与 `FrameLoopResizeAndFullPipeline`（30 帧真实绘制 + 两次 Resize + 完整资源生命周期），Debug Layer 严重错误 0 且无警告；Editor/Runtime 实机启动、Resize 与 WM_CLOSE 退出码 0。
+
+## 2026-12-25 — Stage 4：基础 Renderer
+
+- 新增 `Engine/Core/Math`：Vector2/3/4、Matrix4x4（行主序/行向量、PerspectiveLH、LookAtLH、Invert、NormalMatrix）与 5 项数学单元测试。
+- RHI 扩展：`RHIBufferUsage::Readback`（READBACK 堆）、`RHICommandList::CopyTextureToBuffer`、`RHIContext` 离屏目标与显式 DSV 重载、`GetCurrentFrameIndex()`。
+- 新增 `AetherRenderer`：DXC 动态加载 `dxcompiler.dll` 的运行时 ShaderCompiler（编译失败返回诊断）、`Basic.hlsl`（FrameConstants/ObjectConstants 双根 CBV + 方向光 + 法线矩阵）、`Mesh`/`MeshFactory`（Triangle/Cube）、`Transform`（层级与法线矩阵）、`Camera`（WASD/QE + 鼠标拖动）、`BasicMaterial`、`Renderer`（Depth Buffer、每帧常量缓冲、多物体绘制）。
+- `Application` 新增 `OnRender` 钩子；Editor/Runtime 接入可移动相机与多物体场景（旋转立方体、非均匀缩放、三角形）。
+- 新增 `RendererIntegrationTest.cpp`：离屏渲染 + READBACK 像素回读，逐像素验证三角形、深度测试与绘制顺序、关闭深度测试后的覆盖行为、立方体多物体、模型平移/旋转/非均匀缩放、相机移动，以及 960×540 Resize 后的 on-screen 路径。
+- 修复记录（均由 Debug Layer / 实机测试暴露）：Root Signature 绑定前调用 `SetGraphicsRootConstantBufferView` 导致驱动访问违例；`CopyTextureRegion` 目标不能是 UPLOAD 堆，需 READBACK 堆；三角形与立方体绕序与 D3D12 默认 `FrontCounterClockwise=FALSE` 相反导致正面被剔除；`BeginFrame` 默认路径未绑定 DSV 导致 PSO 深度格式不匹配；`Renderer::Shutdown()` 先于 `WaitForGPU()` 释放常量缓冲导致在途命令列表引用已销毁资源。
+- 验收（Debug + Release 均零警告编译）：`ctest` 17/17 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机运行、两次 Resize、WM_CLOSE 退出码 0 且无 `[ERROR]` 输出；Adapter 为 RTX 4070 SUPER / FL 12_1。

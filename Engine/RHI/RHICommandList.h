@@ -12,6 +12,7 @@ class RHIDescriptorHeap;
 class RHIPipelineState;
 class RHIResource;
 class RHIRootSignature;
+class RHITexture;
 
 class RHICommandList
 {
@@ -65,6 +66,14 @@ public:
         RHIBuffer& destination, uint64_t destinationOffset,
         const RHIBuffer& source, uint64_t sourceOffset,
         uint64_t sizeInBytes) = 0;
+
+    // Copies an R8G8B8A8_UNORM texture region into a CPU-readable buffer with
+    // 256-byte aligned rows. Used by render tests for pixel readback and by
+    // future screenshot capture. Source must be in CopySource state.
+    virtual void CopyTextureToBuffer(
+        RHITexture& texture, RHIBuffer& destination,
+        uint32_t sourceX, uint32_t sourceY,
+        uint32_t width, uint32_t height) = 0;
 };
 
 } // namespace Aether::RHI

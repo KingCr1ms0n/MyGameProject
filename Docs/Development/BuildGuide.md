@@ -31,7 +31,7 @@ ctest --preset vs2026-debug --output-on-failure
 .\Build\vs2026-debug\Debug\AetherRuntime.exe
 ```
 
-Esc 或关闭窗口退出；Resize、最小化/恢复应无异常。
+WASD/方向键移动相机，Q/E 升降，按住鼠标左键或右键拖动转视角；关闭窗口退出。Resize、最小化/恢复应无异常。
 
 ## 依赖更新
 
@@ -40,4 +40,7 @@ GoogleTest 以源码形式固定在 `ThirdParty/googletest-1.17.0`。升级版�
 
 Stage 3 的集成测试使用 Windows SDK 自带的 `dxc.exe`（自动查找 `D:\Windows Kits\10\bin\10.0.26100.0\x64`）
 编译 `Tests/IntegrationTests/Shaders/RHIStage3Test.hlsl`，产物写入 `Build/vs2026-debug/Generated/`。
-该着色器仅用于测试 PSO 创建，不属于引擎 Shader 编译模块（Stage 4 实现）。
+该着色器仅用于测试 PSO 创建。
+
+Stage 4 的引擎着色器为 `Engine/Renderer/Shaders/Basic.hlsl`，构建时复制到 `Build/<preset>/Shaders/`，
+运行时由 `ShaderCompiler` 通过 `dxcompiler.dll`（优先 CMake 探测到的 Windows SDK 路径，回退 `LoadLibrary("dxcompiler.dll")`）动态编译。
