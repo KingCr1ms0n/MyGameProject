@@ -31,7 +31,7 @@ public:
         RHITexture& texture, uint32_t index, uint32_t mipLevel = 0,
         uint32_t arrayIndex = 0) = 0;
     virtual RHIDescriptorHandle CreateDepthStencilView(
-        RHITexture& texture, uint32_t index) = 0;
+        RHITexture& texture, uint32_t index, uint32_t arrayIndex = 0) = 0;
     // mipLevels == 0 selects all remaining mips starting at mostDetailedMip.
     virtual RHIDescriptorHandle CreateShaderResourceView(
         RHITexture& texture, uint32_t index,

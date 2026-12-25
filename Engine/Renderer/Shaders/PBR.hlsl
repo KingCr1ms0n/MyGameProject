@@ -1,11 +1,12 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
 // directional / point / spot lights, tangent-space normal mapping, split-sum
-// IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT)
-// and directional light shadow mapping with hardware PCF.
+// IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT),
+// directional light shadow mapping and Cascade Shadow Maps with hardware PCF.
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
 
 static const float PI = 3.14159265359f;
 static const uint MAX_LIGHTS = 8;
+static const uint MAX_CASCADES = 4;
 
 struct LightData
 {
@@ -30,6 +31,12 @@ cbuffer FrameConstants : register(b0)
     float4 g_ShadowParams;   // x = normalized depth bias, y = world normal bias,
                              // z = shadow texel size (1 / resolution), w = PCF radius in texels
                              // (w <= 0 disables shadow lookup)
+    row_major float4x4 g_CascadeViewProjections[MAX_CASCADES];
+    float4 g_CascadeSplits;  // linear view-space split distances per cascade
+    float4 g_CascadeParams;  // x = cascade count (0 = single shadow path),
+                             // y = normalized depth bias, z = world normal bias,
+                             // w = PCF radius in texels (w <= 0 disables CSM)
+    float4 g_CameraForward;  // xyz = normalized camera forward
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -52,6 +59,7 @@ TextureCube g_IrradianceMap : register(t1);
 TextureCube g_PrefilteredMap : register(t2);
 Texture2D g_BRDFLUT : register(t3);
 Texture2D g_ShadowMap : register(t4);
+Texture2DArray g_CascadeShadowMaps : register(t5);
 SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
@@ -187,8 +195,78 @@ float3 EvaluateLight(
 
 // 3x3 tap hardware-PCF shadow lookup for the directional light. Each tap uses
 // a LESS_EQUAL comparison sampler (2x2 bilinear PCF), giving 16 depth tests.
-float ComputeDirectionalShadow(float3 worldPos, float3 N)
+// When g_CascadeParams.x > 0 the Cascade Shadow Map array is sampled: the
+// cascade is selected by linear view-space depth against g_CascadeSplits, and
+// pixels beyond the last split are unshadowed. Otherwise the single directional
+// shadow map (g_ShadowMap) is used for backward compatibility.
+float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
 {
+    const uint cascadeCount = (uint)max(g_CascadeParams.x, 0.0f);
+    if (cascadeCount > 0u)
+    {
+        if (g_CascadeParams.w <= 0.0f)
+        {
+            return 1.0f;
+        }
+
+        uint cascade = cascadeCount;
+        [unroll]
+        for (uint c = 0; c < MAX_CASCADES; ++c)
+        {
+            if (c < cascadeCount)
+            {
+                const float split = c == 0u ? g_CascadeSplits.x :
+                                    c == 1u ? g_CascadeSplits.y :
+                                    c == 2u ? g_CascadeSplits.z : g_CascadeSplits.w;
+                if (viewDepth <= split && cascade == cascadeCount)
+                {
+                    cascade = c;
+                }
+            }
+        }
+        if (cascade >= cascadeCount)
+        {
+            return 1.0f;
+        }
+
+        row_major float4x4 cascadeVP = g_CascadeViewProjections[0];
+        [unroll]
+        for (uint c = 1; c < MAX_CASCADES; ++c)
+        {
+            if (c == cascade)
+            {
+                cascadeVP = g_CascadeViewProjections[c];
+            }
+        }
+
+        const float3 biasedWorldPos = worldPos + N * g_CascadeParams.z;
+        const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), cascadeVP);
+        const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
+        const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+        if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
+            ndc.z <= 0.0f || ndc.z >= 1.0f)
+        {
+            return 1.0f;
+        }
+
+        const float compareDepth = ndc.z - g_CascadeParams.y;
+        const float step = g_ShadowParams.z * g_CascadeParams.w;
+        float visibility = 0.0f;
+        [unroll]
+        for (int y = -1; y <= 1; ++y)
+        {
+            [unroll]
+            for (int x = -1; x <= 1; ++x)
+            {
+                visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+                    g_ShadowSampler,
+                    float3(uv + float2(x, y) * step, (float)cascade),
+                    compareDepth);
+            }
+        }
+    return visibility / 9.0f;
+}
+
     if (g_ShadowParams.w <= 0.0f)
     {
         return 1.0f;
@@ -247,7 +325,10 @@ float4 PSMain(PSInput input) : SV_TARGET
 
     // Directional light (legacy frame slot, always active) with shadow map.
     const float3 dirL = normalize(-g_LightDirection.xyz);
-    const float directionalShadow = ComputeDirectionalShadow(input.WorldPos, N);
+    const float viewDepth = dot(
+        input.WorldPos - g_CameraPosition.xyz, normalize(g_CameraForward.xyz));
+    const float directionalShadow =
+        ComputeDirectionalShadow(input.WorldPos, N, viewDepth);
     float3 direct = EvaluateLight(
         N, V, dirL, g_LightColor.rgb, albedo, metallic, roughness, F0)
         * directionalShadow;

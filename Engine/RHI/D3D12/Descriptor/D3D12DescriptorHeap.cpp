@@ -107,10 +107,10 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateRenderTargetView(
 }
 
 RHIDescriptorHandle D3D12DescriptorHeap::CreateDepthStencilView(
-    RHITexture& texture, uint32_t index)
+    RHITexture& texture, uint32_t index, uint32_t arrayIndex)
 {
     const RHIDescriptorHandle handle = MakeHandle(index);
-    if (!handle.Valid)
+    if (!handle.Valid || arrayIndex >= texture.GetArraySize())
     {
         return {};
     }
@@ -124,8 +124,18 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateDepthStencilView(
 
     D3D12_DEPTH_STENCIL_VIEW_DESC viewDesc{};
     viewDesc.Format = D3D12Compat::ToDXGI(texture.GetFormat());
-    viewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-    viewDesc.Texture2D.MipSlice = 0;
+    if (texture.GetArraySize() > 1)
+    {
+        viewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+        viewDesc.Texture2DArray.MipSlice = 0;
+        viewDesc.Texture2DArray.FirstArraySlice = arrayIndex;
+        viewDesc.Texture2DArray.ArraySize = 1;
+    }
+    else
+    {
+        viewDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+        viewDesc.Texture2D.MipSlice = 0;
+    }
     device->CreateDepthStencilView(
         native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
     return handle;
@@ -162,6 +172,14 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
         viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
         viewDesc.TextureCube.MostDetailedMip = mostDetailedMip;
         viewDesc.TextureCube.MipLevels = effectiveMips;
+    }
+    else if (texture.GetArraySize() > 1)
+    {
+        viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+        viewDesc.Texture2DArray.MostDetailedMip = mostDetailedMip;
+        viewDesc.Texture2DArray.MipLevels = effectiveMips;
+        viewDesc.Texture2DArray.FirstArraySlice = 0;
+        viewDesc.Texture2DArray.ArraySize = texture.GetArraySize();
     }
     else
     {

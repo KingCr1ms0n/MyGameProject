@@ -68,6 +68,7 @@ public:
     static constexpr uint32_t kPrefilteredTextureParameter = 5; // t2 descriptor table
     static constexpr uint32_t kBRDFLUTParameter = 6;            // t3 descriptor table
     static constexpr uint32_t kShadowTextureParameter = 7;      // t4 descriptor table
+    static constexpr uint32_t kCascadeShadowTextureParameter = 8; // t5 descriptor table
 
     bool Initialize(
         RHI::RHIDevice& device,

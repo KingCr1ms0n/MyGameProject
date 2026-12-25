@@ -25,7 +25,7 @@ public:
         RHITexture& texture, uint32_t index, uint32_t mipLevel = 0,
         uint32_t arrayIndex = 0) override;
     RHIDescriptorHandle CreateDepthStencilView(
-        RHITexture& texture, uint32_t index) override;
+        RHITexture& texture, uint32_t index, uint32_t arrayIndex = 0) override;
     RHIDescriptorHandle CreateShaderResourceView(
         RHITexture& texture, uint32_t index,
         uint32_t mostDetailedMip = 0, uint32_t mipLevels = 0) override;

@@ -83,7 +83,8 @@ public:
     virtual void CopyTextureToBuffer(
         RHITexture& texture, RHIBuffer& destination,
         uint32_t sourceX, uint32_t sourceY,
-        uint32_t width, uint32_t height) = 0;
+        uint32_t width, uint32_t height,
+        uint32_t subresourceIndex = 0) = 0;
 };
 
 } // namespace Aether::RHI

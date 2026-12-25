@@ -69,3 +69,13 @@
 - 新增 `Tests/IntegrationTests/ShadowMappingTest.cpp`（3 项）与 `MathTests.OrthographicLHMapsBoundsToUnitDepth`：验证方向光投影位置与光向响应、Bias 抑制自阴影、PCF 增大半影、D32_FLOAT 深度图回读、多帧/Resize 与 Debug Layer 零错误。
 - 验收（Debug + Release `/W4` 零警告编译）：`ctest` 40/40 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。Release 全量 ctest 偶发 `DXGI_ERROR_DEVICE_REMOVED (0x887A0005)` 与此前干净基线一致，属驱动/环境偶发。
 - Stage 5 剩余任务（Cascade Shadow Maps、Point Light Shadow、Contact Shadow）仍为 Planned。
+
+## 2026-12-25 — Stage 5（任务 9）：Cascade Shadow Maps
+
+- RHI 扩展：`RHIDescriptorHeap::CreateDepthStencilView` 增加 `arrayIndex` 并支持 `D3D12_DSV_DIMENSION_TEXTURE2DARRAY`；`CreateShaderResourceView` 对 `arraySize > 1` 的 2D 纹理生成 `TEXTURE2DARRAY`；`CopyTextureToBuffer` 增加 `subresourceIndex` 以支持级联深度切片回读；新增 `RHIFormat::R32_FLOAT` 用于 CSM 关闭时的 1×1×1 兜底数组纹理。
+- 新增 `Engine/Renderer/Shadow/CascadeShadowMap.h/.cpp`：D32_FLOAT Texture2DArray（默认 3 级 1024²、最多 4 级）、每级 DSV 与双帧 b0 常量缓冲、共享深度-only PSO、整体 `DepthWrite ↔ ShaderResource` 状态转换；`ComputeSplitDistances` 使用对数/线性混合（SplitLambda），`BuildCascades` 按相机子视锥角点包围球拟合光空间正交相机并做纹素对齐。
+- `FrameConstants` 扩至 1056B，`PBR.hlsl` 增加 t5 `Texture2DArray` 与级联选择（按相机线性深度对比 `g_CascadeSplits`），使用 3×3 硬件 PCF，超出末级 split 不投影；`PBRMaterial` 根签名增至 t0–t5 / s0–s3；`Renderer` 提供 `SetCascadeShadowsEnabled`/`SetCascadeShadowConfig`/`GetCascadeShadowMap`，在 `FramePrePass` 中按级录制深度绘制，与单级阴影互斥且默认关闭。
+- 新增 `Tests/IntegrationTests/CascadeShadowMapTest.cpp`（4 项）：split 单调性与 lambda 影响、近/远级联阴影与 MaxDistance 截断、多级联提升近处阴影锐度、深度数组逐切片回读与多帧/Resize/Debug Layer 零错误。
+- Editor/Runtime 切换为 3 级 1024² CSM（MaxDistance=24）并更新窗口标题与启动日志。
+- 验收（Debug + Release `/W4` 零警告编译）：`ctest` 44/44 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+- Stage 5 剩余任务（Point Light Shadow、Contact Shadow）仍为 Planned。

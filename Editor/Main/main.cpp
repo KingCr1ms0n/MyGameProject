@@ -54,7 +54,7 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 5 Shadow Mapping", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 5 Cascade Shadow Maps", 1280, 720)
     {
     }
 
@@ -70,7 +70,12 @@ protected:
             AETHER_LOG_ERROR("Editor", "Failed to initialize renderer");
             return false;
         }
-        m_renderer.SetShadowsEnabled(true);
+        Aether::Renderer::CascadeShadowMapConfig cascadeConfig;
+        cascadeConfig.CascadeCount = 3;
+        cascadeConfig.Resolution = 1024;
+        cascadeConfig.MaxDistance = 24.0f;
+        m_renderer.SetCascadeShadowConfig(cascadeConfig);
+        m_renderer.SetCascadeShadowsEnabled(true);
 
         auto uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -163,7 +168,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + shadow mapping)");
+            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + cascade shadow maps)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }

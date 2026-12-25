@@ -34,8 +34,16 @@ struct FrameConstants
     Math::Matrix4x4 ShadowViewProjection;
     Math::Vector4 ShadowParams;  // x = normalized depth bias, y = world normal bias,
                                  // z = shadow texel size, w = PCF radius (<=0 disables)
+    // Cascade Shadow Maps (Stage 5). g_CascadeParams.x = active cascade count
+    // (0 disables CSM and keeps the single-shadow path above); Splits holds the
+    // four linear view-space split distances, CameraForward defines view depth.
+    Math::Matrix4x4 CascadeViewProjections[4];
+    Math::Vector4 CascadeSplits;
+    Math::Vector4 CascadeParams; // x = count, y = normalized depth bias,
+                                 // z = world normal bias, w = PCF radius
+    Math::Vector4 CameraForward;
 };
-static_assert(sizeof(FrameConstants) == 752, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 1056, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

@@ -13,6 +13,7 @@
 #include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
+#include "Renderer/Shadow/CascadeShadowMap.h"
 #include "Renderer/Shadow/ShadowMap.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/Texture/BRDFLUT.h"
@@ -123,6 +124,22 @@ public:
     const ShadowMap& GetShadowMap() const { return m_shadowMap; }
     void SetShadowConfig(const ShadowMapConfig& config) { m_shadowMap.SetConfig(config); }
 
+    // Cascade Shadow Maps for the directional light (opt-in, mutually exclusive
+    // with the single directional shadow map). Splits the camera frustum into
+    // up to four cascades so near geometry receives higher shadow resolution.
+    void SetCascadeShadowsEnabled(bool enabled) { m_cascadeShadowsEnabled = enabled; }
+    bool IsCascadeShadowsEnabled() const { return m_cascadeShadowsEnabled; }
+    CascadeShadowMap& GetCascadeShadowMap() { return m_cascadeShadowMap; }
+    const CascadeShadowMap& GetCascadeShadowMap() const { return m_cascadeShadowMap; }
+    void SetCascadeShadowConfig(const CascadeShadowMapConfig& config)
+    {
+        if (m_context && m_context->IsInitialized())
+        {
+            m_context->WaitForGPU();
+        }
+        m_cascadeShadowMap.SetConfig(config);
+    }
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -138,6 +155,7 @@ private:
         const std::vector<RenderItem>& items,
         const Math::Vector4& lightDirection) const;
     void PrepareShadowPass(
+        const Camera& camera,
         const std::vector<RenderItem>& items,
         const Math::Vector4& lightDirection);
     void RenderShadowPass(
@@ -174,12 +192,16 @@ private:
     IBLMap m_iblMap;
     BRDFLUT m_brdfLUT;
     ShadowMap m_shadowMap;
+    CascadeShadowMap m_cascadeShadowMap;
+    std::unique_ptr<RHI::RHITexture> m_fallbackCascadeTexture;
     EnvironmentMap m_fallbackEnvironment;
     float m_iblIntensity = 0.0f;
     bool m_useBRDFLUT = true;
     bool m_shadowsEnabled = false;
+    bool m_cascadeShadowsEnabled = false;
     Math::Matrix4x4 m_shadowViewProjection = Math::Matrix4x4::Identity();
     Math::Vector4 m_shadowParams = Math::Vector4::Zero();
+    CascadeShadowFrameData m_cascadeFrame;
     std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;

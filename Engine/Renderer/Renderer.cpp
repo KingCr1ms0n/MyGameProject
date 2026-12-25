@@ -114,9 +114,28 @@ bool Renderer::Initialize(
     // Directional light shadow depth pass (off by default; opt in via
     // SetShadowsEnabled). Also create a white 1x1 fallback for t4.
     if (!m_shadowMap.Initialize(
-            device, m_shaderCompiler, shadowShaderFilePath, m_shadowMap.GetConfig()))
+            device, m_shaderCompiler, shadowShaderFilePath, m_shadowMap.GetConfig()) ||
+        !m_cascadeShadowMap.Initialize(
+            device, m_shaderCompiler, shadowShaderFilePath, m_cascadeShadowMap.GetConfig()))
     {
-        AETHER_LOG_ERROR("Renderer", "Failed to initialize shadow map");
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize shadow maps");
+        Shutdown();
+        return false;
+    }
+    // 1x1x1 R32_FLOAT array keeps the t5 Texture2DArray binding valid when CSM
+    // is disabled; the shader skips sampling it (g_CascadeParams.x == 0).
+    RHI::RHITextureDesc fallbackCascadeDesc{};
+    fallbackCascadeDesc.Width = 1;
+    fallbackCascadeDesc.Height = 1;
+    fallbackCascadeDesc.DepthOrArraySize = 1;
+    fallbackCascadeDesc.Format = RHI::RHIFormat::R32_FLOAT;
+    fallbackCascadeDesc.Usage = RHI::RHITextureUsage::ShaderResource;
+    fallbackCascadeDesc.InitialState = RHI::RHIResourceState::ShaderResource;
+    fallbackCascadeDesc.DebugName = "CSMFallbackArray";
+    m_fallbackCascadeTexture = device.CreateTexture(fallbackCascadeDesc);
+    if (!m_fallbackCascadeTexture)
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create cascade shadow fallback texture");
         Shutdown();
         return false;
     }
@@ -136,7 +155,7 @@ bool Renderer::Initialize(
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 5;
+        heapDesc.Capacity = 6;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -181,7 +200,11 @@ void Renderer::Shutdown()
     m_iblIntensity = 0.0f;
     m_useBRDFLUT = true;
     m_shadowsEnabled = false;
+    m_cascadeShadowsEnabled = false;
     m_shadowParams = Math::Vector4::Zero();
+    m_cascadeFrame = {};
+    m_cascadeShadowMap.Shutdown();
+    m_fallbackCascadeTexture.reset();
     m_shadowMap.Shutdown();
     if (m_whiteTexture)
     {
@@ -382,6 +405,20 @@ void Renderer::WriteFrameConstants(
     };
     constants.ShadowViewProjection = m_shadowViewProjection;
     constants.ShadowParams = m_shadowParams;
+    for (uint32_t cascade = 0; cascade < kMaxCascadeCount; ++cascade)
+    {
+        constants.CascadeViewProjections[cascade] =
+            m_cascadeFrame.ViewProjections[cascade];
+    }
+    constants.CascadeSplits = m_cascadeFrame.Splits;
+    constants.CascadeParams = m_cascadeFrame.Count > 0u
+        ? Math::Vector4{
+            static_cast<float>(m_cascadeFrame.Count),
+            m_cascadeShadowMap.GetConfig().DepthBiasNormalized,
+            m_cascadeShadowMap.GetConfig().NormalBias,
+            m_cascadeShadowMap.GetConfig().PCFRadius }
+        : Math::Vector4::Zero();
+    constants.CameraForward = Math::Vector4(camera.GetForwardVector(), 0.0f);
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
@@ -475,22 +512,36 @@ Math::Matrix4x4 Renderer::ComputeShadowViewProjection(
 }
 
 void Renderer::PrepareShadowPass(
+    const Camera& camera,
     const std::vector<RenderItem>& items,
     const Math::Vector4& lightDirection)
 {
-    if (!m_shadowsEnabled || !m_shadowMap.IsInitialized())
+    m_cascadeFrame = {};
+    if (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized())
     {
-        m_shadowParams = Math::Vector4::Zero();
+        const CascadeShadowMapConfig& config = m_cascadeShadowMap.GetConfig();
+        m_cascadeFrame = CascadeShadowMap::BuildCascades(camera, lightDirection, config);
+        m_shadowParams = {
+            config.DepthBiasNormalized,
+            config.NormalBias,
+            1.0f / static_cast<float>(config.Resolution),
+            config.PCFRadius
+        };
         return;
     }
-    m_shadowViewProjection = ComputeShadowViewProjection(items, lightDirection);
-    const ShadowMapConfig& config = m_shadowMap.GetConfig();
-    m_shadowParams = {
-        config.DepthBiasNormalized,
-        config.NormalBias,
-        1.0f / static_cast<float>(config.Resolution),
-        config.PCFRadius
-    };
+    if (m_shadowsEnabled && m_shadowMap.IsInitialized())
+    {
+        m_shadowViewProjection = ComputeShadowViewProjection(items, lightDirection);
+        const ShadowMapConfig& config = m_shadowMap.GetConfig();
+        m_shadowParams = {
+            config.DepthBiasNormalized,
+            config.NormalBias,
+            1.0f / static_cast<float>(config.Resolution),
+            config.PCFRadius
+        };
+        return;
+    }
+    m_shadowParams = Math::Vector4::Zero();
 }
 
 void Renderer::RenderShadowPass(
@@ -498,44 +549,73 @@ void Renderer::RenderShadowPass(
     uint32_t frameIndex,
     const std::vector<RenderItem>& items)
 {
-    if (!m_shadowsEnabled || !m_shadowMap.IsInitialized() ||
-        frameIndex >= m_frameConstantBuffers.size())
+    if (frameIndex >= m_frameConstantBuffers.size())
     {
         return;
     }
 
-    m_shadowMap.BeginPass(commandList, frameIndex, m_shadowViewProjection);
-    RHI::RHIRootSignature* boundRootSignature = nullptr;
-    const Mesh* boundMesh = nullptr;
-
-    for (uint32_t i = 0; i < items.size() && i < kMaxRenderItems; ++i)
+    auto drawCasters = [this, &commandList, frameIndex, &items](
+        RHI::RHIRootSignature& rootSignature, RHI::RHIPipelineState& pipelineState,
+        uint32_t constantsParameter)
     {
-        const RenderItem& item = items[i];
-        if (!item.Mesh || !item.Mesh->IsInitialized())
+        RHI::RHIRootSignature* boundRootSignature = nullptr;
+        const Mesh* boundMesh = nullptr;
+        for (uint32_t i = 0; i < items.size() && i < kMaxRenderItems; ++i)
         {
-            continue;
+            const RenderItem& item = items[i];
+            if (!item.Mesh || !item.Mesh->IsInitialized())
+            {
+                continue;
+            }
+            if (boundRootSignature != &rootSignature)
+            {
+                commandList.SetRootSignature(rootSignature);
+                commandList.SetPipelineState(pipelineState);
+                boundRootSignature = &rootSignature;
+                boundMesh = nullptr;
+            }
+            if (item.Mesh != boundMesh)
+            {
+                commandList.SetVertexBuffer(0, item.Mesh->GetVertexBuffer());
+                commandList.SetIndexBuffer(
+                    item.Mesh->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
+                boundMesh = item.Mesh;
+            }
+            WriteObjectConstants(frameIndex, i, item);
+            commandList.SetGraphicsRootConstantBuffer(
+                constantsParameter,
+                *m_objectConstantBuffers[frameIndex * kMaxRenderItems + i]);
+            commandList.DrawIndexed(item.Mesh->GetIndexCount());
         }
-        if (boundRootSignature != &m_shadowMap.GetRootSignature())
+    };
+
+    if (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized() &&
+        m_cascadeFrame.Count > 0u)
+    {
+        m_cascadeShadowMap.BeginPass(commandList);
+        for (uint32_t cascade = 0; cascade < m_cascadeFrame.Count; ++cascade)
         {
-            commandList.SetRootSignature(m_shadowMap.GetRootSignature());
-            commandList.SetPipelineState(m_shadowMap.GetPipelineState());
-            boundRootSignature = &m_shadowMap.GetRootSignature();
-            boundMesh = nullptr;
+            m_cascadeShadowMap.BeginCascade(
+                commandList, frameIndex, cascade,
+                m_cascadeFrame.ViewProjections[cascade]);
+            drawCasters(
+                m_cascadeShadowMap.GetRootSignature(),
+                m_cascadeShadowMap.GetPipelineState(),
+                CascadeShadowMap::kObjectConstantsParameter);
         }
-        if (item.Mesh != boundMesh)
-        {
-            commandList.SetVertexBuffer(0, item.Mesh->GetVertexBuffer());
-            commandList.SetIndexBuffer(
-                item.Mesh->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
-            boundMesh = item.Mesh;
-        }
-        WriteObjectConstants(frameIndex, i, item);
-        commandList.SetGraphicsRootConstantBuffer(
-            ShadowMap::kObjectConstantsParameter,
-            *m_objectConstantBuffers[frameIndex * kMaxRenderItems + i]);
-        commandList.DrawIndexed(item.Mesh->GetIndexCount());
+        m_cascadeShadowMap.EndPass(commandList);
+        return;
     }
-    m_shadowMap.EndPass(commandList);
+
+    if (m_shadowsEnabled && m_shadowMap.IsInitialized())
+    {
+        m_shadowMap.BeginPass(commandList, frameIndex, m_shadowViewProjection);
+        drawCasters(
+            m_shadowMap.GetRootSignature(),
+            m_shadowMap.GetPipelineState(),
+            ShadowMap::kObjectConstantsParameter);
+        m_shadowMap.EndPass(commandList);
+    }
 }
 
 void Renderer::RenderFrame(
@@ -556,9 +636,11 @@ void Renderer::RenderFrame(
         return;
     }
 
-    PrepareShadowPass(items, lightDirection);
+    PrepareShadowPass(camera, items, lightDirection);
     RHI::RHIContext::FramePrePass prePass;
-    if (m_shadowsEnabled && m_shadowMap.IsInitialized() && !items.empty())
+    if (!items.empty() &&
+        ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
+         (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized())))
     {
         prePass = [this, &items](RHI::RHICommandList& commandList)
         {
@@ -592,9 +674,11 @@ void Renderer::RenderFrameToTarget(
         return;
     }
 
-    PrepareShadowPass(items, lightDirection);
+    PrepareShadowPass(camera, items, lightDirection);
     RHI::RHIContext::FramePrePass prePass;
-    if (m_shadowsEnabled && m_shadowMap.IsInitialized() && !items.empty())
+    if (!items.empty() &&
+        ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
+         (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized())))
     {
         prePass = [this, &items](RHI::RHICommandList& commandList)
         {
@@ -728,7 +812,7 @@ void Renderer::Render(
                 pbr->GetMaterialConstantsBuffer());
 
             // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
-            // all five PBR SRVs share a per-frame descriptor heap.
+            // all six PBR SRVs share a per-frame descriptor heap.
             auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
             const Texture2D* normalTexture =
                 (pbr->HasNormalMap() && pbr->GetNormalTexture())
@@ -745,12 +829,17 @@ void Renderer::Render(
             const bool shadowActive = m_shadowsEnabled && m_shadowMap.IsInitialized();
             RHI::RHITexture& shadowTexture = shadowActive
                 ? m_shadowMap.GetTexture() : m_whiteTexture->GetTexture();
+            const bool cascadeActive =
+                m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized();
+            RHI::RHITexture& cascadeTexture = cascadeActive
+                ? m_cascadeShadowMap.GetTexture() : *m_fallbackCascadeTexture;
 
             textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
             textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
             textureHeap.CreateShaderResourceView(m_brdfLUT.GetTexture(), 3);
             textureHeap.CreateShaderResourceView(shadowTexture, 4);
+            textureHeap.CreateShaderResourceView(cascadeTexture, 5);
             commandList.SetDescriptorHeap(textureHeap);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kNormalTextureParameter, textureHeap, 0);
@@ -762,6 +851,8 @@ void Renderer::Render(
                 PBRMaterial::kBRDFLUTParameter, textureHeap, 3);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kShadowTextureParameter, textureHeap, 4);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kCascadeShadowTextureParameter, textureHeap, 5);
         }
         if (item.Mesh != boundMesh)
         {

@@ -49,7 +49,8 @@ enum class RHIFormat : uint32_t
     R16_UINT,
     R32_UINT,
     D32_FLOAT,
-    D24_UNORM_S8_UINT
+    D24_UNORM_S8_UINT,
+    R32_FLOAT
 };
 
 enum class RHICommandQueueType : uint32_t

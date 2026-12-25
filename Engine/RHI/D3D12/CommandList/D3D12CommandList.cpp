@@ -325,14 +325,19 @@ void D3D12CommandList::CopyBufferToTexture(
 void D3D12CommandList::CopyTextureToBuffer(
     RHITexture& texture, RHIBuffer& destination,
     uint32_t sourceX, uint32_t sourceY,
-    uint32_t width, uint32_t height)
+    uint32_t width, uint32_t height,
+    uint32_t subresourceIndex)
 {
     auto& src = static_cast<D3D12Texture&>(texture);
     auto& dst = static_cast<D3D12Buffer&>(destination);
 
+    const uint32_t subresourceCount =
+        static_cast<uint32_t>(src.GetArraySize()) *
+        static_cast<uint32_t>(src.GetMipLevels());
     if (width == 0 || height == 0 ||
         sourceX + width > src.GetWidth() ||
-        sourceY + height > src.GetHeight())
+        sourceY + height > src.GetHeight() ||
+        subresourceIndex >= subresourceCount)
     {
         AETHER_LOG_ERROR("D3D12", "CopyTextureToBuffer received an invalid region");
         return;
@@ -356,7 +361,7 @@ void D3D12CommandList::CopyTextureToBuffer(
     D3D12_TEXTURE_COPY_LOCATION sourceLocation{};
     sourceLocation.pResource = src.GetNativeResource();
     sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    sourceLocation.SubresourceIndex = 0;
+    sourceLocation.SubresourceIndex = subresourceIndex;
 
     D3D12_TEXTURE_COPY_LOCATION destinationLocation{};
     destinationLocation.pResource = dst.GetNativeResource();
