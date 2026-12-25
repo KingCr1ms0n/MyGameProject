@@ -145,9 +145,19 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
 
     D3D12_SHADER_RESOURCE_VIEW_DESC viewDesc{};
     viewDesc.Format = D3D12Compat::ToShaderResourceFormat(texture.GetFormat());
-    viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     viewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    viewDesc.Texture2D.MipLevels = 1;
+    if (texture.GetDimension() == RHITextureDimension::TextureCube)
+    {
+        viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+        viewDesc.TextureCube.MostDetailedMip = 0;
+        viewDesc.TextureCube.MipLevels = texture.GetMipLevels();
+    }
+    else
+    {
+        viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        viewDesc.Texture2D.MostDetailedMip = 0;
+        viewDesc.Texture2D.MipLevels = texture.GetMipLevels();
+    }
     device->CreateShaderResourceView(
         native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
     return handle;

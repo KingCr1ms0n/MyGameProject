@@ -11,6 +11,7 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/Transform.h"
+#include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHIDevice.h"
 
@@ -52,7 +53,7 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 5 Lighting & Normal Mapping", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 5 Environment Map", 1280, 720)
     {
     }
 
@@ -70,6 +71,19 @@ protected:
         }
 
         auto uploadFence = GetDevice().CreateFence();
+        Aether::Renderer::EnvironmentMap::SkyParams skyParams;
+        skyParams.SunDirection = { -0.40f, 0.50f, 0.76f };
+        const std::vector<uint16_t> skyPixels =
+            Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
+        if (!uploadFence || !m_environmentMap.Initialize(
+                GetDevice(), *GetRHI().GetQueue(), *uploadFence,
+                128, skyPixels.data(), skyPixels.size(), "RuntimeEnvironmentMap"))
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to upload environment map");
+            return false;
+        }
+        m_renderer.SetEnvironmentMap(&m_environmentMap);
+
         const std::vector<uint8_t> normalPixels = MakeRidgedNormalPixels(64);
         if (!uploadFence || !m_normalTexture.Initialize(
                 GetDevice(), *GetRHI().GetQueue(), *uploadFence,
@@ -129,7 +143,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map)");
         return true;
     }
 
@@ -180,6 +194,7 @@ protected:
             material.Shutdown();
         }
         m_normalTexture.Shutdown();
+        m_environmentMap.Shutdown();
         AETHER_LOG_INFO("Runtime", "AetherRuntime stopped");
         Application::OnShutdown();
     }
@@ -188,6 +203,7 @@ private:
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;
     Aether::Renderer::Texture2D m_normalTexture;
+    Aether::Renderer::EnvironmentMap m_environmentMap;
     std::array<Aether::Renderer::PBRMaterial, 4> m_materials;
     float m_elapsed = 0.0f;
 };

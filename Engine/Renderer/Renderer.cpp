@@ -13,7 +13,8 @@ bool Renderer::Initialize(
     RHI::RHIDevice& device,
     RHI::RHIContext& context,
     const std::string& shaderFilePath,
-    const std::string& pbrShaderFilePath)
+    const std::string& pbrShaderFilePath,
+    const std::string& skyboxShaderFilePath)
 {
     Shutdown();
     m_device = &device;
@@ -50,6 +51,15 @@ bool Renderer::Initialize(
         return false;
     }
     m_pbrShaderFilePath = pbrShaderFilePath;
+
+    if (!m_skyboxMaterial.Initialize(
+            device, m_shaderCompiler, skyboxShaderFilePath,
+            context.GetSwapChain()->GetFormat(), RHI::RHIFormat::D32_FLOAT))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize skybox material");
+        Shutdown();
+        return false;
+    }
 
     if (!m_uploadFence || !queue ||
         !m_triangle.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateTriangle()) ||
@@ -102,6 +112,9 @@ void Renderer::Shutdown()
 
     m_objectConstantBuffers.clear();
     m_frameConstantBuffers.clear();
+    m_skyboxConstantBuffers.clear();
+    m_skyboxMaterial.Shutdown();
+    m_environmentMap = nullptr;
     m_depthHeap.reset();
     m_depthTexture.reset();
     if (m_defaultNormalTexture)
@@ -187,11 +200,24 @@ bool Renderer::EnsureConstantBuffers()
     m_frameConstantBuffers.clear();
     m_objectConstantBuffers.clear();
     m_frameConstantBuffers.reserve(RHI::RHIContext::kFramesInFlight);
+    m_skyboxConstantBuffers.reserve(RHI::RHIContext::kFramesInFlight);
     m_objectConstantBuffers.reserve(
         RHI::RHIContext::kFramesInFlight * kMaxRenderItems);
 
     for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
     {
+        RHI::RHIBufferDesc skyboxDesc{};
+        skyboxDesc.SizeInBytes = sizeof(SkyboxConstants);
+        skyboxDesc.Usage = RHI::RHIBufferUsage::Constant;
+        skyboxDesc.CPUAccessible = true;
+        skyboxDesc.DebugName = "SkyboxFrameConstants";
+        auto skyboxBuffer = m_device->CreateBuffer(skyboxDesc);
+        if (!skyboxBuffer)
+        {
+            return false;
+        }
+        m_skyboxConstantBuffers.push_back(std::move(skyboxBuffer));
+
         RHI::RHIBufferDesc frameDesc{};
         frameDesc.SizeInBytes = sizeof(FrameConstants);
         frameDesc.Usage = RHI::RHIBufferUsage::Constant;
@@ -326,6 +352,47 @@ void Renderer::RenderFrameToTarget(
     m_context->EndFrame();
 }
 
+void Renderer::DrawSkybox(
+    RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera)
+{
+    if (!m_environmentMap || !m_environmentMap->IsInitialized() ||
+        !m_skyboxMaterial.IsInitialized() || !m_cube.IsInitialized() ||
+        frameIndex >= m_skyboxConstantBuffers.size())
+    {
+        return;
+    }
+
+    SkyboxConstants constants{};
+    // Translation-free view matrix keeps the skybox centered on the camera.
+    constants.ViewProjection =
+        Math::Matrix4x4::LookAtLH(
+            Math::Vector3::Zero(), camera.GetForwardVector(), Math::Vector3::UnitY()) *
+        camera.GetProjectionMatrix();
+    constants.ExposureTint = {
+        m_skyboxExposure, m_skyboxTint.X, m_skyboxTint.Y, m_skyboxTint.Z
+    };
+
+    auto& buffer = m_skyboxConstantBuffers[frameIndex];
+    void* mapped = buffer->Map();
+    if (!mapped)
+    {
+        return;
+    }
+    std::memcpy(mapped, &constants, sizeof(constants));
+    buffer->Unmap();
+
+    auto& environmentHeap = m_environmentMap->GetSRVHeap();
+    commandList.SetRootSignature(m_skyboxMaterial.GetRootSignature());
+    commandList.SetPipelineState(m_skyboxMaterial.GetPipelineState());
+    commandList.SetGraphicsRootConstantBuffer(SkyboxMaterial::kConstantsParameter, *buffer);
+    commandList.SetDescriptorHeap(environmentHeap);
+    commandList.SetGraphicsRootDescriptorTable(
+        SkyboxMaterial::kEnvironmentTextureParameter, environmentHeap, 0);
+    commandList.SetVertexBuffer(0, m_cube.GetVertexBuffer());
+    commandList.SetIndexBuffer(m_cube.GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
+    commandList.DrawIndexed(m_cube.GetIndexCount());
+}
+
 void Renderer::Render(
     RHI::RHICommandList& commandList,
     const Camera& camera,
@@ -335,12 +402,18 @@ void Renderer::Render(
     const Math::Vector4& ambientLight,
     const std::vector<Light>& localLights)
 {
-    if (!m_initialized || !m_context || items.empty() || items.size() > kMaxRenderItems)
+    if (!m_initialized || !m_context || items.size() > kMaxRenderItems)
     {
         return;
     }
 
     const uint32_t frameIndex = m_context->GetCurrentFrameIndex();
+    DrawSkybox(commandList, frameIndex, camera);
+    if (items.empty())
+    {
+        return;
+    }
+
     WriteFrameConstants(frameIndex, camera, lightDirection, lightColor,
                         ambientLight, localLights);
 

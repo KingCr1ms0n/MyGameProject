@@ -11,8 +11,10 @@
 #include "Renderer/Lighting/Light.h"
 #include "Renderer/Material/BasicMaterial.h"
 #include "Renderer/Material/PBRMaterial.h"
+#include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
@@ -54,7 +56,8 @@ public:
         RHI::RHIDevice& device,
         RHI::RHIContext& context,
         const std::string& shaderFilePath,
-        const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH);
+        const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH,
+        const std::string& skyboxShaderFilePath = AETHER_SKYBOX_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
 
@@ -91,6 +94,16 @@ public:
         const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
         const std::vector<Light>& localLights = {});
 
+    // Optional environment map rendered as the skybox background. Passing
+    // nullptr disables the skybox and leaves the clear color visible.
+    void SetEnvironmentMap(const EnvironmentMap* environmentMap)
+    {
+        m_environmentMap = environmentMap;
+    }
+    const EnvironmentMap* GetEnvironmentMap() const { return m_environmentMap; }
+    void SetSkyboxExposure(float exposure) { m_skyboxExposure = exposure; }
+    void SetSkyboxTint(const Math::Vector4& tint) { m_skyboxTint = tint; }
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -101,6 +114,7 @@ public:
     RHI::RHIDescriptorHandle GetDepthStencilView() const;
 
 private:
+    void DrawSkybox(RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera);
     bool EnsureDepthBuffer(uint32_t width, uint32_t height);
     bool EnsureConstantBuffers();
     void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
@@ -116,6 +130,11 @@ private:
     ShaderCompiler m_shaderCompiler;
     std::string m_pbrShaderFilePath;
     BasicMaterial m_defaultMaterial;
+    SkyboxMaterial m_skyboxMaterial;
+    const EnvironmentMap* m_environmentMap = nullptr;
+    float m_skyboxExposure = 1.0f;
+    Math::Vector4 m_skyboxTint = Math::Vector4::One();
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_skyboxConstantBuffers;
     Mesh m_triangle;
     Mesh m_cube;
     Mesh m_sphere;

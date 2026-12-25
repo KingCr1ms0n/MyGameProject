@@ -11,6 +11,7 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/Transform.h"
+#include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHIDevice.h"
 
@@ -53,7 +54,7 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 5 Lighting & Normal Mapping", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 5 Environment Map", 1280, 720)
     {
     }
 
@@ -71,6 +72,19 @@ protected:
         }
 
         auto uploadFence = GetDevice().CreateFence();
+        Aether::Renderer::EnvironmentMap::SkyParams skyParams;
+        skyParams.SunDirection = { 0.35f, 0.45f, 0.82f };
+        const std::vector<uint16_t> skyPixels =
+            Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
+        if (!uploadFence || !m_environmentMap.Initialize(
+                GetDevice(), *GetRHI().GetQueue(), *uploadFence,
+                128, skyPixels.data(), skyPixels.size(), "EditorEnvironmentMap"))
+        {
+            AETHER_LOG_ERROR("Editor", "Failed to upload environment map");
+            return false;
+        }
+        m_renderer.SetEnvironmentMap(&m_environmentMap);
+
         const std::vector<uint8_t> normalPixels = MakeRidgedNormalPixels(64);
         if (!uploadFence || !m_normalTexture.Initialize(
                 GetDevice(), *GetRHI().GetQueue(), *uploadFence,
@@ -133,7 +147,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping)");
+            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }
@@ -186,6 +200,7 @@ protected:
             material.Shutdown();
         }
         m_normalTexture.Shutdown();
+        m_environmentMap.Shutdown();
         AETHER_LOG_INFO("Editor", "AetherEditor stopped");
         Application::OnShutdown();
     }
@@ -194,6 +209,7 @@ private:
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;
     Aether::Renderer::Texture2D m_normalTexture;
+    Aether::Renderer::EnvironmentMap m_environmentMap;
     std::array<Aether::Renderer::PBRMaterial, 4> m_materials;
     float m_elapsed = 0.0f;
 };
