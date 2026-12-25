@@ -34,6 +34,17 @@ add_compile_definitions(
 )
 
 # -----------------------------------------------------------------------------
+# AetherCore: foundation (logging), no dependency on upper layers
+# -----------------------------------------------------------------------------
+add_library(AetherCore STATIC
+    Engine/Core/Logging/Log.cpp
+)
+
+target_include_directories(AetherCore
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+# -----------------------------------------------------------------------------
 # AetherPlatform: Win32 window, input and platform services
 # -----------------------------------------------------------------------------
 add_library(AetherPlatform STATIC
@@ -52,30 +63,54 @@ target_link_libraries(AetherPlatform
 )
 
 # -----------------------------------------------------------------------------
-# AetherCore: logging, time, engine lifecycle
+# AetherRHI: DirectX 12 backend (Stage 2)
 # -----------------------------------------------------------------------------
-add_library(AetherCore STATIC
-    Engine/Core/Logging/Log.cpp
-    Engine/Core/Application/Application.cpp
+add_library(AetherRHI STATIC
+    Engine/RHI/D3D12/Device/D3D12Device.cpp
+    Engine/RHI/D3D12/SwapChain/D3D12SwapChain.cpp
+    Engine/RHI/D3D12/D3D12Context.cpp
 )
 
-target_include_directories(AetherCore
+target_include_directories(AetherRHI
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
 )
 
-target_link_libraries(AetherCore
-    PUBLIC AetherPlatform
+target_link_libraries(AetherRHI
+    PUBLIC
+        AetherCore
+        AetherPlatform
+        d3d12
+        dxgi
+        dxguid
 )
 
 # -----------------------------------------------------------------------------
-# Applications (console subsystem during Stage 0-1 so logs are visible)
+# AetherApplication: engine lifecycle orchestration
+# -----------------------------------------------------------------------------
+add_library(AetherApplication STATIC
+    Engine/Core/Application/Application.cpp
+)
+
+target_include_directories(AetherApplication
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherApplication
+    PUBLIC
+        AetherCore
+        AetherPlatform
+        AetherRHI
+)
+
+# -----------------------------------------------------------------------------
+# Applications (console subsystem during Stage 0-2 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
     Editor/Main/main.cpp
 )
 
 target_link_libraries(AetherEditor
-    PRIVATE AetherCore
+    PRIVATE AetherApplication
 )
 
 add_executable(AetherRuntime
@@ -83,11 +118,11 @@ add_executable(AetherRuntime
 )
 
 target_link_libraries(AetherRuntime
-    PRIVATE AetherCore
+    PRIVATE AetherApplication
 )
 
 # -----------------------------------------------------------------------------
-# Unit tests (local pinned GoogleTest source dependency)
+# Unit and integration tests (local pinned GoogleTest source dependency)
 # -----------------------------------------------------------------------------
 if(AETHER_BUILD_TESTS)
     include(FetchContent)
@@ -107,16 +142,20 @@ if(AETHER_BUILD_TESTS)
     target_link_libraries(AetherUnitTests
         PRIVATE
             AetherCore
+            AetherPlatform
             GTest::gtest_main
     )
 
     add_executable(AetherIntegrationTests
         Tests/IntegrationTests/WindowIntegrationTest.cpp
+        Tests/IntegrationTests/D3D12IntegrationTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
         PRIVATE
             AetherCore
+            AetherPlatform
+            AetherRHI
             GTest::gtest_main
     )
 

@@ -5,6 +5,7 @@
 
 #include "Platform/Windows/Input/WindowsInput.h"
 #include "Platform/Windows/Win32Window.h"
+#include "RHI/D3D12/D3D12Context.h"
 
 namespace Aether
 {
@@ -27,6 +28,7 @@ protected:
 
     Win32Window& GetWindow() { return m_window; }
     Input::WindowsInput& GetInput() { return m_input; }
+    RHI::D3D12Context& GetRHI() { return m_rhi; }
 
 private:
     std::wstring m_title;
@@ -34,6 +36,7 @@ private:
     int m_height;
     Input::WindowsInput m_input;
     Win32Window m_window;
+    RHI::D3D12Context m_rhi;
 };
 
 } // namespace Aether

@@ -14,3 +14,11 @@
 - 测试：`ctest --preset vs2026-debug --output-on-failure`，7/7 通过：6 个单元测试 + 1 个真实 Win32 窗口集成测试（覆盖创建、Resize、最小化/恢复、键鼠输入、WM_CLOSE 关闭与重复销毁）。
 - 运行：AetherEditor.exe 与 AetherRuntime.exe 均成功创建窗口、输出启动/关闭日志，响应 WM_CLOSE 后退出码 0。
 - 修复记录：MSVC 下日志宏的折叠表达式报 C2059，改为 `Detail::FormatLogMessage` 辅助函数；`Application::Run` 中 `BeginFrame()` 移至 `ProcessMessages()` 之前，避免清空本帧输入边沿状态。
+
+## 2026-12-25 — Stage 2：DirectX 12 基础初始化
+
+- 新增 `AetherRHI` 库：`D3D12Device`（Debug Layer / GPU-Based Validation、按 `DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE` 与专用显存选 Adapter、Feature Level 12_1→11_0 降级、InfoQueue 日志）、`D3D12SwapChain`（RTV Heap、ResizeBuffers）、`D3D12Context`（Command Queue、2 帧 FrameResource、Fence 同步、Clear/Present、WaitForGPU）。
+- 拆分 `AetherApplication` 库，保持 `Application → AetherRHI → AetherCore/AetherPlatform` 单向依赖，无循环。
+- `Application` 接入 D3D12 清屏与窗口尺寸变化检测；窗口 Resize 前先 `WaitForGPU()` 再重建 SwapChain。
+- 修复：`CreateSwapChainForHwnd` 在 D3D12 下必须传 CommandQueue 而非 `ID3D12Device`（原返回 `DXGI_ERROR_INVALID_CALL`）；`wstring→string` 转换改用 `WideCharToMultiByte` 消除 C4244 警告；初始化中途失败的清理路径统一走 `Shutdown()`。
+- 验收（Debug + Release 均零警告编译）：`ctest` 8/8 通过，其中 DX12 集成测试在 Debug Layer + GPU-Based Validation 下完成 60 帧渲染、两次 Resize（1280×720→960×540→1280×720）与关闭，严重错误计数 0；Editor/Runtime 实机启动、窗口 Resize、WM_CLOSE 退出码 0；Adapter 选中 RTX 4070 SUPER（11997 MB），Feature Level 12_1，无 Debug Layer 警告或资源泄漏报错。

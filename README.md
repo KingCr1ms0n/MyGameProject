@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 0–1（工程基础设施与 Win32 平台层）。** 游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 2（DirectX 12 基础初始化已完成）。** 游戏内容开发在引擎完成后的独立阶段进行。
 
 ## 开发环境
 
@@ -41,7 +41,8 @@ ctest --preset vs2026-debug
 
 - **已实现（Stage 0）**：CMake 工程与预设、AetherCore 日志与生命周期、AetherPlatform、Editor/Runtime 可执行程序、GoogleTest 单元测试。
 - **已实现（Stage 1）**：Win32 窗口创建/销毁、消息循环、Resize、最小化、DPI 感知、键鼠输入状态与边沿检测。
-- **Planned**：Stage 2 DX12 初始化、Stage 3 RHI、Stage 4 基础渲染器，以及后续渲染/场景/资源/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 2）**：D3D12 Debug Layer + GPU-Based Validation、高性能硬件 Adapter 选择、Feature Level 自动降级、SwapChain 与 RTV、双帧 FrameResource 与 Fence 同步、清屏与 Present、窗口 Resize 后的 SwapChain 重建。
+- **Planned**：Stage 3 RHI 抽象接口、Stage 4 基础渲染器，以及后续渲染/场景/资源/动画/物理/音频/编辑器/Runtime 阶段。
 
 未实现功能一律标注为 Planned，详见 `Docs/Architecture/OverallArchitecture.md`。
 

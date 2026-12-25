@@ -7,6 +7,11 @@
 namespace Aether
 {
 
+namespace
+{
+constexpr float kClearColor[4] = { 0.05f, 0.07f, 0.11f, 1.0f };
+} // namespace
+
 Application::Application(std::wstring_view title, int width, int height)
     : m_title(title),
       m_width(width),
@@ -17,16 +22,33 @@ Application::Application(std::wstring_view title, int width, int height)
 
 bool Application::OnInit()
 {
+    if (!m_rhi.Initialize(m_window))
+    {
+        AETHER_LOG_ERROR("Application", "Failed to initialize D3D12 RHI");
+        return false;
+    }
+
     AETHER_LOG_INFO("Application", "Initialized");
     return true;
 }
 
 void Application::OnUpdate(float /*deltaTime*/)
 {
+    if (!m_rhi.Resize(
+            static_cast<uint32_t>(m_window.GetWidth()),
+            static_cast<uint32_t>(m_window.GetHeight())))
+    {
+        AETHER_LOG_ERROR("Application", "SwapChain resize failed");
+        return;
+    }
+
+    m_rhi.BeginFrame(kClearColor);
+    m_rhi.EndFrame();
 }
 
 void Application::OnShutdown()
 {
+    m_rhi.Shutdown();
     AETHER_LOG_INFO("Application", "Shutdown");
 }
 
@@ -43,6 +65,7 @@ int Application::Run()
     if (!OnInit())
     {
         AETHER_LOG_ERROR("Application", "Initialization callback failed");
+        OnShutdown();
         m_window.Shutdown();
         return 1;
     }
