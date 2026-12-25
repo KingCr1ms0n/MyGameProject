@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "Core/Application/Application.h"
@@ -14,6 +15,7 @@
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHIDevice.h"
+#include "Scene/World.h"
 
 namespace
 {
@@ -174,8 +176,21 @@ protected:
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
 
+        m_world.Reserve(16);
+        m_world.CreateEntity("MainCamera");
+        m_world.CreateEntity("Floor");
+        for (uint32_t i = 0; i < 4; ++i)
+        {
+            m_world.CreateEntity("Sphere" + std::to_string(i));
+        }
+        m_world.CreateEntity("KeyLight");
+        m_world.CreateEntity("PointLight");
+        m_world.CreateEntity("SpotLight");
+
+        AETHER_LOG_INFO("Runtime", "Scene world initialized with ",
+            m_world.GetEntityCount(), " entities");
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + cascade shadow maps + point light shadows + contact shadows)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + cascade shadow maps + point light shadows + contact shadows; Stage 6 World/Entity)");
         return true;
     }
 
@@ -236,6 +251,7 @@ protected:
         }
         m_normalTexture.Shutdown();
         m_environmentMap.Shutdown();
+        m_world.Clear();
         AETHER_LOG_INFO("Runtime", "AetherRuntime stopped");
         Application::OnShutdown();
     }
@@ -247,6 +263,7 @@ private:
     Aether::Renderer::EnvironmentMap m_environmentMap;
     std::array<Aether::Renderer::PBRMaterial, 4> m_materials;
     Aether::Renderer::PBRMaterial m_floorMaterial;
+    Aether::Scene::World m_world;
     float m_elapsed = 0.0f;
 };
 

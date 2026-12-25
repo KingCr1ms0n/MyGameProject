@@ -243,6 +243,22 @@ if(DXC_COMPILER_DLL)
 endif()
 
 # -----------------------------------------------------------------------------
+# AetherScene: Stage 6 world / entity / component infrastructure
+# -----------------------------------------------------------------------------
+add_library(AetherScene STATIC
+    Engine/Scene/World.cpp
+)
+
+target_include_directories(AetherScene
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherScene
+    PUBLIC
+        AetherCore
+)
+
+# -----------------------------------------------------------------------------
 # Applications (console subsystem during Stage 0-4 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
@@ -253,6 +269,7 @@ target_link_libraries(AetherEditor
     PRIVATE
         AetherApplication
         AetherRenderer
+        AetherScene
 )
 
 add_executable(AetherRuntime
@@ -263,6 +280,7 @@ target_link_libraries(AetherRuntime
     PRIVATE
         AetherApplication
         AetherRenderer
+        AetherScene
 )
 
 # -----------------------------------------------------------------------------
@@ -282,12 +300,14 @@ if(AETHER_BUILD_TESTS)
     add_executable(AetherUnitTests
         Tests/UnitTests/CoreTests.cpp
         Tests/UnitTests/MathTests.cpp
+        Tests/UnitTests/SceneTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
         PRIVATE
             AetherCore
             AetherPlatform
+            AetherScene
             GTest::gtest_main
     )
 
@@ -312,6 +332,7 @@ if(AETHER_BUILD_TESTS)
             AetherPlatform
             AetherRHI
             AetherRenderer
+            AetherScene
             GTest::gtest_main
     )
 
