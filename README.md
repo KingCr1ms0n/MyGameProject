@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 5（PBR、多光源、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、Cascade Shadow Maps 已完成；点光阴影与接触阴影为后续任务）。** 游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 5 已完成（PBR、多光源、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、Cascade Shadow Maps、Point Light Shadow、Contact Shadow）。** 下一阶段为 Stage 6 场景与资源系统；游戏内容开发在引擎完成后的独立阶段进行。
 
 ## 开发环境
 
@@ -50,7 +50,10 @@ GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需�
 - **已实现（Stage 5 · Environment Map / IBL / BRDF LUT）**：HDR Cube 环境贴图与程序化天空盒、Hammersley/GGX 重要性采样生成辐照度 Cube 与 5 级预过滤 Cube、256×256 GPU 预计算 split-sum BRDF LUT，`PBR.hlsl` 使用 `F0 * A + B` 并保留解析近似开关；浮点纹理回读逐点比对 CPU 积分。
 - **已实现（Stage 5 · Shadow Mapping）**：`ShadowMap` 与 `Shadow.hlsl` 深度-only Pass（D32_FLOAT 1024²、光空间正交相机自动包围盒拟合与纹素对齐）、光栅化 Slope-Scaled Bias + 着色器法线/深度偏置、3×3 硬件比较采样 PCF；PBR 方向光阴影可通过 `Renderer::SetShadowsEnabled` 开启（默认关闭以保持既有管线像素输出不变），Editor/Runtime 已启用并加入地面接收体。
 - **已实现（Stage 5 · Cascade Shadow Maps）**：`CascadeShadowMap` 管理 D32_FLOAT `Texture2DArray`（默认 3 级 1024²），按对数/线性混合 splits 将相机视锥切分为多级光空间正交相机并做纹素对齐；`PBR.hlsl` 按相机线性深度选择级联并从 t5 阵列做 3×3 硬件 PCF，超出末级 split 不投影；在内部 split 两侧按 `CascadeBlendFraction` 同时采样相邻两级联并做 smoothstep 交叉淡化，同时扩展光相机深度范围覆盖过渡带，消除级联边界跳变；通过 `Renderer::SetCascadeShadowsEnabled` 开启（与单级阴影互斥），`SetCascadeBlendingEnabled` 可单独切换过渡，Editor/Runtime 已启用。
-- **Planned**：Stage 5 剩余任务（点光阴影、接触阴影）、Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 5 · Point Light Shadow）**：`PointLightShadowMap` 使用 D32_FLOAT `TextureCubeArray` 为每个投影点光源渲染 6 个 90° 透视面，RHI 支持 `TextureCubeArray` 与 `TEXTURECUBEARRAY` SRV；`PBR.hlsl` 按未偏移方向选面、重构面内 UV 做 3×3 硬件 PCF，最多 2 盏点光源同时投影；与 CSM／方向光阴影可共存，由 `Renderer::SetPointLightShadowsEnabled` 开启。
+- **已实现（Stage 5 · Contact Shadow 基础方案）**：`ContactShadow` 在 `FramePrePass` 中渲染视口尺寸的 D32_FLOAT 深度-only 预通道，`PBR.hlsl` 由深度反投影视图空间位置，沿主方向光做短距离屏幕空间射线步进，按命中距离与深度差计算接触遮蔽并衰减方向光；支持 `MaxRayDistance`/`DepthBias`/`Strength`/`SampleCount` 配置与 Resize，由 `Renderer::SetContactShadowsEnabled` 开启，与 CSM／点光阴影共存。
+- **Stage 5 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 57/57 通过，Release 单元测试 12/12、集成测试 45/45 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+- **Planned**：Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

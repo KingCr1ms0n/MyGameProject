@@ -88,3 +88,21 @@
 - `Renderer::SetCascadeBlendingEnabled(bool)` 仅切换上传给着色器的 `g_CascadeBlend`，不改变光相机，用于同贴图 A/B 对比。
 - `CascadeShadowMapTest.cpp` 新增 2 项测试：过渡带宽度/权重连续单调性与相邻光相机覆盖；同光相机下硬切与混合的像素对照（差异严格限于理论过渡带行、跨 split 行跳变从 38 降至 30、Debug Layer 零错误）。
 - 验收（Debug + Release `/W4` 零警告编译）：Debug `ctest` 46/46 通过；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。Release 全量 ctest 仍偶发 `DXGI_ERROR_DEVICE_REMOVED (0x887A0005)`，与此前干净基线一致，属驱动/环境偶发。
+
+## 2026-12-25 — Stage 5（5.4 阴影系统）：Point Light Shadow
+
+- RHI 扩展：`RHITextureDimension::TextureCubeArray`（`DepthOrArraySize` 表示 cube 个数，实际数组层数为 6×）、`D3D12Texture` 数组层计算与 `D3D12DescriptorHeap::CreateShaderResourceView` 的 `D3D12_SRV_DIMENSION_TEXTURECUBEARRAY`。
+- 新增 `Engine/Renderer/Shadow/PointLightShadowMap.h/.cpp`：DirectX cubemap 面基向量（+X/-X/+Y/-Y/+Z/-Z）、面选择与 6 面 VP 构建，D32_FLOAT `TextureCubeArray`（最多 2 盏点光源、默认每面 512²、远裁剪面取光源 Range），独立 DSV 堆、depth-only PSO、per-frame/per-face 常量缓冲与 `DepthWrite ↔ ShaderResource` 状态转换。
+- `FrameConstants` 扩至 1920B（新增点光阴影参数、光源槽映射与 12 个面矩阵）；`PBRMaterial` 根签名增至 t0–t6 / s0–s3；`PBR.hlsl` 新增 `ComputePointShadow`，按未偏移方向选面并由面 UV 重构方向实现 3×3 硬件 PCF，仅对投影点光源乘可见性。
+- `Renderer` 提供 `SetPointLightShadowsEnabled`/`SetPointLightShadowConfig`/`GetPointLightShadowMap`，默认关闭以保持既有像素输出；修复 Editor 同时启用 CSM 时 `RenderShadowPass` 提前返回导致点光阴影 pass 未执行、t6 资源状态不符的 GPU-Based Validation 错误，并新增 `CascadeAndPointLightShadowsCoexist` 回归测试。Editor/Runtime 启用。
+- 新增 `Tests/IntegrationTests/PointLightShadowTest.cpp`（7 项）：面基向量与投影数学、槽位映射、全向阴影 A/B 像素与质心、双光源独立投影、±X 水平面阴影、深度回读与 Resize、CSM 共存。
+- 验收（Debug + Release `/W4` 零警告编译）：Debug `ctest` 53/53 通过，Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+
+## 2026-12-25 — Stage 5（5.4 阴影系统）：Contact Shadow 基础方案与阶段收尾
+
+- 新增 `Engine/Renderer/Shadow/ContactShadow.h/.cpp`：视口尺寸 D32_FLOAT 深度-only 预通道（与主 Pass 一致的正面剔除）、DSV 与 depth-only PSO、双帧 `ShadowConstants`、`EnsureSize` 随分辨率重建、`DepthWrite ↔ ShaderResource` 状态转换；`ContactShadowConfig` 提供 `MaxRayDistance` / `DepthBias` / `Strength` / `SampleCount` 并做安全范围限制。
+- `FrameConstants` 扩至 2144B（新增 `ContactInvProjection`、`ContactProjection`、`ContactView`、`ContactShadowParams`、`ContactShadowViewport`）；`PBRMaterial` 根签名增至 t0–t7；`PBR.hlsl` 新增 `ComputeContactShadow`：由深度缓冲 `Load` 反投影视图空间位置，沿主方向光做 4–16 步短距离屏幕空间射线步进，按屏幕深度差与厚度窗口累积接触遮蔽，仅衰减方向光直接光照，避免受法线贴图扰动影响。
+- `Renderer` 在 `FramePrePass` 中录制接触阴影深度 pass（与 ShadowMap/CSM/点光阴影同命令列表），提供 `SetContactShadowsEnabled` / `SetContactShadowConfig` / `GetContactShadow`，默认关闭；Editor/Runtime 启用并更新窗口标题与启动日志。
+- 新增 `Tests/IntegrationTests/ContactShadowTest.cpp`（4 项）：配置边界限制、接触阴影只暗化遮挡物底部附近、Strength 阶梯响应、Resize 与 CSM/点光阴影共存及各自独立贡献。
+- 文档同步：更新 `README.md`、`Docs/Architecture/OverallArchitecture.md` 与 `Docs/Development/DevelopmentLog.md`，Stage 5 全部任务标为已完成。
+- **Stage 5 验收（Debug + Release `/W4` 零警告编译）**：Debug `ctest` 57/57 通过；Release 单元测试 12/12、集成测试 45/45 通过；Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。下一阶段为 Stage 6 场景系统与资源系统。
