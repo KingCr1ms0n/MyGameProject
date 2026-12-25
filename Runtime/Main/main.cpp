@@ -53,7 +53,7 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 5 Cascade Shadow Maps", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 5 Point Light Shadows", 1280, 720)
     {
     }
 
@@ -75,6 +75,11 @@ protected:
         cascadeConfig.MaxDistance = 24.0f;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         m_renderer.SetCascadeShadowsEnabled(true);
+
+        Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
+        pointShadowConfig.FaceResolution = 512;
+        m_renderer.SetPointLightShadowConfig(pointShadowConfig);
+        m_renderer.SetPointLightShadowsEnabled(true);
 
         auto uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -164,7 +169,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + cascade shadow maps)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT + cascade shadow maps + point light shadows)");
         return true;
     }
 

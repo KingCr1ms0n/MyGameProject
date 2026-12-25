@@ -50,7 +50,9 @@ bool D3D12Texture::Initialize(ID3D12Device* device, const RHITextureDesc& desc)
     resourceDesc.Height = desc.Height;
     resourceDesc.DepthOrArraySize = desc.Dimension == RHITextureDimension::TextureCube
         ? 6
-        : desc.DepthOrArraySize;
+        : (desc.Dimension == RHITextureDimension::TextureCubeArray
+            ? static_cast<uint16_t>(6u * desc.DepthOrArraySize)
+            : desc.DepthOrArraySize);
     resourceDesc.MipLevels = desc.MipLevels;
     resourceDesc.Format = format;
     resourceDesc.SampleDesc.Count = 1;

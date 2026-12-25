@@ -14,6 +14,7 @@
 #include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shadow/CascadeShadowMap.h"
+#include "Renderer/Shadow/PointLightShadowMap.h"
 #include "Renderer/Shadow/ShadowMap.h"
 #include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/Texture/BRDFLUT.h"
@@ -144,6 +145,22 @@ public:
         m_cascadeShadowMap.SetConfig(config);
     }
 
+    // Omnidirectional cube shadow maps for point lights in localLights (opt-in,
+    // compatible with both directional shadow paths). Up to
+    // kMaxPointShadowLights point lights cast six-face depth maps with PCF.
+    void SetPointLightShadowsEnabled(bool enabled) { m_pointLightShadowsEnabled = enabled; }
+    bool IsPointLightShadowsEnabled() const { return m_pointLightShadowsEnabled; }
+    PointLightShadowMap& GetPointLightShadowMap() { return m_pointLightShadowMap; }
+    const PointLightShadowMap& GetPointLightShadowMap() const { return m_pointLightShadowMap; }
+    void SetPointLightShadowConfig(const PointLightShadowMapConfig& config)
+    {
+        if (m_context && m_context->IsInitialized())
+        {
+            m_context->WaitForGPU();
+        }
+        m_pointLightShadowMap.SetConfig(config);
+    }
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -161,7 +178,8 @@ private:
     void PrepareShadowPass(
         const Camera& camera,
         const std::vector<RenderItem>& items,
-        const Math::Vector4& lightDirection);
+        const Math::Vector4& lightDirection,
+        const std::vector<Light>& localLights);
     void RenderShadowPass(
         RHI::RHICommandList& commandList,
         uint32_t frameIndex,
@@ -197,16 +215,20 @@ private:
     BRDFLUT m_brdfLUT;
     ShadowMap m_shadowMap;
     CascadeShadowMap m_cascadeShadowMap;
+    PointLightShadowMap m_pointLightShadowMap;
     std::unique_ptr<RHI::RHITexture> m_fallbackCascadeTexture;
+    std::unique_ptr<RHI::RHITexture> m_fallbackPointShadowTexture;
     EnvironmentMap m_fallbackEnvironment;
     float m_iblIntensity = 0.0f;
     bool m_useBRDFLUT = true;
     bool m_shadowsEnabled = false;
     bool m_cascadeShadowsEnabled = false;
     bool m_cascadeBlendingEnabled = true;
+    bool m_pointLightShadowsEnabled = false;
     Math::Matrix4x4 m_shadowViewProjection = Math::Matrix4x4::Identity();
     Math::Vector4 m_shadowParams = Math::Vector4::Zero();
     CascadeShadowFrameData m_cascadeFrame;
+    PointLightShadowFrameData m_pointShadowFrame;
     std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;

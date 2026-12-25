@@ -1,12 +1,15 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
 // directional / point / spot lights, tangent-space normal mapping, split-sum
 // IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT),
-// directional light shadow mapping and Cascade Shadow Maps with hardware PCF.
+// directional light shadow mapping, Cascade Shadow Maps and omnidirectional
+// point light cube shadow maps with hardware PCF.
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
 
 static const float PI = 3.14159265359f;
 static const uint MAX_LIGHTS = 8;
 static const uint MAX_CASCADES = 4;
+static const uint MAX_POINT_SHADOW_LIGHTS = 2;
+static const uint CUBE_FACE_COUNT = 6;
 
 struct LightData
 {
@@ -39,6 +42,12 @@ cbuffer FrameConstants : register(b0)
     float4 g_CameraForward;  // xyz = normalized camera forward
     float4 g_CascadeBlend;   // x = blend fraction (0 = hard switch),
                              // y/z/w = blend zone half-widths for splits 0/1/2
+    float4 g_PointShadowParams; // x = active shadow light count (0 = disabled),
+                                // y = normalized depth bias, z = world normal bias,
+                                // w = PCF step in UV space (PCFRadius / face resolution)
+    float4 g_PointShadowLightIndices[MAX_POINT_SHADOW_LIGHTS]; // x = index into g_Lights
+    float4 g_PointShadowFarPlanes[MAX_POINT_SHADOW_LIGHTS];    // x = perspective far plane
+    row_major float4x4 g_PointShadowViewProjections[MAX_POINT_SHADOW_LIGHTS * CUBE_FACE_COUNT];
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -62,6 +71,7 @@ TextureCube g_PrefilteredMap : register(t2);
 Texture2D g_BRDFLUT : register(t3);
 Texture2D g_ShadowMap : register(t4);
 Texture2DArray g_CascadeShadowMaps : register(t5);
+TextureCubeArray g_PointShadowMaps : register(t6);
 SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
@@ -351,6 +361,95 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
     return visibility / 9.0f;
 }
 
+// DirectX cubemap face index for a direction vector (tie-break X, Y, Z).
+uint ComputeCubeFace(float3 direction)
+{
+    const float3 a = abs(direction);
+    if (a.x >= a.y && a.x >= a.z)
+    {
+        return direction.x >= 0.0f ? 0u : 1u;
+    }
+    if (a.y >= a.z)
+    {
+        return direction.y >= 0.0f ? 2u : 3u;
+    }
+    return direction.z >= 0.0f ? 4u : 5u;
+}
+
+// Reconstructs a normalized cubemap direction from face-local UV (u right, v down).
+// Matches the face bases used by PointLightShadowMap::BuildFaceViewProjections.
+float3 CubeDirectionFromUV(uint face, float2 uv)
+{
+    const float2 s = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+    if (face == 0u) return normalize(float3( 1.0f,  s.y, -s.x));
+    if (face == 1u) return normalize(float3(-1.0f,  s.y,  s.x));
+    if (face == 2u) return normalize(float3(-s.x,  1.0f,  s.y));
+    if (face == 3u) return normalize(float3(-s.x, -1.0f, -s.y));
+    if (face == 4u) return normalize(float3( s.x,  s.y,  1.0f));
+    return                 normalize(float3(-s.x,  s.y, -1.0f));
+}
+
+uint FindPointShadowSlot(uint localLightIndex)
+{
+    const uint count = min(
+        (uint)max(g_PointShadowParams.x, 0.0f), MAX_POINT_SHADOW_LIGHTS);
+    [unroll]
+    for (uint slot = 0; slot < MAX_POINT_SHADOW_LIGHTS; ++slot)
+    {
+        if (slot < count &&
+            (uint)(g_PointShadowLightIndices[slot].x + 0.5f) == localLightIndex)
+        {
+            return slot;
+        }
+    }
+    return MAX_POINT_SHADOW_LIGHTS;
+}
+
+// 3x3 tap hardware-PCF lookup in one face of a point light's cube shadow map.
+// The face is selected from the unperturbed light-to-pixel direction; the
+// comparison depth is computed from the same face's perspective projection as
+// the depth pass, so depth stays continuous across cube face boundaries.
+float ComputePointShadow(
+    uint shadowSlot, float3 worldPos, float3 N, float3 lightPosition)
+{
+    const float3 toPixel = worldPos - lightPosition;
+    const float dist = length(toPixel);
+    if (dist <= g_PointShadowParams.z ||
+        dist >= g_PointShadowFarPlanes[shadowSlot].x)
+    {
+        return 1.0f;
+    }
+
+    const uint face = ComputeCubeFace(toPixel / max(dist, 1e-4f));
+    const float3 biasedWorldPos = worldPos + N * g_PointShadowParams.z;
+    const row_major float4x4 faceVP =
+        g_PointShadowViewProjections[shadowSlot * CUBE_FACE_COUNT + face];
+    const float4 clip = mul(float4(biasedWorldPos, 1.0f), faceVP);
+    const float3 ndc = clip.xyz / max(clip.w, 1e-5f);
+    const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
+        ndc.z <= 0.0f || ndc.z >= 1.0f)
+    {
+        return 1.0f;
+    }
+
+    const float compareDepth = ndc.z - g_PointShadowParams.y;
+    const float stepUV = g_PointShadowParams.w;
+    float visibility = 0.0f;
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            const float3 dir = CubeDirectionFromUV(face, uv + float2(x, y) * stepUV);
+            visibility += g_PointShadowMaps.SampleCmpLevelZero(
+                g_ShadowSampler, float4(dir, (float)shadowSlot), compareDepth);
+        }
+    }
+    return visibility / 9.0f;
+}
+
 float4 PSMain(PSInput input) : SV_TARGET
 {
     float3 N = normalize(input.Normal);
@@ -422,10 +521,21 @@ float4 PSMain(PSInput input) : SV_TARGET
             L = normalize(-light.Direction.xyz);
         }
 
+        float pointShadow = 1.0f;
+        if (type == 1u && g_PointShadowParams.w > 0.0f)
+        {
+            const uint shadowSlot = FindPointShadowSlot(i);
+            if (shadowSlot < (uint)max(g_PointShadowParams.x, 0.0f))
+            {
+                pointShadow = ComputePointShadow(
+                    shadowSlot, input.WorldPos, N, light.PositionAndType.xyz);
+            }
+        }
+
         const float3 radiance = light.ColorAndIntensity.rgb *
                                 light.ColorAndIntensity.w * attenuation;
         direct += EvaluateLight(
-            N, V, L, radiance, albedo, metallic, roughness, F0);
+            N, V, L, radiance, albedo, metallic, roughness, F0) * pointShadow;
     }
 
     // Image-based lighting replaces the diffuse-only ambient placeholder when

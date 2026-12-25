@@ -100,7 +100,10 @@ AETHER_RHI_DECLARE_FLAGS(RHITextureUsage)
 enum class RHITextureDimension : uint32_t
 {
     Texture2D,
-    TextureCube
+    TextureCube,
+    // An array of cube maps. DepthOrArraySize specifies the number of cubes;
+    // the underlying resource has 6 * DepthOrArraySize array slices.
+    TextureCubeArray
 };
 
 enum class RHIDescriptorType : uint32_t

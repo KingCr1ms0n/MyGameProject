@@ -22,7 +22,10 @@ public:
     uint16_t GetArraySize() const override
     {
         return m_desc.Dimension == RHITextureDimension::TextureCube
-            ? 6 : m_desc.DepthOrArraySize;
+            ? 6
+            : (m_desc.Dimension == RHITextureDimension::TextureCubeArray
+                ? static_cast<uint16_t>(6u * m_desc.DepthOrArraySize)
+                : m_desc.DepthOrArraySize);
     }
     uint16_t GetMipLevels() const override { return m_desc.MipLevels; }
     RHITextureDimension GetDimension() const override { return m_desc.Dimension; }

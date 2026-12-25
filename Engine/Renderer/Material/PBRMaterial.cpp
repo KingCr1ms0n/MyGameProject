@@ -37,12 +37,12 @@ bool PBRMaterial::Initialize(
 
     // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
     // t0=normal map, t1=irradiance cube, t2=prefiltered cube, t3=BRDF LUT,
-    // t4=shadow map, t5=cascade shadow map array,
+    // t4=shadow map, t5=cascade shadow map array, t6=point light shadow cube array,
     // s0=linear clamp, s1=linear wrap cube, s2=linear clamp LUT,
     // s3=LESS_EQUAL comparison sampler for hardware PCF.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    for (uint32_t registerIndex = 0; registerIndex < 6; ++registerIndex)
+    for (uint32_t registerIndex = 0; registerIndex < 7; ++registerIndex)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;

@@ -1,5 +1,7 @@
 #include "RHI/D3D12/Descriptor/D3D12DescriptorHeap.h"
 
+#include <algorithm>
+
 #include "Core/Logging/Log.h"
 #include "RHI/D3D12/Buffer/D3D12Buffer.h"
 #include "RHI/D3D12/D3D12Compat.h"
@@ -172,6 +174,15 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateShaderResourceView(
         viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
         viewDesc.TextureCube.MostDetailedMip = mostDetailedMip;
         viewDesc.TextureCube.MipLevels = effectiveMips;
+    }
+    else if (texture.GetDimension() == RHITextureDimension::TextureCubeArray)
+    {
+        viewDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+        viewDesc.TextureCubeArray.MostDetailedMip = mostDetailedMip;
+        viewDesc.TextureCubeArray.MipLevels = effectiveMips;
+        viewDesc.TextureCubeArray.First2DArrayFace = 0;
+        viewDesc.TextureCubeArray.NumCubes =
+            std::max<uint32_t>(1u, texture.GetArraySize() / 6u);
     }
     else if (texture.GetArraySize() > 1)
     {
