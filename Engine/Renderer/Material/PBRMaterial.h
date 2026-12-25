@@ -70,6 +70,7 @@ public:
     static constexpr uint32_t kShadowTextureParameter = 7;      // t4 descriptor table
     static constexpr uint32_t kCascadeShadowTextureParameter = 8; // t5 descriptor table
     static constexpr uint32_t kPointShadowTextureParameter = 9;   // t6 descriptor table
+    static constexpr uint32_t kContactShadowTextureParameter = 10; // t7 descriptor table
 
     bool Initialize(
         RHI::RHIDevice& device,

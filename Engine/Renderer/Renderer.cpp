@@ -119,7 +119,10 @@ bool Renderer::Initialize(
             device, m_shaderCompiler, shadowShaderFilePath, m_cascadeShadowMap.GetConfig()) ||
         !m_pointLightShadowMap.Initialize(
             device, m_shaderCompiler, shadowShaderFilePath,
-            m_pointLightShadowMap.GetConfig()))
+            m_pointLightShadowMap.GetConfig()) ||
+        !m_contactShadow.Initialize(
+            device, m_shaderCompiler, shadowShaderFilePath,
+            m_contactShadow.GetConfig()))
     {
         AETHER_LOG_ERROR("Renderer", "Failed to initialize shadow maps");
         Shutdown();
@@ -165,7 +168,7 @@ bool Renderer::Initialize(
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 7;
+        heapDesc.Capacity = 8;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -212,9 +215,11 @@ void Renderer::Shutdown()
     m_shadowsEnabled = false;
     m_cascadeShadowsEnabled = false;
     m_pointLightShadowsEnabled = false;
+    m_contactShadowsEnabled = false;
     m_shadowParams = Math::Vector4::Zero();
     m_cascadeFrame = {};
     m_pointShadowFrame = {};
+    m_contactShadow.Shutdown();
     m_cascadeShadowMap.Shutdown();
     m_fallbackCascadeTexture.reset();
     m_pointLightShadowMap.Shutdown();
@@ -328,6 +333,26 @@ bool Renderer::EnsureDepthBuffer(uint32_t width, uint32_t height)
     m_depthWidth = width;
     m_depthHeight = height;
     return true;
+}
+
+bool Renderer::EnsureContactShadowBuffer(uint32_t width, uint32_t height)
+{
+    if (!m_contactShadowsEnabled || !m_contactShadow.IsInitialized() ||
+        width == 0 || height == 0)
+    {
+        return true;
+    }
+    if (m_contactShadow.HasDepthBuffer() &&
+        m_contactShadow.GetWidth() == width &&
+        m_contactShadow.GetHeight() == height)
+    {
+        return true;
+    }
+    if (m_context && m_context->IsInitialized())
+    {
+        m_context->WaitForGPU();
+    }
+    return m_contactShadow.EnsureSize(width, height);
 }
 
 bool Renderer::EnsureConstantBuffers()
@@ -465,6 +490,26 @@ void Renderer::WriteFrameConstants(
             sizeof(constants.PointShadowViewProjections));
     }
 
+    const bool contactShadowActive = m_contactShadowsEnabled &&
+                                     m_contactShadow.HasDepthBuffer();
+    if (contactShadowActive)
+    {
+        const Math::Matrix4x4 projection = camera.GetProjectionMatrix();
+        const ContactShadowConfig& config = m_contactShadow.GetConfig();
+        constants.ContactInvProjection = projection.Invert();
+        constants.ContactProjection = projection;
+        constants.ContactView = camera.GetViewMatrix();
+        constants.ContactShadowParams = {
+            1.0f, config.MaxRayDistance, config.DepthBias, config.Strength
+        };
+        constants.ContactShadowViewport = {
+            static_cast<float>(m_contactShadow.GetWidth()),
+            static_cast<float>(m_contactShadow.GetHeight()),
+            static_cast<float>(config.SampleCount),
+            0.0f
+        };
+    }
+
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
     {
@@ -599,6 +644,7 @@ void Renderer::PrepareShadowPass(
 void Renderer::RenderShadowPass(
     RHI::RHICommandList& commandList,
     uint32_t frameIndex,
+    const Camera& camera,
     const std::vector<RenderItem>& items)
 {
     if (frameIndex >= m_frameConstantBuffers.size())
@@ -686,6 +732,17 @@ void Renderer::RenderShadowPass(
         }
         m_pointLightShadowMap.EndPass(commandList);
     }
+
+    if (m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer())
+    {
+        m_contactShadow.BeginPass(
+            commandList, frameIndex, camera.GetViewProjectionMatrix());
+        drawCasters(
+            m_contactShadow.GetRootSignature(),
+            m_contactShadow.GetPipelineState(),
+            ContactShadow::kObjectConstantsParameter);
+        m_contactShadow.EndPass(commandList);
+    }
 }
 
 void Renderer::RenderFrame(
@@ -701,7 +758,8 @@ void Renderer::RenderFrame(
     {
         return;
     }
-    if (!EnsureDepthBuffer(m_context->GetWidth(), m_context->GetHeight()))
+    if (!EnsureDepthBuffer(m_context->GetWidth(), m_context->GetHeight()) ||
+        !EnsureContactShadowBuffer(m_context->GetWidth(), m_context->GetHeight()))
     {
         return;
     }
@@ -712,11 +770,13 @@ void Renderer::RenderFrame(
         ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
          (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized()) ||
          (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
-          m_pointShadowFrame.Count > 0u)))
+          m_pointShadowFrame.Count > 0u) ||
+         (m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer())))
     {
-        prePass = [this, &items](RHI::RHICommandList& commandList)
+        prePass = [this, &camera, &items](RHI::RHICommandList& commandList)
         {
-            RenderShadowPass(commandList, m_context->GetCurrentFrameIndex(), items);
+            RenderShadowPass(
+                commandList, m_context->GetCurrentFrameIndex(), camera, items);
         };
     }
 
@@ -741,7 +801,8 @@ void Renderer::RenderFrameToTarget(
     const Math::Vector4& ambientLight,
     const std::vector<Light>& localLights)
 {
-    if (!m_initialized || !m_context)
+    if (!m_initialized || !m_context ||
+        !EnsureContactShadowBuffer(target.Width, target.Height))
     {
         return;
     }
@@ -752,11 +813,13 @@ void Renderer::RenderFrameToTarget(
         ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
          (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized()) ||
          (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
-          m_pointShadowFrame.Count > 0u)))
+          m_pointShadowFrame.Count > 0u) ||
+         (m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer())))
     {
-        prePass = [this, &items](RHI::RHICommandList& commandList)
+        prePass = [this, &camera, &items](RHI::RHICommandList& commandList)
         {
-            RenderShadowPass(commandList, m_context->GetCurrentFrameIndex(), items);
+            RenderShadowPass(
+                commandList, m_context->GetCurrentFrameIndex(), camera, items);
         };
     }
 
@@ -886,7 +949,7 @@ void Renderer::Render(
                 pbr->GetMaterialConstantsBuffer());
 
             // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
-            // all seven PBR SRVs share a per-frame descriptor heap.
+            // all eight PBR SRVs share a per-frame descriptor heap.
             auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
             const Texture2D* normalTexture =
                 (pbr->HasNormalMap() && pbr->GetNormalTexture())
@@ -912,6 +975,10 @@ void Renderer::Render(
                 m_pointShadowFrame.Count > 0u;
             RHI::RHITexture& pointShadowTexture = pointShadowActive
                 ? m_pointLightShadowMap.GetTexture() : *m_fallbackPointShadowTexture;
+            const bool contactShadowActive =
+                m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer();
+            RHI::RHITexture& contactShadowTexture = contactShadowActive
+                ? m_contactShadow.GetTexture() : m_whiteTexture->GetTexture();
 
             textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
@@ -920,6 +987,7 @@ void Renderer::Render(
             textureHeap.CreateShaderResourceView(shadowTexture, 4);
             textureHeap.CreateShaderResourceView(cascadeTexture, 5);
             textureHeap.CreateShaderResourceView(pointShadowTexture, 6);
+            textureHeap.CreateShaderResourceView(contactShadowTexture, 7);
             commandList.SetDescriptorHeap(textureHeap);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kNormalTextureParameter, textureHeap, 0);
@@ -935,6 +1003,8 @@ void Renderer::Render(
                 PBRMaterial::kCascadeShadowTextureParameter, textureHeap, 5);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kPointShadowTextureParameter, textureHeap, 6);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kContactShadowTextureParameter, textureHeap, 7);
         }
         if (item.Mesh != boundMesh)
         {

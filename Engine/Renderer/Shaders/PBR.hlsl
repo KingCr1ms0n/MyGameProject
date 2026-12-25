@@ -1,8 +1,9 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
 // directional / point / spot lights, tangent-space normal mapping, split-sum
 // IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT),
-// directional light shadow mapping, Cascade Shadow Maps and omnidirectional
-// point light cube shadow maps with hardware PCF.
+// directional light shadow mapping, Cascade Shadow Maps, omnidirectional
+// point light cube shadow maps with hardware PCF, and screen-space contact
+// shadows from a depth-only prepass.
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
 
 static const float PI = 3.14159265359f;
@@ -48,6 +49,12 @@ cbuffer FrameConstants : register(b0)
     float4 g_PointShadowLightIndices[MAX_POINT_SHADOW_LIGHTS]; // x = index into g_Lights
     float4 g_PointShadowFarPlanes[MAX_POINT_SHADOW_LIGHTS];    // x = perspective far plane
     row_major float4x4 g_PointShadowViewProjections[MAX_POINT_SHADOW_LIGHTS * CUBE_FACE_COUNT];
+    row_major float4x4 g_ContactInvProjection;
+    row_major float4x4 g_ContactProjection;
+    row_major float4x4 g_ContactView;
+    float4 g_ContactShadowParams;   // x = enabled (0/1), y = max ray distance,
+                                    // z = depth bias, w = strength
+    float4 g_ContactShadowViewport; // x = width, y = height, z = ray step count
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -72,6 +79,7 @@ Texture2D g_BRDFLUT : register(t3);
 Texture2D g_ShadowMap : register(t4);
 Texture2DArray g_CascadeShadowMaps : register(t5);
 TextureCubeArray g_PointShadowMaps : register(t6);
+Texture2D g_ContactShadowDepth : register(t7);
 SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
@@ -450,6 +458,92 @@ float ComputePointShadow(
     return visibility / 9.0f;
 }
 
+// Screen-space contact shadow: reconstruct the visible surface's view-space
+// position from the depth-only prepass, march a short ray toward the
+// directional light, and detect nearby geometry that occludes the ray. Uses
+// raw Load() depth reads so no depth-SRV filtering restrictions apply.
+// Returns visibility in [1 - strength, 1].
+float ComputeContactShadow(
+    float2 pixel, float3 geometricNormal, float3 dirToLight)
+{
+    if (g_ContactShadowParams.x <= 0.5f)
+    {
+        return 1.0f;
+    }
+
+    const float2 viewport = max(g_ContactShadowViewport.xy, float2(1.0f, 1.0f));
+    const int2 pixelCoord = int2(pixel);
+    const float depth = g_ContactShadowDepth.Load(int3(pixelCoord, 0)).r;
+    if (depth >= 0.999999f)
+    {
+        return 1.0f;
+    }
+
+    const float2 uv = (float2(pixelCoord) + 0.5f) / viewport;
+    const float2 ndcXY = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+    const float4 originH = mul(
+        float4(ndcXY, depth, 1.0f), g_ContactInvProjection);
+    const float3 origin = originH.xyz / max(originH.w, 1e-5f);
+
+    const float3 Nview = normalize(
+        mul(float4(normalize(geometricNormal), 0.0f), g_ContactView).xyz);
+    const float3 Lview = normalize(
+        mul(float4(normalize(dirToLight), 0.0f), g_ContactView).xyz);
+
+    const float steps = clamp(g_ContactShadowViewport.z, 4.0f, 16.0f);
+    const float stepLength = g_ContactShadowParams.y / steps;
+    const float bias = g_ContactShadowParams.z;
+    float occlusion = 0.0f;
+
+    [unroll]
+    for (uint s = 0u; s < 16u; ++s)
+    {
+        if ((float)s >= steps)
+        {
+            break;
+        }
+        const float3 rayPos = origin + Nview * (bias * 0.5f) +
+                              Lview * (stepLength * (float)(s + 1u));
+        const float4 clip = mul(float4(rayPos, 1.0f), g_ContactProjection);
+        if (clip.w <= 1e-5f)
+        {
+            break;
+        }
+        const float3 rayNdc = clip.xyz / clip.w;
+        const float2 rayUv = float2(
+            rayNdc.x * 0.5f + 0.5f, 0.5f - rayNdc.y * 0.5f);
+        if (rayUv.x <= 0.0f || rayUv.x >= 1.0f ||
+            rayUv.y <= 0.0f || rayUv.y >= 1.0f)
+        {
+            break;
+        }
+
+        const int2 rayPixel = clamp(
+            int2(rayUv * viewport), int2(0, 0), int2(viewport) - int2(1, 1));
+        const float sceneDepth = g_ContactShadowDepth.Load(int3(rayPixel, 0)).r;
+        if (sceneDepth >= 0.999999f)
+        {
+            continue;
+        }
+        const float2 rayNdcXY = float2(
+            rayUv.x * 2.0f - 1.0f, 1.0f - rayUv.y * 2.0f);
+        const float4 sceneH = mul(
+            float4(rayNdcXY, sceneDepth, 1.0f), g_ContactInvProjection);
+        const float sceneZ = sceneH.z / max(sceneH.w, 1e-5f);
+
+        // Positive delta means scene geometry lies between the camera and the
+        // ray sample, i.e. it blocks the light. Reject very large deltas to
+        // avoid darkening distant background surfaces behind thin occluders.
+        const float delta = rayPos.z - sceneZ;
+        const float thickness =
+            1.0f - smoothstep(bias * 4.0f, bias * 12.0f, delta);
+        const float hit = smoothstep(bias, bias * 2.0f, delta) * thickness;
+        occlusion = max(occlusion, hit * (1.0f - (float)s / steps));
+    }
+
+    return 1.0f - g_ContactShadowParams.w * occlusion;
+}
+
 float4 PSMain(PSInput input) : SV_TARGET
 {
     float3 N = normalize(input.Normal);
@@ -481,9 +575,11 @@ float4 PSMain(PSInput input) : SV_TARGET
         input.WorldPos - g_CameraPosition.xyz, normalize(g_CameraForward.xyz));
     const float directionalShadow =
         ComputeDirectionalShadow(input.WorldPos, N, viewDepth);
+    const float contactShadow =
+        ComputeContactShadow(input.Position.xy, input.Normal, dirL);
     float3 direct = EvaluateLight(
         N, V, dirL, g_LightColor.rgb, albedo, metallic, roughness, F0)
-        * directionalShadow;
+        * directionalShadow * contactShadow;
 
     // Point / spot / extra directional lights.
     const uint localCount = min((uint)max(g_LightCounts.x, 0.0f), MAX_LIGHTS);

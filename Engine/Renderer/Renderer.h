@@ -14,6 +14,7 @@
 #include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shadow/CascadeShadowMap.h"
+#include "Renderer/Shadow/ContactShadow.h"
 #include "Renderer/Shadow/PointLightShadowMap.h"
 #include "Renderer/Shadow/ShadowMap.h"
 #include "Renderer/Shader/ShaderCompiler.h"
@@ -161,6 +162,17 @@ public:
         m_pointLightShadowMap.SetConfig(config);
     }
 
+    // Screen-space contact shadows from a viewport-sized depth prepass
+    // (opt-in, compatible with directional shadow maps / CSM / point shadows).
+    void SetContactShadowsEnabled(bool enabled) { m_contactShadowsEnabled = enabled; }
+    bool IsContactShadowsEnabled() const { return m_contactShadowsEnabled; }
+    ContactShadow& GetContactShadow() { return m_contactShadow; }
+    const ContactShadow& GetContactShadow() const { return m_contactShadow; }
+    void SetContactShadowConfig(const ContactShadowConfig& config)
+    {
+        m_contactShadow.SetConfig(config);
+    }
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -183,8 +195,10 @@ private:
     void RenderShadowPass(
         RHI::RHICommandList& commandList,
         uint32_t frameIndex,
+        const Camera& camera,
         const std::vector<RenderItem>& items);
     bool EnsureDepthBuffer(uint32_t width, uint32_t height);
+    bool EnsureContactShadowBuffer(uint32_t width, uint32_t height);
     bool EnsureConstantBuffers();
     void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
                              const Math::Vector4& lightDirection,
@@ -216,6 +230,7 @@ private:
     ShadowMap m_shadowMap;
     CascadeShadowMap m_cascadeShadowMap;
     PointLightShadowMap m_pointLightShadowMap;
+    ContactShadow m_contactShadow;
     std::unique_ptr<RHI::RHITexture> m_fallbackCascadeTexture;
     std::unique_ptr<RHI::RHITexture> m_fallbackPointShadowTexture;
     EnvironmentMap m_fallbackEnvironment;
@@ -225,6 +240,7 @@ private:
     bool m_cascadeShadowsEnabled = false;
     bool m_cascadeBlendingEnabled = true;
     bool m_pointLightShadowsEnabled = false;
+    bool m_contactShadowsEnabled = false;
     Math::Matrix4x4 m_shadowViewProjection = Math::Matrix4x4::Identity();
     Math::Vector4 m_shadowParams = Math::Vector4::Zero();
     CascadeShadowFrameData m_cascadeFrame;

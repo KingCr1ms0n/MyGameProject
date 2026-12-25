@@ -202,6 +202,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Shadow/ShadowMap.cpp
     Engine/Renderer/Shadow/CascadeShadowMap.cpp
     Engine/Renderer/Shadow/PointLightShadowMap.cpp
+    Engine/Renderer/Shadow/ContactShadow.cpp
     Engine/Renderer/Scene/Camera.cpp
     Engine/Renderer/Renderer.cpp
 )
@@ -302,6 +303,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/ShadowMappingTest.cpp
         Tests/IntegrationTests/CascadeShadowMapTest.cpp
         Tests/IntegrationTests/PointLightShadowTest.cpp
+        Tests/IntegrationTests/ContactShadowTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

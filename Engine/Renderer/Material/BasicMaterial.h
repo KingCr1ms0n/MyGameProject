@@ -51,8 +51,16 @@ struct FrameConstants
     Math::Vector4 PointShadowLightIndices[2]; // x = index into Lights
     Math::Vector4 PointShadowFarPlanes[2];    // x = perspective far plane
     Math::Matrix4x4 PointShadowViewProjections[12]; // slot * 6 + cube face
+    // Screen-space contact shadows (Stage 5). ContactShadowParams:
+    // x = enabled (0/1), y = max ray distance, z = depth bias, w = strength.
+    // ContactShadowViewport: x = width, y = height, z = ray step count.
+    Math::Matrix4x4 ContactInvProjection;
+    Math::Matrix4x4 ContactProjection;
+    Math::Matrix4x4 ContactView;
+    Math::Vector4 ContactShadowParams;
+    Math::Vector4 ContactShadowViewport;
 };
-static_assert(sizeof(FrameConstants) == 1920, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 2144, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {
