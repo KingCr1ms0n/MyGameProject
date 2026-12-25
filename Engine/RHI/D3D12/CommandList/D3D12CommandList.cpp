@@ -242,6 +242,45 @@ void D3D12CommandList::CopyBuffer(
         src.GetNativeResource(), sourceOffset, sizeInBytes);
 }
 
+void D3D12CommandList::CopyBufferToTexture(
+    const RHIBuffer& source, RHITexture& destination,
+    uint32_t width, uint32_t height)
+{
+    auto& src = static_cast<const D3D12Buffer&>(source);
+    auto& dst = static_cast<D3D12Texture&>(destination);
+
+    if (width == 0 || height == 0 ||
+        width > dst.GetWidth() || height > dst.GetHeight())
+    {
+        AETHER_LOG_ERROR("D3D12", "CopyBufferToTexture received an invalid region");
+        return;
+    }
+
+    const UINT rowPitch = (width * 4u + 255u) & ~255u;
+    if (src.GetSizeInBytes() < static_cast<uint64_t>(rowPitch) * height)
+    {
+        AETHER_LOG_ERROR("D3D12", "CopyBufferToTexture source buffer is too small");
+        return;
+    }
+
+    D3D12_TEXTURE_COPY_LOCATION sourceLocation{};
+    sourceLocation.pResource = src.GetNativeResource();
+    sourceLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    sourceLocation.PlacedFootprint.Offset = 0;
+    sourceLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sourceLocation.PlacedFootprint.Footprint.Width = width;
+    sourceLocation.PlacedFootprint.Footprint.Height = height;
+    sourceLocation.PlacedFootprint.Footprint.Depth = 1;
+    sourceLocation.PlacedFootprint.Footprint.RowPitch = rowPitch;
+
+    D3D12_TEXTURE_COPY_LOCATION destinationLocation{};
+    destinationLocation.pResource = dst.GetNativeResource();
+    destinationLocation.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    destinationLocation.SubresourceIndex = 0;
+
+    m_list->CopyTextureRegion(&destinationLocation, 0, 0, 0, &sourceLocation, nullptr);
+}
+
 void D3D12CommandList::CopyTextureToBuffer(
     RHITexture& texture, RHIBuffer& destination,
     uint32_t sourceX, uint32_t sourceY,

@@ -7,6 +7,7 @@
 
 #include "Core/Math/Matrix4x4.h"
 #include "Core/Math/Vector4.h"
+#include "Renderer/Lighting/Light.h"
 #include "RHI/RHIPipeline.h"
 #include "RHI/RHITypes.h"
 
@@ -18,7 +19,8 @@ namespace Aether::Renderer
 class ShaderCompiler;
 
 // Shared frame constants for Basic.hlsl (reads the first 96 bytes) and PBR.hlsl
-// (reads all 128 bytes). Kept in one place so both shaders stay in sync.
+// (reads all fields including the local light array). Kept in one place so both
+// shaders stay in sync; the first 128 bytes are unchanged from Stage 4/5 PBR.
 struct FrameConstants
 {
     Math::Matrix4x4 ViewProjection;
@@ -26,8 +28,10 @@ struct FrameConstants
     Math::Vector4 CameraPosition;
     Math::Vector4 LightColor;    // rgb radiance * intensity (PBR)
     Math::Vector4 AmbientLight;  // rgb diffuse ambient irradiance (PBR)
+    Math::Vector4 LightCounts;   // x = local light count in Lights
+    LightData Lights[kMaxLights];
 };
-static_assert(sizeof(FrameConstants) == 128, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 656, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

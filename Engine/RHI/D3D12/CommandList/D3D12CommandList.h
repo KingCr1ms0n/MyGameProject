@@ -54,6 +54,9 @@ public:
         RHIBuffer& destination, uint64_t destinationOffset,
         const RHIBuffer& source, uint64_t sourceOffset,
         uint64_t sizeInBytes) override;
+    void CopyBufferToTexture(
+        const RHIBuffer& source, RHITexture& destination,
+        uint32_t width, uint32_t height) override;
     void CopyTextureToBuffer(
         RHITexture& texture, RHIBuffer& destination,
         uint32_t sourceX, uint32_t sourceY,

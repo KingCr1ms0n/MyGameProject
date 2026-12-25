@@ -1,5 +1,6 @@
 #include "Renderer/Renderer.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "Core/Logging/Log.h"
@@ -53,9 +54,23 @@ bool Renderer::Initialize(
     if (!m_uploadFence || !queue ||
         !m_triangle.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateTriangle()) ||
         !m_cube.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateCube()) ||
-        !m_sphere.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateSphere()))
+        !m_sphere.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreateSphere()) ||
+        !m_plane.Initialize(device, *queue, *m_uploadFence, MeshFactory::CreatePlane()))
     {
         AETHER_LOG_ERROR("Renderer", "Failed to upload built-in meshes");
+        Shutdown();
+        return false;
+    }
+
+    // One shared 1x1 flat tangent-space normal map keeps the PBR SRV binding
+    // valid for materials that do not supply a normal map.
+    m_defaultNormalTexture = std::make_unique<Texture2D>();
+    const uint8_t flatNormal[4] = { 128, 128, 255, 255 };
+    if (!m_defaultNormalTexture->Initialize(
+            device, *queue, *m_uploadFence, 1, 1, flatNormal,
+            sizeof(flatNormal), "FlatNormalMap"))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create default flat normal texture");
         Shutdown();
         return false;
     }
@@ -71,7 +86,8 @@ bool Renderer::Initialize(
     AETHER_LOG_INFO("Renderer", "Forward renderer initialized (",
         m_triangle.GetVertexCount(), " triangle vertices, ",
         m_cube.GetIndexCount(), " cube indices, ",
-        m_sphere.GetIndexCount(), " sphere indices)");
+        m_sphere.GetIndexCount(), " sphere indices, ",
+        m_plane.GetIndexCount(), " plane indices)");
     return true;
 }
 
@@ -88,7 +104,13 @@ void Renderer::Shutdown()
     m_frameConstantBuffers.clear();
     m_depthHeap.reset();
     m_depthTexture.reset();
+    if (m_defaultNormalTexture)
+    {
+        m_defaultNormalTexture->Shutdown();
+    }
+    m_defaultNormalTexture.reset();
     m_uploadFence.reset();
+    m_plane.Shutdown();
     m_sphere.Shutdown();
     m_cube.Shutdown();
     m_triangle.Shutdown();
@@ -206,7 +228,8 @@ void Renderer::WriteFrameConstants(
     uint32_t frameIndex, const Camera& camera,
     const Math::Vector4& lightDirection,
     const Math::Vector4& lightColor,
-    const Math::Vector4& ambientLight) const
+    const Math::Vector4& ambientLight,
+    const std::vector<Light>& localLights) const
 {
     FrameConstants constants{};
     constants.ViewProjection = camera.GetViewProjectionMatrix();
@@ -214,6 +237,14 @@ void Renderer::WriteFrameConstants(
     constants.CameraPosition = Math::Vector4(camera.Position, 1.0f);
     constants.LightColor = lightColor;
     constants.AmbientLight = ambientLight;
+
+    const uint32_t lightCount = static_cast<uint32_t>(
+        std::min<std::size_t>(localLights.size(), kMaxLights));
+    constants.LightCounts = { static_cast<float>(lightCount), 0.0f, 0.0f, 0.0f };
+    for (uint32_t i = 0; i < lightCount; ++i)
+    {
+        constants.Lights[i] = PackLightData(localLights[i]);
+    }
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
     if (mapped)
@@ -247,7 +278,8 @@ void Renderer::RenderFrame(
     const float clearColor[4],
     const Math::Vector4& lightDirection,
     const Math::Vector4& lightColor,
-    const Math::Vector4& ambientLight)
+    const Math::Vector4& ambientLight,
+    const std::vector<Light>& localLights)
 {
     if (!m_initialized || !m_context)
     {
@@ -263,7 +295,8 @@ void Renderer::RenderFrame(
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection, lightColor, ambientLight);
+    Render(*commandList, camera, items, lightDirection, lightColor,
+           ambientLight, localLights);
     m_context->EndFrame();
 }
 
@@ -274,7 +307,8 @@ void Renderer::RenderFrameToTarget(
     const float clearColor[4],
     const Math::Vector4& lightDirection,
     const Math::Vector4& lightColor,
-    const Math::Vector4& ambientLight)
+    const Math::Vector4& ambientLight,
+    const std::vector<Light>& localLights)
 {
     if (!m_initialized || !m_context)
     {
@@ -287,7 +321,8 @@ void Renderer::RenderFrameToTarget(
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection, lightColor, ambientLight);
+    Render(*commandList, camera, items, lightDirection, lightColor,
+           ambientLight, localLights);
     m_context->EndFrame();
 }
 
@@ -297,7 +332,8 @@ void Renderer::Render(
     const std::vector<RenderItem>& items,
     const Math::Vector4& lightDirection,
     const Math::Vector4& lightColor,
-    const Math::Vector4& ambientLight)
+    const Math::Vector4& ambientLight,
+    const std::vector<Light>& localLights)
 {
     if (!m_initialized || !m_context || items.empty() || items.size() > kMaxRenderItems)
     {
@@ -305,7 +341,8 @@ void Renderer::Render(
     }
 
     const uint32_t frameIndex = m_context->GetCurrentFrameIndex();
-    WriteFrameConstants(frameIndex, camera, lightDirection, lightColor, ambientLight);
+    WriteFrameConstants(frameIndex, camera, lightDirection, lightColor,
+                        ambientLight, localLights);
 
     RHI::RHIRootSignature* boundRootSignature = nullptr;
     const Mesh* boundMesh = nullptr;
@@ -355,6 +392,12 @@ void Renderer::Render(
             commandList.SetGraphicsRootConstantBuffer(
                 PBRMaterial::kMaterialConstantsParameter,
                 pbr->GetMaterialConstantsBuffer());
+            auto& normalHeap = (pbr->HasNormalMap() && pbr->GetNormalTexture())
+                ? pbr->GetNormalSRVHeap()
+                : m_defaultNormalTexture->GetSRVHeap();
+            commandList.SetDescriptorHeap(normalHeap);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kNormalTextureParameter, normalHeap, 0);
         }
         if (item.Mesh != boundMesh)
         {

@@ -1,17 +1,29 @@
-// Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow.
+// Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
+// directional / point / spot lights and tangent-space normal mapping.
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
-// Environment Map / IBL / Normal Mapping / Shadow Mapping are later Stage 5 tasks;
-// the ambient term below is a deliberate diffuse-only placeholder, not an IBL approximation.
+// Environment Map / IBL / Shadow Mapping are later Stage 5 tasks; the ambient
+// term below is a deliberate diffuse-only placeholder, not an IBL approximation.
 
 static const float PI = 3.14159265359f;
+static const uint MAX_LIGHTS = 8;
+
+struct LightData
+{
+    float4 PositionAndType;   // xyz = world position, w = LightType (0=dir, 1=point, 2=spot)
+    float4 Direction;         // xyz = normalized travel direction (dir / spot)
+    float4 ColorAndIntensity; // rgb = linear color, w = intensity
+    float4 Params;            // x = range, y = cos(inner), z = cos(outer), w = unused
+};
 
 cbuffer FrameConstants : register(b0)
 {
     row_major float4x4 g_ViewProjection;
-    float4 g_LightDirection; // direction the light travels (toward the scene)
+    float4 g_LightDirection; // directional light travel direction (toward the scene)
     float4 g_CameraPosition;
     float4 g_LightColor;     // rgb radiance * intensity
     float4 g_AmbientLight;   // rgb diffuse ambient irradiance
+    float4 g_LightCounts;    // x = local light count in g_Lights
+    LightData g_Lights[MAX_LIGHTS];
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -26,21 +38,30 @@ cbuffer PBRMaterialConstants : register(b2)
     float4 g_BaseColorFactor; // linear albedo / metallic F0 tint
     float4 g_PBRParams;       // x=Metallic, y=Roughness, z=AO, w=EmissiveIntensity
     float4 g_EmissiveColor;   // linear emissive rgb
+    float4 g_NormalParams;    // x=NormalStrength, y=HasNormalMap
 };
+
+Texture2D g_NormalMap : register(t0);
+SamplerState g_NormalSampler : register(s0);
 
 struct VSInput
 {
     float3 Position : POSITION;
     float3 Normal   : NORMAL;
+    float2 UV       : TEXCOORD;
+    float4 Tangent  : TANGENT; // xyz=tangent, w=bitangent sign
     float4 Color    : COLOR;
 };
 
 struct PSInput
 {
-    float4 Position : SV_POSITION;
-    float3 Normal   : NORMAL;
-    float4 Color    : COLOR;
-    float3 WorldPos : WORLDPOS;
+    float4 Position  : SV_POSITION;
+    float3 Normal    : NORMAL;
+    float3 Tangent   : TANGENT;
+    float3 Bitangent : BITANGENT;
+    float2 UV        : TEXCOORD;
+    float4 Color     : COLOR;
+    float3 WorldPos  : WORLDPOS;
 };
 
 PSInput VSMain(VSInput input)
@@ -50,6 +71,9 @@ PSInput VSMain(VSInput input)
     output.Position = mul(worldPos, g_ViewProjection);
     output.WorldPos = worldPos.xyz;
     output.Normal = normalize(mul(float4(input.Normal, 0.0f), g_NormalMatrix).xyz);
+    output.Tangent = normalize(mul(float4(input.Tangent.xyz, 0.0f), g_NormalMatrix).xyz);
+    output.Bitangent = cross(output.Normal, output.Tangent) * input.Tangent.w;
+    output.UV = input.UV;
     output.Color = input.Color;
     return output;
 }
@@ -84,23 +108,30 @@ float3 FresnelSchlick(float cosTheta, float3 F0)
     return F0 + (1.0f - F0) * pow(saturate(1.0f - cosTheta), 5.0f);
 }
 
-float4 PSMain(PSInput input) : SV_TARGET
+// Windowed inverse-square falloff, clamped to zero at the light's range.
+float DistanceAttenuation(float distance, float range)
 {
-    const float3 N = normalize(input.Normal);
-    const float3 V = normalize(g_CameraPosition.xyz - input.WorldPos);
-    const float3 L = normalize(-g_LightDirection.xyz);
-    const float3 H = normalize(V + L);
+    const float d2 = max(distance * distance, 0.01f);
+    if (range <= 0.0f)
+    {
+        return 1.0f / d2;
+    }
+    const float dOverR = saturate(distance / range);
+    const float window = 1.0f - dOverR * dOverR;
+    return (window * window) / d2;
+}
 
-    const float3 albedo = g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb;
-    const float metallic = saturate(g_PBRParams.x);
-    const float roughness = clamp(g_PBRParams.y, 0.045f, 1.0f);
-    const float ao = saturate(g_PBRParams.z);
-
-    // Dielectrics reflect ~4% at normal incidence; metals tint F0 with albedo.
-    const float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
-
+float3 EvaluateLight(
+    float3 N, float3 V, float3 L, float3 radiance,
+    float3 albedo, float metallic, float roughness, float3 F0)
+{
     const float NdotV = max(dot(N, V), 0.0f);
     const float NdotL = max(dot(N, L), 0.0f);
+    if (NdotL <= 0.0f)
+    {
+        return float3(0.0f, 0.0f, 0.0f);
+    }
+    const float3 H = normalize(V + L);
     const float NdotH = max(dot(N, H), 0.0f);
     const float HdotV = max(dot(H, V), 0.0f);
 
@@ -114,9 +145,80 @@ float4 PSMain(PSInput input) : SV_TARGET
 
     const float3 kD = (1.0f - F) * (1.0f - metallic);
     const float3 diffuse = kD * albedo / PI;
+    return (diffuse + specular) * radiance * NdotL;
+}
 
-    const float3 radiance = g_LightColor.rgb;
-    const float3 direct = (diffuse + specular) * radiance * NdotL;
+float4 PSMain(PSInput input) : SV_TARGET
+{
+    float3 N = normalize(input.Normal);
+    if (g_NormalParams.y > 0.5f)
+    {
+        const float3 encoded = g_NormalMap.Sample(g_NormalSampler, input.UV).rgb;
+        float3 tangentNormal = encoded * 2.0f - 1.0f;
+        tangentNormal.xy *= g_NormalParams.x;
+        tangentNormal = normalize(tangentNormal);
+
+        const float3 T = normalize(input.Tangent - N * dot(N, input.Tangent));
+        const float3 crossNT = cross(N, T);
+        const float3 B = normalize(crossNT) * (dot(input.Bitangent, crossNT) >= 0.0f ? 1.0f : -1.0f);
+        N = normalize(T * tangentNormal.x + B * tangentNormal.y + N * tangentNormal.z);
+    }
+
+    const float3 V = normalize(g_CameraPosition.xyz - input.WorldPos);
+    const float3 albedo = g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb;
+    const float metallic = saturate(g_PBRParams.x);
+    const float roughness = clamp(g_PBRParams.y, 0.045f, 1.0f);
+    const float ao = saturate(g_PBRParams.z);
+
+    // Dielectrics reflect ~4% at normal incidence; metals tint F0 with albedo.
+    const float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
+
+    // Directional light (legacy frame slot, always active).
+    const float3 dirL = normalize(-g_LightDirection.xyz);
+    float3 direct = EvaluateLight(
+        N, V, dirL, g_LightColor.rgb, albedo, metallic, roughness, F0);
+
+    // Point / spot / extra directional lights.
+    const uint localCount = min((uint)max(g_LightCounts.x, 0.0f), MAX_LIGHTS);
+    for (uint i = 0; i < localCount; ++i)
+    {
+        const LightData light = g_Lights[i];
+        const uint type = (uint)(light.PositionAndType.w + 0.5f);
+        float3 L = float3(0.0f, 0.0f, 1.0f);
+        float attenuation = 1.0f;
+
+        if (type == 1u || type == 2u) // point or spot
+        {
+            const float3 toLight = light.PositionAndType.xyz - input.WorldPos;
+            const float dist = length(toLight);
+            if (light.Params.x > 0.0f && dist >= light.Params.x)
+            {
+                continue;
+            }
+            L = toLight / max(dist, 1e-4f);
+            attenuation = DistanceAttenuation(dist, light.Params.x);
+            if (type == 2u) // spot cone
+            {
+                const float spotFactor = smoothstep(
+                    light.Params.z, light.Params.y,
+                    dot(-L, normalize(light.Direction.xyz)));
+                if (spotFactor <= 0.0f)
+                {
+                    continue;
+                }
+                attenuation *= spotFactor;
+            }
+        }
+        else // directional
+        {
+            L = normalize(-light.Direction.xyz);
+        }
+
+        const float3 radiance = light.ColorAndIntensity.rgb *
+                                light.ColorAndIntensity.w * attenuation;
+        direct += EvaluateLight(
+            N, V, L, radiance, albedo, metallic, roughness, F0);
+    }
 
     // Diffuse-only ambient placeholder: metals have no diffuse component, so
     // their environment response stays black until IBL is implemented.

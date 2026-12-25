@@ -67,6 +67,13 @@ public:
         const RHIBuffer& source, uint64_t sourceOffset,
         uint64_t sizeInBytes) = 0;
 
+    // Uploads tightly packed R8G8B8A8_UNORM rows (256-byte aligned source
+    // pitch) into a default-heap 2D texture. Source must be in CopySource
+    // state; destination must be in CopyDest state.
+    virtual void CopyBufferToTexture(
+        const RHIBuffer& source, RHITexture& destination,
+        uint32_t width, uint32_t height) = 0;
+
     // Copies an R8G8B8A8_UNORM texture region into a CPU-readable buffer with
     // 256-byte aligned rows. Used by render tests for pixel readback and by
     // future screenshot capture. Source must be in CopySource state.

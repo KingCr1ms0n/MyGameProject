@@ -165,8 +165,10 @@ add_custom_target(AetherEngineShaders
 add_library(AetherRenderer STATIC
     Engine/Renderer/Shader/ShaderCompiler.cpp
     Engine/Renderer/Geometry/Mesh.cpp
+    Engine/Renderer/Lighting/Light.h
     Engine/Renderer/Material/BasicMaterial.cpp
     Engine/Renderer/Material/PBRMaterial.cpp
+    Engine/Renderer/Texture/Texture2D.cpp
     Engine/Renderer/Scene/Camera.cpp
     Engine/Renderer/Renderer.cpp
 )
@@ -256,6 +258,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/RHIIntegrationTest.cpp
         Tests/IntegrationTests/RendererIntegrationTest.cpp
         Tests/IntegrationTests/PBRMaterialIntegrationTest.cpp
+        Tests/IntegrationTests/LightingAndNormalMappingTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

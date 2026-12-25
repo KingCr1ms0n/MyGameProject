@@ -211,6 +211,18 @@ bool D3D12Device::Initialize()
 
 uint32_t D3D12Device::FlushDebugMessages()
 {
+    // Surface driver-level device loss (e.g. DXGI_ERROR_DEVICE_HUNG) with its
+    // actual reason instead of only the downstream 0x887A0005 creation failure.
+    if (m_device)
+    {
+        const HRESULT removedReason = m_device->GetDeviceRemovedReason();
+        if (FAILED(removedReason))
+        {
+            AETHER_LOG_ERROR("D3D12", "Device removed reason: hr=0x", std::hex,
+                static_cast<uint32_t>(removedReason), std::dec);
+        }
+    }
+
     if (!m_infoQueue)
     {
         return 0;

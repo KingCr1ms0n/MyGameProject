@@ -8,6 +8,29 @@
 namespace Aether::RHI
 {
 
+namespace
+{
+
+D3D12_FILTER ToNativeFilter(RHISamplerFilter filter)
+{
+    return filter == RHISamplerFilter::Point
+        ? D3D12_FILTER_MIN_MAG_MIP_POINT
+        : D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+}
+
+D3D12_TEXTURE_ADDRESS_MODE ToNativeAddress(RHISamplerAddressMode mode)
+{
+    switch (mode)
+    {
+    case RHISamplerAddressMode::Wrap: return D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    case RHISamplerAddressMode::Mirror: return D3D12_TEXTURE_ADDRESS_MODE_MIRROR;
+    case RHISamplerAddressMode::Clamp:
+    default: return D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    }
+}
+
+} // namespace
+
 bool D3D12RootSignature::Initialize(
     ID3D12Device* device, const RHIRootSignatureDesc& desc)
 {
@@ -38,6 +61,18 @@ bool D3D12RootSignature::Initialize(
         rangesPerTable.push_back(std::move(ranges));
     }
 
+    // Root CBVs come first so parameter indices match b0 .. b(N-1) regardless
+    // of how many descriptor tables a material declares.
+    for (uint32_t i = 0; i < desc.RootConstantBufferCount; ++i)
+    {
+        D3D12_ROOT_PARAMETER param{};
+        param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        param.Descriptor.ShaderRegister = i;
+        param.Descriptor.RegisterSpace = 0;
+        param.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        parameters.push_back(param);
+    }
+
     for (std::size_t i = 0; i < rangesPerTable.size(); ++i)
     {
         D3D12_ROOT_PARAMETER param{};
@@ -49,21 +84,32 @@ bool D3D12RootSignature::Initialize(
         parameters.push_back(param);
     }
 
-    for (uint32_t i = 0; i < desc.RootConstantBufferCount; ++i)
+    std::vector<D3D12_STATIC_SAMPLER_DESC> staticSamplers;
+    staticSamplers.reserve(desc.StaticSamplers.size());
+    for (const RHIStaticSamplerDesc& sampler : desc.StaticSamplers)
     {
-        D3D12_ROOT_PARAMETER param{};
-        param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-        param.Descriptor.ShaderRegister = i;
-        param.Descriptor.RegisterSpace = 0;
-        param.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        parameters.push_back(param);
+        D3D12_STATIC_SAMPLER_DESC native{};
+        native.Filter = ToNativeFilter(sampler.Filter);
+        native.AddressU = ToNativeAddress(sampler.AddressU);
+        native.AddressV = ToNativeAddress(sampler.AddressV);
+        native.AddressW = ToNativeAddress(sampler.AddressW);
+        native.MipLODBias = 0.0f;
+        native.MaxAnisotropy = 0;
+        native.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+        native.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK;
+        native.MinLOD = 0.0f;
+        native.MaxLOD = D3D12_FLOAT32_MAX;
+        native.ShaderRegister = sampler.ShaderRegister;
+        native.RegisterSpace = 0;
+        native.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        staticSamplers.push_back(native);
     }
 
     D3D12_ROOT_SIGNATURE_DESC signatureDesc{};
     signatureDesc.NumParameters = static_cast<UINT>(parameters.size());
     signatureDesc.pParameters = parameters.empty() ? nullptr : parameters.data();
-    signatureDesc.NumStaticSamplers = 0;
-    signatureDesc.pStaticSamplers = nullptr;
+    signatureDesc.NumStaticSamplers = static_cast<UINT>(staticSamplers.size());
+    signatureDesc.pStaticSamplers = staticSamplers.empty() ? nullptr : staticSamplers.data();
     signatureDesc.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 
     Microsoft::WRL::ComPtr<ID3DBlob> blob;

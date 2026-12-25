@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "Core/Math/Vector2.h"
 #include "Core/Math/Vector3.h"
 #include "Core/Math/Vector4.h"
 #include "RHI/RHIBuffer.h"
@@ -18,9 +19,11 @@ struct Vertex
 {
     Math::Vector3 Position;
     Math::Vector3 Normal;
+    Math::Vector2 UV{};
+    Math::Vector4 Tangent{ 0.0f, 0.0f, 0.0f, 1.0f }; // xyz=tangent, w=bitangent sign
     Math::Vector4 Color = Math::Vector4::One();
 };
-static_assert(sizeof(Vertex) == 40, "Vertex layout must match the input layout");
+static_assert(sizeof(Vertex) == 64, "Vertex layout must match the input layout");
 
 struct MeshData
 {
@@ -62,6 +65,11 @@ public:
     static MeshData CreateCube();
     static MeshData CreateSphere(
         float radius = 1.0f, uint32_t slices = 32, uint32_t stacks = 16);
+    static MeshData CreatePlane(float width = 2.0f, float height = 2.0f);
+
+    // Derives per-vertex tangent and bitangent handedness from UV derivatives
+    // so normal maps work consistently on any indexed mesh.
+    static void ComputeTangents(MeshData& data);
 };
 
 } // namespace Aether::Renderer

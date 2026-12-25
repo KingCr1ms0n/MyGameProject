@@ -129,12 +129,13 @@ MeshData MeshFactory::CreateTriangle()
     const Math::Vector3 normal{ 0.0f, 0.0f, -1.0f };
     const Math::Vector4 white = Math::Vector4::One();
     data.Vertices = {
-        { { -0.6f, -0.6f, 0.0f }, normal, white },
-        { {  0.6f, -0.6f, 0.0f }, normal, white },
-        { {  0.0f,  0.6f, 0.0f }, normal, white }
+        { { -0.6f, -0.6f, 0.0f }, normal, { 0.0f, 1.0f }, {}, white },
+        { {  0.6f, -0.6f, 0.0f }, normal, { 1.0f, 1.0f }, {}, white },
+        { {  0.0f,  0.6f, 0.0f }, normal, { 0.5f, 0.0f }, {}, white }
     };
     // Clockwise in NDC matches D3D12's default FrontCounterClockwise = FALSE.
     data.Indices = { 0, 2, 1 };
+    ComputeTangents(data);
     return data;
 }
 
@@ -167,10 +168,10 @@ MeshData MeshFactory::CreateCube()
     for (const Face& face : faces)
     {
         const uint32_t base = static_cast<uint32_t>(data.Vertices.size());
-        data.Vertices.push_back({ face.Center - face.U - face.V, face.Normal, white });
-        data.Vertices.push_back({ face.Center + face.U - face.V, face.Normal, white });
-        data.Vertices.push_back({ face.Center + face.U + face.V, face.Normal, white });
-        data.Vertices.push_back({ face.Center - face.U + face.V, face.Normal, white });
+        data.Vertices.push_back({ face.Center - face.U - face.V, face.Normal, { 0.0f, 1.0f }, {}, white });
+        data.Vertices.push_back({ face.Center + face.U - face.V, face.Normal, { 1.0f, 1.0f }, {}, white });
+        data.Vertices.push_back({ face.Center + face.U + face.V, face.Normal, { 1.0f, 0.0f }, {}, white });
+        data.Vertices.push_back({ face.Center - face.U + face.V, face.Normal, { 0.0f, 0.0f }, {}, white });
         data.Indices.push_back(base + 0);
         data.Indices.push_back(base + 2);
         data.Indices.push_back(base + 1);
@@ -178,6 +179,7 @@ MeshData MeshFactory::CreateCube()
         data.Indices.push_back(base + 3);
         data.Indices.push_back(base + 2);
     }
+    ComputeTangents(data);
     return data;
 }
 
@@ -210,7 +212,11 @@ MeshData MeshFactory::CreateSphere(float radius, uint32_t slices, uint32_t stack
             const Math::Vector3 normal{
                 sinPhi * sinTheta, cosPhi, sinPhi * cosTheta
             };
-            data.Vertices.push_back({ normal * radius, normal, white });
+            const Math::Vector2 uv{
+                static_cast<float>(col) / slices,
+                static_cast<float>(row) / stacks
+            };
+            data.Vertices.push_back({ normal * radius, normal, uv, {}, white });
         }
     }
 
@@ -240,7 +246,91 @@ MeshData MeshFactory::CreateSphere(float radius, uint32_t slices, uint32_t stack
             }
         }
     }
+    ComputeTangents(data);
     return data;
+}
+
+MeshData MeshFactory::CreatePlane(float width, float height)
+{
+    MeshData data;
+    if (width <= 0.0f || height <= 0.0f)
+    {
+        return data;
+    }
+
+    const Math::Vector3 normal{ 0.0f, 0.0f, -1.0f }; // faces a camera at -Z
+    const Math::Vector4 white = Math::Vector4::One();
+    const float hw = width * 0.5f;
+    const float hh = height * 0.5f;
+    data.Vertices = {
+        { { -hw, -hh, 0.0f }, normal, { 0.0f, 1.0f }, {}, white },
+        { {  hw, -hh, 0.0f }, normal, { 1.0f, 1.0f }, {}, white },
+        { {  hw,  hh, 0.0f }, normal, { 1.0f, 0.0f }, {}, white },
+        { { -hw,  hh, 0.0f }, normal, { 0.0f, 0.0f }, {}, white }
+    };
+    // Clockwise in NDC matches D3D12's default FrontCounterClockwise = FALSE.
+    data.Indices = { 0, 2, 1, 0, 3, 2 };
+    ComputeTangents(data);
+    return data;
+}
+
+void MeshFactory::ComputeTangents(MeshData& data)
+{
+    const std::size_t vertexCount = data.Vertices.size();
+    std::vector<Math::Vector3> tangentSum(vertexCount, Math::Vector3::Zero());
+    std::vector<Math::Vector3> bitangentSum(vertexCount, Math::Vector3::Zero());
+
+    for (std::size_t i = 0; i + 2 < data.Indices.size(); i += 3)
+    {
+        const uint32_t i0 = data.Indices[i];
+        const uint32_t i1 = data.Indices[i + 1];
+        const uint32_t i2 = data.Indices[i + 2];
+        if (i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount)
+        {
+            continue;
+        }
+
+        const Vertex& v0 = data.Vertices[i0];
+        const Vertex& v1 = data.Vertices[i1];
+        const Vertex& v2 = data.Vertices[i2];
+        const Math::Vector3 e1 = v1.Position - v0.Position;
+        const Math::Vector3 e2 = v2.Position - v0.Position;
+        const float du1 = v1.UV.X - v0.UV.X;
+        const float dv1 = v1.UV.Y - v0.UV.Y;
+        const float du2 = v2.UV.X - v0.UV.X;
+        const float dv2 = v2.UV.Y - v0.UV.Y;
+        const float determinant = du1 * dv2 - du2 * dv1;
+        if (std::fabs(determinant) < 1e-8f)
+        {
+            continue;
+        }
+
+        const float invDet = 1.0f / determinant;
+        const Math::Vector3 tangent = (e1 * dv2 - e2 * dv1) * invDet;
+        const Math::Vector3 bitangent = (e2 * du1 - e1 * du2) * invDet;
+        for (const uint32_t index : { i0, i1, i2 })
+        {
+            tangentSum[index] += tangent;
+            bitangentSum[index] += bitangent;
+        }
+    }
+
+    for (std::size_t i = 0; i < vertexCount; ++i)
+    {
+        Vertex& vertex = data.Vertices[i];
+        const Math::Vector3 n = vertex.Normal.Normalize();
+        Math::Vector3 t = tangentSum[i] - n * tangentSum[i].Dot(n);
+        if (t.LengthSquared() < 1e-10f)
+        {
+            const Math::Vector3 reference =
+                std::fabs(n.Y) < 0.9f ? Math::Vector3::UnitY() : Math::Vector3::UnitX();
+            t = reference.Cross(n);
+        }
+        t = t.Normalize();
+        const Math::Vector3 b = n.Cross(t);
+        const float sign = b.Dot(bitangentSum[i]) >= 0.0f ? 1.0f : -1.0f;
+        vertex.Tangent = { t.X, t.Y, t.Z, sign };
+    }
 }
 
 } // namespace Aether::Renderer

@@ -6,6 +6,7 @@
 #include "Core/Logging/Log.h"
 #include "Renderer/Geometry/Mesh.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHIBuffer.h"
 #include "RHI/RHIDevice.h"
 
@@ -34,9 +35,21 @@ bool PBRMaterial::Initialize(
         return false;
     }
 
-    // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants
+    // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
+    // t0=normal map SRV table, s0=linear clamp static sampler.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
+    RHI::RHIDescriptorTableDesc normalTable{};
+    normalTable.Visibility = RHI::RHIShaderVisibility::Pixel;
+    normalTable.Ranges.push_back({ RHI::RHIDescriptorType::SRV, 0, 1, 0 });
+    rootDesc.Tables.push_back(normalTable);
+    RHI::RHIStaticSamplerDesc sampler{};
+    sampler.ShaderRegister = 0;
+    sampler.Filter = RHI::RHISamplerFilter::Linear;
+    sampler.AddressU = RHI::RHISamplerAddressMode::Clamp;
+    sampler.AddressV = RHI::RHISamplerAddressMode::Clamp;
+    sampler.AddressW = RHI::RHISamplerAddressMode::Clamp;
+    rootDesc.StaticSamplers.push_back(sampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};
@@ -46,7 +59,9 @@ bool PBRMaterial::Initialize(
     pipelineDesc.VertexAttributes = {
         { "POSITION", 0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 0 },
         { "NORMAL",   0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 12 },
-        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 24 }
+        { "TEXCOORD", 0, RHI::RHIFormat::R32G32_FLOAT,       0, 24 },
+        { "TANGENT",  0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 32 },
+        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 48 }
     };
     pipelineDesc.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
     pipelineDesc.ColorTargetFormat = desc.ColorTargetFormat;
@@ -64,6 +79,9 @@ bool PBRMaterial::Initialize(
     bufferDesc.CPUAccessible = true;
     bufferDesc.DebugName = "PBRMaterialConstants";
     m_constantBuffer = device.CreateBuffer(bufferDesc);
+
+    m_normalTexture = desc.NormalTexture;
+    m_hasNormalMap = m_normalTexture != nullptr;
 
     if (!m_rootSignature || !m_pipeline || !m_constantBuffer)
     {
@@ -98,6 +116,12 @@ bool PBRMaterial::SetParameters(const PBRMaterialParams& params)
         params.EmissiveIntensity
     };
     constants.EmissiveColor = params.EmissiveColor;
+    constants.NormalParams = {
+        params.NormalStrength,
+        m_hasNormalMap ? 1.0f : 0.0f,
+        0.0f,
+        0.0f
+    };
 
     void* mapped = m_constantBuffer->Map();
     if (!mapped)
@@ -112,6 +136,8 @@ bool PBRMaterial::SetParameters(const PBRMaterialParams& params)
 
 void PBRMaterial::Shutdown()
 {
+    m_normalTexture = nullptr;
+    m_hasNormalMap = false;
     m_constantBuffer.reset();
     m_pipeline.reset();
     m_rootSignature.reset();

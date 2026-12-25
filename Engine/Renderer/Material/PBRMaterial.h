@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "Core/Math/Vector4.h"
+#include "Renderer/Texture/Texture2D.h"
+#include "RHI/RHIDescriptor.h"
 #include "RHI/RHIPipeline.h"
 #include "RHI/RHITypes.h"
 
@@ -22,11 +24,12 @@ struct PBRMaterialConstants
     Math::Vector4 BaseColorFactor;
     Math::Vector4 Params;        // x=Metallic, y=Roughness, z=AO, w=EmissiveIntensity
     Math::Vector4 EmissiveColor; // rgb emissive, linear
+    Math::Vector4 NormalParams;  // x=NormalStrength, y=HasNormalMap, z=unused, w=unused
 };
-static_assert(sizeof(PBRMaterialConstants) == 48, "PBRMaterialConstants layout mismatch");
+static_assert(sizeof(PBRMaterialConstants) == 64, "PBRMaterialConstants layout mismatch");
 
-// Linear-space metallic-roughness parameters. Textures (albedo / normal / ORM)
-// are introduced with the texture importer and normal mapping tasks.
+// Linear-space metallic-roughness parameters. NormalStrength scales the XY
+// component of tangent-space normal maps (1 = untouched, 0 = flat).
 struct PBRMaterialParams
 {
     Math::Vector4 BaseColor = Math::Vector4::One();
@@ -34,6 +37,7 @@ struct PBRMaterialParams
     float Roughness = 0.5f;
     float AmbientOcclusion = 1.0f;
     float EmissiveIntensity = 0.0f;
+    float NormalStrength = 1.0f;
     Math::Vector4 EmissiveColor = Math::Vector4::Zero();
 };
 
@@ -45,16 +49,21 @@ struct PBRMaterialDesc
     bool DepthTestEnabled = true;
     bool DepthWriteEnabled = true;
     bool AlphaBlendEnabled = false;
+    // Optional tangent-space normal map. When null, a 1x1 flat normal texture
+    // is bound and normal perturbation is disabled in the shader.
+    const Texture2D* NormalTexture = nullptr;
 };
 
-// A PBR material instance owns its root signature, pipeline state and a
-// CPU-writable constant buffer for its metallic-roughness parameters.
+// A PBR material instance owns its root signature, pipeline state, constant
+// buffer and an optional externally-managed normal map. When no normal map is
+// supplied, Renderer binds its shared flat fallback texture instead.
 class PBRMaterial
 {
 public:
     static constexpr uint32_t kFrameConstantsParameter = 0;
     static constexpr uint32_t kObjectConstantsParameter = 1;
     static constexpr uint32_t kMaterialConstantsParameter = 2;
+    static constexpr uint32_t kNormalTextureParameter = 3; // t0 descriptor table
 
     bool Initialize(
         RHI::RHIDevice& device,
@@ -65,8 +74,11 @@ public:
     void Shutdown();
     bool IsInitialized() const
     {
-        return m_rootSignature != nullptr && m_pipeline != nullptr && m_constantBuffer != nullptr;
+        return m_rootSignature != nullptr && m_pipeline != nullptr &&
+               m_constantBuffer != nullptr;
     }
+    bool HasNormalMap() const { return m_hasNormalMap; }
+    const Texture2D* GetNormalTexture() const { return m_normalTexture; }
 
     // Updates the material constant buffer. The caller must ensure the GPU is
     // idle with respect to this material (e.g. during initialization or after
@@ -77,11 +89,14 @@ public:
     RHI::RHIRootSignature& GetRootSignature() const { return *m_rootSignature; }
     RHI::RHIPipelineState& GetPipelineState() const { return *m_pipeline; }
     RHI::RHIBuffer& GetMaterialConstantsBuffer() const { return *m_constantBuffer; }
+    RHI::RHIDescriptorHeap& GetNormalSRVHeap() const { return m_normalTexture->GetSRVHeap(); }
 
 private:
     std::unique_ptr<RHI::RHIRootSignature> m_rootSignature;
     std::unique_ptr<RHI::RHIPipelineState> m_pipeline;
     std::unique_ptr<RHI::RHIBuffer> m_constantBuffer;
+    const Texture2D* m_normalTexture = nullptr;
+    bool m_hasNormalMap = false;
     std::vector<uint8_t> m_vertexShader;
     std::vector<uint8_t> m_pixelShader;
     PBRMaterialParams m_params;

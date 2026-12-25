@@ -8,10 +8,12 @@
 #include "Core/Math/Matrix4x4.h"
 #include "Core/Math/Vector4.h"
 #include "Renderer/Geometry/Mesh.h"
+#include "Renderer/Lighting/Light.h"
 #include "Renderer/Material/BasicMaterial.h"
 #include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Texture/Texture2D.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
 #include "RHI/RHIDescriptor.h"
@@ -65,7 +67,8 @@ public:
         const float clearColor[4],
         const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
         const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
-        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
+        const std::vector<Light>& localLights = {});
 
     void RenderFrameToTarget(
         const RenderTargetDesc& target,
@@ -74,7 +77,8 @@ public:
         const float clearColor[4],
         const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
         const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
-        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
+        const std::vector<Light>& localLights = {});
 
     // Issues draw calls into an already-begun command list whose render target
     // and depth stencil are bound by RHIContext::BeginFrame.
@@ -84,12 +88,14 @@ public:
         const std::vector<RenderItem>& items,
         const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
         const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
-        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f });
+        const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
+        const std::vector<Light>& localLights = {});
 
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
     Mesh& GetSphereMesh() { return m_sphere; }
+    Mesh& GetPlaneMesh() { return m_plane; }
     ShaderCompiler& GetShaderCompiler() { return m_shaderCompiler; }
     const std::string& GetPBRShaderPath() const { return m_pbrShaderFilePath; }
     RHI::RHIDescriptorHandle GetDepthStencilView() const;
@@ -100,7 +106,8 @@ private:
     void WriteFrameConstants(uint32_t frameIndex, const Camera& camera,
                              const Math::Vector4& lightDirection,
                              const Math::Vector4& lightColor,
-                             const Math::Vector4& ambientLight) const;
+                             const Math::Vector4& ambientLight,
+                             const std::vector<Light>& localLights) const;
     void WriteObjectConstants(uint32_t frameIndex, uint32_t itemIndex,
                               const RenderItem& item) const;
 
@@ -112,7 +119,9 @@ private:
     Mesh m_triangle;
     Mesh m_cube;
     Mesh m_sphere;
+    Mesh m_plane;
     std::unique_ptr<RHI::RHIFence> m_uploadFence;
+    std::unique_ptr<Texture2D> m_defaultNormalTexture;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_frameConstantBuffers;

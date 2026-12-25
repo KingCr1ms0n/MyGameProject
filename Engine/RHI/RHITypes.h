@@ -201,10 +201,33 @@ struct RHIDescriptorTableDesc
     RHIShaderVisibility Visibility = RHIShaderVisibility::All;
 };
 
+enum class RHISamplerFilter : uint32_t
+{
+    Point,
+    Linear
+};
+
+enum class RHISamplerAddressMode : uint32_t
+{
+    Wrap,
+    Clamp,
+    Mirror
+};
+
+struct RHIStaticSamplerDesc
+{
+    uint32_t ShaderRegister = 0;
+    RHISamplerFilter Filter = RHISamplerFilter::Linear;
+    RHISamplerAddressMode AddressU = RHISamplerAddressMode::Clamp;
+    RHISamplerAddressMode AddressV = RHISamplerAddressMode::Clamp;
+    RHISamplerAddressMode AddressW = RHISamplerAddressMode::Clamp;
+};
+
 struct RHIRootSignatureDesc
 {
     std::vector<RHIDescriptorTableDesc> Tables;
     uint32_t RootConstantBufferCount = 0; // bound as b0 .. b(N-1), visibility ALL
+    std::vector<RHIStaticSamplerDesc> StaticSamplers; // bound as s0 .. s(N-1), visibility PIXEL
 };
 
 struct RHIVertexAttributeDesc

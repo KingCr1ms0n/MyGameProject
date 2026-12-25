@@ -40,7 +40,9 @@ bool BasicMaterial::Initialize(
     pipelineDesc.VertexAttributes = {
         { "POSITION", 0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 0 },
         { "NORMAL",   0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 12 },
-        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 24 }
+        { "TEXCOORD", 0, RHI::RHIFormat::R32G32_FLOAT,       0, 24 },
+        { "TANGENT",  0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 32 },
+        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 48 }
     };
     pipelineDesc.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
     pipelineDesc.ColorTargetFormat = desc.ColorTargetFormat;
