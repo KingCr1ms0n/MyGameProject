@@ -106,3 +106,14 @@
 - 新增 `Tests/IntegrationTests/ContactShadowTest.cpp`（4 项）：配置边界限制、接触阴影只暗化遮挡物底部附近、Strength 阶梯响应、Resize 与 CSM/点光阴影共存及各自独立贡献。
 - 文档同步：更新 `README.md`、`Docs/Architecture/OverallArchitecture.md` 与 `Docs/Development/DevelopmentLog.md`，Stage 5 全部任务标为已完成。
 - **Stage 5 验收（Debug + Release `/W4` 零警告编译）**：Debug `ctest` 57/57 通过；Release 单元测试 12/12、集成测试 45/45 通过；Debug Layer + GPU-Based Validation 严重错误 0；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。下一阶段为 Stage 6 场景系统与资源系统。
+
+## 2026-12-25 — Stage 6（任务 1–2）：World 与 Entity 系统
+
+- 新增 `AetherScene` 静态库（仅依赖 `AetherCore`），位于 `Engine/Scene/`，保持单向依赖，不提前引入 RHI/Renderer；后续 Component 存储可直接复用 World 的稳定 slot index。
+- `EntityId.h`：64 位代际实体 ID（低 32 位 slot index、高 32 位 generation，generation 0 保留给 `Invalid()`），含 `std::hash` 特化，便于序列化与资源映射。
+- `Entity.h`：16 字节轻量句柄（`World*` + `EntityId`），本身不存组件数据；`IsValid()`、`GetName()`、`SetName()`、`Destroy()` 均为 const（操作所属 World），默认句柄与无效 ID 操作安全。
+- `World.h/.cpp`：Generational Slot Map 实现——槽位数组 + LIFO 空闲表；销毁时递增 generation 并回收槽位（溢出则退役），保证旧句柄永不复活；提供创建/销毁、名称访问与按名查找、`Reserve`、`Clear`（递增全部代际并保留槽位池）、按 slot index 升序的稳定遍历（`GetEntities`/`GetEntityIds`/`ForEachEntity`/`ForEachEntityId`）；`ForEachEntity` 不跨回调持有槽位引用，允许遍历中销毁当前实体；World 禁止拷贝与移动以保证句柄中的 `World*` 有效。
+- 新增 `Tests/UnitTests/SceneTests.cpp`（9 项）：ID 打包/哈希、默认与无效句柄安全、创建销毁与槽位复用、代际防悬挂、名称查找与修改、遍历顺序与遍历中销毁、Clear 失效与复用、多 World 隔离、200 轮高并发创建销毁压力测试。
+- Editor/Runtime 接入 `AetherScene::World`，初始化 9 个占位场景实体并记录启动日志，关闭时 `Clear()`；渲染内容仍沿用 Stage 5 展示，待 Component 阶段迁移。
+- 文档同步：更新 `README.md`、`Docs/Architecture/OverallArchitecture.md`（分层图、模块状态与 Stage 6 场景约定）。
+- **验收（Debug + Release `/W4` 零警告编译）**：Debug `ctest` 66/66 通过；Release 单元测试 21/21 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`（Scene world initialized with 9 entities）。本次 Release GPU 集成测试受驱动 `0x887A0005` / `DXGI_ERROR_DEVICE_HUNG (0x887A0006)` 持续影响，已用 Stage 5 干净基线 worktree 复现同样失败，确认属驱动/环境偶发，与 Stage 6 纯 CPU 改动无关；Debug 全量渲染测试通过且 Editor/Runtime 实机正常。

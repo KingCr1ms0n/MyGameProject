@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 5 已完成（PBR、多光源、Normal Mapping、Environment Map、IBL、BRDF LUT、Shadow Mapping、Cascade Shadow Maps、Point Light Shadow、Contact Shadow）。** 下一阶段为 Stage 6 场景与资源系统；游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 6 进行中（已完成 World、Entity；Component、Transform Hierarchy、各类 Component、Asset Manager、glTF/Texture Importer、Scene Serialization 为 Planned）。** Stage 5 已全部完成；游戏内容开发在引擎完成后的独立阶段进行。
 
 ## 开发环境
 
@@ -53,7 +53,8 @@ GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需�
 - **已实现（Stage 5 · Point Light Shadow）**：`PointLightShadowMap` 使用 D32_FLOAT `TextureCubeArray` 为每个投影点光源渲染 6 个 90° 透视面，RHI 支持 `TextureCubeArray` 与 `TEXTURECUBEARRAY` SRV；`PBR.hlsl` 按未偏移方向选面、重构面内 UV 做 3×3 硬件 PCF，最多 2 盏点光源同时投影；与 CSM／方向光阴影可共存，由 `Renderer::SetPointLightShadowsEnabled` 开启。
 - **已实现（Stage 5 · Contact Shadow 基础方案）**：`ContactShadow` 在 `FramePrePass` 中渲染视口尺寸的 D32_FLOAT 深度-only 预通道，`PBR.hlsl` 由深度反投影视图空间位置，沿主方向光做短距离屏幕空间射线步进，按命中距离与深度差计算接触遮蔽并衰减方向光；支持 `MaxRayDistance`/`DepthBias`/`Strength`/`SampleCount` 配置与 Resize，由 `Renderer::SetContactShadowsEnabled` 开启，与 CSM／点光阴影共存。
 - **Stage 5 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 57/57 通过，Release 单元测试 12/12、集成测试 45/45 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
-- **Planned**：Stage 6 场景/资源系统，以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 6 · World / Entity）**：独立 `AetherScene` 模块；64 位代际实体 ID（index + generation，支持哈希与序列化）、轻量实体句柄 `Entity`、基于 Generational Slot Map 的 `World`（创建/销毁/代际防悬挂、名称与查找、稳定升序遍历、遍历中销毁安全、Clear 保留代际、多 World 隔离与 Reserve）；Editor/Runtime 已创建场景 World 与初始实体。
+- **Planned**：Stage 6 剩余任务（Component、Transform Hierarchy、Camera/MeshRenderer/Light Component、Asset Manager、Asset ID、glTF/Texture Importer、Material Resource、Scene Serialization），以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

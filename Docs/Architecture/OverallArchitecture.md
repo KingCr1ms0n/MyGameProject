@@ -7,9 +7,11 @@
 ```text
 AetherEditor / AetherRuntime
         |
-   +----+----+
+   +----+----+----+
+   |         |    |
+   |         |    +--> AetherScene --------------> AetherCore
    |         |
-AetherRenderer   AetherApplication (Application lifecycle)
+AetherRenderer  AetherApplication (Application lifecycle)
    |         |         |
    |         +----+----+
    |              |
@@ -40,7 +42,7 @@ AetherRenderer   AetherApplication (Application lifecycle)
 | AetherEditor | 已实现（Stage 5） | PBR 材质球展示（介质/金属 × 光滑/粗糙），编辑器 UI 为 Planned |
 | AetherRuntime | 已实现（Stage 5） | 独立 PBR 场景运行，游戏加载为 Planned |
 | AetherRenderer | 已实现（Stage 4–5） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影 |
-| AetherScene | Planned | Stage 6 |
+| AetherScene | 已实现（Stage 6 任务 1–2） | Generational Slot Map 的 `World`、`EntityId` 与 `Entity` 句柄；Component 与层级为 Planned |
 | AetherResource | Planned | Stage 6 |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
 | Editor UI | Planned | Stage 9 |
@@ -75,3 +77,12 @@ AetherRenderer   AetherApplication (Application lifecycle)
 - 级联边界过渡：`CascadeBlendFraction`（默认 0.15，clamp 到 `[0, 0.25]`）决定每个内部 split 两侧的过渡半宽 `W[b] = fraction * (Split[b] - Split[b-1])`；`BuildCascades` 将相邻两级的子视锥深度各扩展 `W[b]`，保证过渡带内两级联均有有效光空间覆盖；`PBR.hlsl` 在 `[Split[b] - W[b], Split[b] + W[b]]` 内同时采样级联 `b` 与 `b+1` 并以 `smoothstep` 权重交叉淡化，过渡带外保持单级采样。`Renderer::SetCascadeBlendingEnabled(false)` 可在不改变光相机的情况下单独关闭着色器过渡以做 A/B 对比。
 - 点光源阴影：`PointLightShadowMap` 为最多 2 盏投影点光源各创建 6 面 90° 透视深度（D32_FLOAT `TextureCubeArray`，默认每面 512²，远裁剪面取光源 Range），面基向量与硬件 `TextureCubeArray` 采样坐标严格对齐；`PBR.hlsl` 从 t6 按未偏移方向选面、重构面内 UV 做 3×3 硬件 PCF，仅对参与投影的点光源乘可见性。`Renderer::SetPointLightShadowsEnabled(true)` 开启，与 CSM／方向光阴影可共存（先二选一执行方向光深度 pass，再执行点光立方体 pass，切换 t6 资源状态）。
 - 屏幕空间接触阴影（基础方案）：`ContactShadow` 在 `FramePrePass` 中以相机 VP 渲染视口尺寸 D32_FLOAT 深度-only 预通道（与主 Pass 一致的正面剔除），`EndPass` 转 `ShaderResource`；`PBR.hlsl` 用 `Texture2D::Load`（t7）读取深度、反投影视图空间坐标，沿主方向光做 4–16 步短距离射线步进，按屏幕空间深度差与厚度窗口计算接触遮蔽并只衰减方向光直接光照。`ContactShadowConfig` 控制 `MaxRayDistance`、`DepthBias`、`Strength`、`SampleCount`，纹理随渲染分辨率重建；`Renderer::SetContactShadowsEnabled(true)` 开启，可与 CSM、点光阴影同时工作。
+
+## 场景与实体约定（Stage 6）
+
+- `AetherScene` 仅依赖 `AetherCore`，不依赖 RHI/Renderer；后续 Component 若需引用网格、材质或光照类型，再按需引入 `AetherRenderer` 的类型或接口，保持依赖单向。
+- `EntityId` 是 64 位值类型（低 32 位 slot index、高 32 位 generation，generation 0 保留给 `Invalid()`），支持 `std::hash`，可直接作为序列化与资源映射的键。
+- `World` 采用 Generational Slot Map：`m_slots` 顺序存放槽位，`m_freeList` 回收被销毁的索引；销毁时递增该槽 generation 并放回空闲表（generation 溢出则永久退役该槽），因此旧 `EntityId`/`Entity` 永不复活指向新实体。`Clear()` 对所有活实体递增 generation 并保留槽位池，使清空场景后所有旧句柄立即失效且后续创建可从 slot 0 复用。
+- `Entity` 是 16 字节轻量句柄（`World*` + `EntityId`），本身不存储组件数据；其 `SetName`/`Destroy` 为 const 方法（修改所属 World 而非句柄自身）。`World` 禁止拷贝与移动，以保证所有已发出句柄中的 `World*` 始终有效。
+- 遍历接口 `GetEntities()`、`GetEntityIds()`、`ForEachEntity()`、`ForEachEntityId()` 均按 slot index 升序返回稳定顺序，便于场景序列化与确定性更新；`ForEachEntity` 不跨回调持有槽位引用，允许在回调中销毁当前实体。
+- 后续 Component 系统以 `EntityId::GetIndex()` 作为稳定的稠密存储索引，用 generation 校验句柄有效性，从而与 World 的槽位生命周期保持一致。
