@@ -15,7 +15,8 @@ bool Renderer::Initialize(
     const std::string& shaderFilePath,
     const std::string& pbrShaderFilePath,
     const std::string& skyboxShaderFilePath,
-    const std::string& iblShaderFilePath)
+    const std::string& iblShaderFilePath,
+    const std::string& brdfLUTShaderFilePath)
 {
     Shutdown();
     m_device = &device;
@@ -99,12 +100,21 @@ bool Renderer::Initialize(
         return false;
     }
 
+    // Environment-independent split-sum BRDF LUT, precomputed once at startup.
+    if (!m_brdfLUT.Initialize(device, m_shaderCompiler, brdfLUTShaderFilePath) ||
+        !m_brdfLUT.Generate(*m_device, *queue, *m_uploadFence))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to generate BRDF LUT");
+        Shutdown();
+        return false;
+    }
+
     m_pbrTextureHeaps.clear();
     for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 3;
+        heapDesc.Capacity = 4;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -147,6 +157,8 @@ void Renderer::Shutdown()
     m_skyboxMaterial.Shutdown();
     m_environmentMap = nullptr;
     m_iblIntensity = 0.0f;
+    m_useBRDFLUT = true;
+    m_brdfLUT.Shutdown();
     m_iblMap.Shutdown();
     m_fallbackEnvironment.Shutdown();
     m_depthHeap.reset();
@@ -335,7 +347,8 @@ void Renderer::WriteFrameConstants(
     constants.IBLParams = {
         m_iblIntensity,
         static_cast<float>(m_iblMap.GetMaxPrefilterMip()),
-        0.0f, 0.0f
+        (m_useBRDFLUT && m_brdfLUT.HasGenerated()) ? 1.0f : 0.0f,
+        0.0f
     };
 
     void* mapped = m_frameConstantBuffers[frameIndex]->Map();
@@ -533,7 +546,7 @@ void Renderer::Render(
                 pbr->GetMaterialConstantsBuffer());
 
             // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
-            // all three PBR SRVs share a per-frame descriptor heap.
+            // all four PBR SRVs share a per-frame descriptor heap.
             auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
             const Texture2D* normalTexture =
                 (pbr->HasNormalMap() && pbr->GetNormalTexture())
@@ -550,6 +563,7 @@ void Renderer::Render(
             textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
             textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
+            textureHeap.CreateShaderResourceView(m_brdfLUT.GetTexture(), 3);
             commandList.SetDescriptorHeap(textureHeap);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kNormalTextureParameter, textureHeap, 0);
@@ -557,6 +571,8 @@ void Renderer::Render(
                 PBRMaterial::kIrradianceTextureParameter, textureHeap, 1);
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kPrefilteredTextureParameter, textureHeap, 2);
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kBRDFLUTParameter, textureHeap, 3);
         }
         if (item.Mesh != boundMesh)
         {

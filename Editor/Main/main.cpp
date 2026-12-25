@@ -54,7 +54,7 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 5 IBL", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 5 BRDF LUT", 1280, 720)
     {
     }
 
@@ -151,7 +151,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL)");
+            "AetherEditor started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }

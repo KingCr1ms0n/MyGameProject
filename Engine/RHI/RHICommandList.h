@@ -77,9 +77,9 @@ public:
         uint64_t sourceOffset = 0,
         RHIFormat sourceFormat = RHIFormat::R8G8B8A8_UNORM) = 0;
 
-    // Copies an R8G8B8A8_UNORM texture region into a CPU-readable buffer with
-    // 256-byte aligned rows. Used by render tests for pixel readback and by
-    // future screenshot capture. Source must be in CopySource state.
+    // Copies a texture region into a CPU-readable buffer using the texture's
+    // own format and 256-byte aligned rows. Used by render tests for pixel
+    // readback and by future screenshot capture. Source must be in CopySource state.
     virtual void CopyTextureToBuffer(
         RHITexture& texture, RHIBuffer& destination,
         uint32_t sourceX, uint32_t sourceY,

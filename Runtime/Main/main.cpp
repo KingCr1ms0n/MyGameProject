@@ -53,7 +53,7 @@ class RuntimeApplication : public Aether::Application
 {
 public:
     RuntimeApplication()
-        : Application(L"AetherEngine Runtime - Stage 5 IBL", 1280, 720)
+        : Application(L"AetherEngine Runtime - Stage 5 BRDF LUT", 1280, 720)
     {
     }
 
@@ -147,7 +147,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL)");
+            "AetherRuntime started (Stage 5 PBR + point/spot lights + normal mapping + environment map + IBL + BRDF LUT)");
         return true;
     }
 

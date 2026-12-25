@@ -14,6 +14,7 @@
 #include "Renderer/Material/SkyboxMaterial.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Texture/BRDFLUT.h"
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/IBLMap.h"
 #include "Renderer/Texture/Texture2D.h"
@@ -59,7 +60,8 @@ public:
         const std::string& shaderFilePath,
         const std::string& pbrShaderFilePath = AETHER_PBR_SHADER_PATH,
         const std::string& skyboxShaderFilePath = AETHER_SKYBOX_SHADER_PATH,
-        const std::string& iblShaderFilePath = AETHER_IBL_SHADER_PATH);
+        const std::string& iblShaderFilePath = AETHER_IBL_SHADER_PATH,
+        const std::string& brdfLUTShaderFilePath = AETHER_BRDFLUT_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
 
@@ -104,6 +106,9 @@ public:
     void SetIBLIntensity(float intensity) { m_iblIntensity = intensity; }
     float GetIBLIntensity() const { return m_iblIntensity; }
     const IBLMap& GetIBLMap() const { return m_iblMap; }
+    void SetUseBRDFLUT(bool enabled) { m_useBRDFLUT = enabled; }
+    bool IsUsingBRDFLUT() const { return m_useBRDFLUT; }
+    const BRDFLUT& GetBRDFLUT() const { return m_brdfLUT; }
     void SetSkyboxExposure(float exposure) { m_skyboxExposure = exposure; }
     void SetSkyboxTint(const Math::Vector4& tint) { m_skyboxTint = tint; }
 
@@ -145,8 +150,10 @@ private:
     std::unique_ptr<RHI::RHIFence> m_uploadFence;
     std::unique_ptr<Texture2D> m_defaultNormalTexture;
     IBLMap m_iblMap;
+    BRDFLUT m_brdfLUT;
     EnvironmentMap m_fallbackEnvironment;
     float m_iblIntensity = 0.0f;
+    bool m_useBRDFLUT = true;
     std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;

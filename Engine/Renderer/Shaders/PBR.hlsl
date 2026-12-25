@@ -1,8 +1,8 @@
 // Stage 5 PBR material: Cook-Torrance GGX metallic-roughness workflow with
-// directional / point / spot lights, tangent-space normal mapping and IBL
-// (diffuse irradiance + GGX prefiltered specular with analytic environment BRDF).
+// directional / point / spot lights, tangent-space normal mapping and split-sum
+// IBL (diffuse irradiance + GGX prefiltered specular + precomputed BRDF LUT).
 // Uses row-major matrices and row vectors to match Aether::Math::Matrix4x4.
-// Shadow Mapping and the BRDF LUT replacement for EnvBRDFApprox are later tasks.
+// Shadow Mapping is a later Stage 5 task.
 
 static const float PI = 3.14159265359f;
 static const uint MAX_LIGHTS = 8;
@@ -24,7 +24,8 @@ cbuffer FrameConstants : register(b0)
     float4 g_AmbientLight;   // rgb diffuse ambient irradiance
     float4 g_LightCounts;    // x = local light count in g_Lights
     LightData g_Lights[MAX_LIGHTS];
-    float4 g_IBLParams;      // x = IBL intensity (0 = legacy ambient), y = prefilter max mip
+    float4 g_IBLParams;      // x = IBL intensity (0 = legacy ambient), y = prefilter max mip,
+                             // z = use BRDF LUT (1) vs analytic EnvBRDFApprox (0)
 };
 
 cbuffer ObjectConstants : register(b1)
@@ -45,8 +46,10 @@ cbuffer PBRMaterialConstants : register(b2)
 Texture2D g_NormalMap : register(t0);
 TextureCube g_IrradianceMap : register(t1);
 TextureCube g_PrefilteredMap : register(t2);
+Texture2D g_BRDFLUT : register(t3);
 SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
+SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
 
 struct VSInput
 {
@@ -113,7 +116,7 @@ float3 FresnelSchlick(float cosTheta, float3 F0)
 }
 
 // Karis analytic environment BRDF (split-sum scale/bias approximation).
-// Replaced by the precomputed 2D BRDF LUT in the next Stage 5 task.
+// Kept as a fallback for comparison when the BRDF LUT is disabled.
 float3 EnvBRDFApprox(float3 specularColor, float roughness, float NoV)
 {
     const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
@@ -122,6 +125,18 @@ float3 EnvBRDFApprox(float3 specularColor, float roughness, float NoV)
     const float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
     const float2 AB = float2(-1.04f, 1.04f) * a004 + r.zw;
     return specularColor * AB.x + AB.y;
+}
+
+// Exact split-sum environment BRDF using the GPU-precomputed 2D LUT.
+float3 EnvBRDF(float3 F0, float roughness, float NoV, float useLUT)
+{
+    if (useLUT > 0.5f)
+    {
+        const float2 AB = g_BRDFLUT
+            .SampleLevel(g_BRDFLUTSampler, float2(NoV, roughness), 0.0f).rg;
+        return F0 * AB.x + AB.y;
+    }
+    return EnvBRDFApprox(F0, roughness, NoV);
 }
 
 // Windowed inverse-square falloff, clamped to zero at the light's range.
@@ -251,7 +266,7 @@ float4 PSMain(PSInput input) : SV_TARGET
             g_PrefilteredMap.SampleLevel(g_CubeSampler, R, lod).rgb;
         const float3 diffuseIBL = irradiance * albedo * (1.0f - metallic);
         const float3 specularIBL =
-            prefiltered * EnvBRDFApprox(F0, roughness, NdotV);
+            prefiltered * EnvBRDF(F0, roughness, NdotV, g_IBLParams.z);
         ambient = (diffuseIBL + specularIBL) * ao * iblIntensity;
     }
     else

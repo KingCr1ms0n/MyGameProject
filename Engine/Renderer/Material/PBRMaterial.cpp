@@ -36,11 +36,11 @@ bool PBRMaterial::Initialize(
     }
 
     // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
-    // t0=normal map, t1=irradiance cube, t2=prefiltered cube,
-    // s0=linear clamp sampler, s1=linear wrap cube sampler.
+    // t0=normal map, t1=irradiance cube, t2=prefiltered cube, t3=BRDF LUT,
+    // s0=linear clamp sampler, s1=linear wrap cube sampler, s2=linear clamp LUT sampler.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    for (uint32_t registerIndex = 0; registerIndex < 3; ++registerIndex)
+    for (uint32_t registerIndex = 0; registerIndex < 4; ++registerIndex)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -54,6 +54,9 @@ bool PBRMaterial::Initialize(
     normalSampler.AddressV = RHI::RHISamplerAddressMode::Clamp;
     normalSampler.AddressW = RHI::RHISamplerAddressMode::Clamp;
     rootDesc.StaticSamplers.push_back(normalSampler);
+    RHI::RHIStaticSamplerDesc brdfLUTSampler = normalSampler;
+    brdfLUTSampler.ShaderRegister = 2;
+    rootDesc.StaticSamplers.push_back(brdfLUTSampler);
     RHI::RHIStaticSamplerDesc cubeSampler{};
     cubeSampler.ShaderRegister = 1;
     cubeSampler.Filter = RHI::RHISamplerFilter::Linear;

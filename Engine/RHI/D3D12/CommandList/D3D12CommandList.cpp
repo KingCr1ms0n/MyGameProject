@@ -11,6 +11,33 @@
 namespace Aether::RHI
 {
 
+namespace
+{
+
+uint32_t GetBytesPerPixel(RHIFormat format)
+{
+    switch (format)
+    {
+    case RHIFormat::R8G8B8A8_UNORM:
+    case RHIFormat::R8G8B8A8_UNORM_SRGB:
+    case RHIFormat::R32_UINT:
+        return 4u;
+    case RHIFormat::R16G16B16A16_FLOAT:
+    case RHIFormat::R32G32_FLOAT:
+        return 8u;
+    case RHIFormat::R32G32B32_FLOAT:
+        return 12u;
+    case RHIFormat::R32G32B32A32_FLOAT:
+        return 16u;
+    case RHIFormat::R16_UINT:
+        return 2u;
+    default:
+        return 0u;
+    }
+}
+
+} // namespace
+
 bool D3D12CommandList::Initialize(ID3D12Device* device, RHICommandQueueType type)
 {
     if (!device)
@@ -309,7 +336,15 @@ void D3D12CommandList::CopyTextureToBuffer(
         return;
     }
 
-    const UINT rowPitch = (width * 4u + 255u) & ~255u;
+    const DXGI_FORMAT format = D3D12Compat::ToDXGI(src.GetFormat());
+    const uint32_t bytesPerPixel = GetBytesPerPixel(src.GetFormat());
+    if (format == DXGI_FORMAT_UNKNOWN || bytesPerPixel == 0u)
+    {
+        AETHER_LOG_ERROR("D3D12", "CopyTextureToBuffer unsupported texture format");
+        return;
+    }
+
+    const UINT rowPitch = (width * bytesPerPixel + 255u) & ~255u;
     if (dst.GetSizeInBytes() < static_cast<uint64_t>(rowPitch) * height)
     {
         AETHER_LOG_ERROR("D3D12", "CopyTextureToBuffer destination buffer is too small");
@@ -325,7 +360,7 @@ void D3D12CommandList::CopyTextureToBuffer(
     destinationLocation.pResource = dst.GetNativeResource();
     destinationLocation.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     destinationLocation.PlacedFootprint.Offset = 0;
-    destinationLocation.PlacedFootprint.Footprint.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    destinationLocation.PlacedFootprint.Footprint.Format = format;
     destinationLocation.PlacedFootprint.Footprint.Width = width;
     destinationLocation.PlacedFootprint.Footprint.Height = height;
     destinationLocation.PlacedFootprint.Footprint.Depth = 1;
