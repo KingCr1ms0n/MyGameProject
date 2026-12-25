@@ -116,4 +116,13 @@
 - 新增 `Tests/UnitTests/SceneTests.cpp`（9 项）：ID 打包/哈希、默认与无效句柄安全、创建销毁与槽位复用、代际防悬挂、名称查找与修改、遍历顺序与遍历中销毁、Clear 失效与复用、多 World 隔离、200 轮高并发创建销毁压力测试。
 - Editor/Runtime 接入 `AetherScene::World`，初始化 9 个占位场景实体并记录启动日志，关闭时 `Clear()`；渲染内容仍沿用 Stage 5 展示，待 Component 阶段迁移。
 - 文档同步：更新 `README.md`、`Docs/Architecture/OverallArchitecture.md`（分层图、模块状态与 Stage 6 场景约定）。
-- **验收（Debug + Release `/W4` 零警告编译）**：Debug `ctest` 66/66 通过；Release 单元测试 21/21 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`（Scene world initialized with 9 entities）。本次 Release GPU 集成测试受驱动 `0x887A0005` / `DXGI_ERROR_DEVICE_HUNG (0x887A0006)` 持续影响，已用 Stage 5 干净基线 worktree 复现同样失败，确认属驱动/环境偶发，与 Stage 6 纯 CPU 改动无关；Debug 全量渲染测试通过且 Editor/Runtime 实机正常。
+- **验收（Debug + Release `/W4` 零警告编译）**：Debug `ctest` 66/66 通过；Release 单元测试 21/21 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、WM_CLOSE 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`（Scene world initialized with 9 entities）。本次 Release GPU 集成测试受驱动 `0x887A0005` / `DXGI_ERROR_DEVICE_HUNG (0x887A0006)` 持续影响，已用 Stage 5 干净基线 worktree 复现同样失败，确认与 Stage 6 纯 CPU 改动无关（根因后续定位并修复，见 2026-12-25 晚间条）。
+
+## 2026-12-25 — 修复 Release `DXGI_ERROR_DEVICE_REMOVED (0x887A0005)` 根因
+
+- **根因**：`Engine/Renderer/Geometry/Mesh.cpp` 的 `Mesh::Initialize` 使用固定 fence 值 `queue.Signal(fence, 1); fence.Wait(1)`。`Renderer::Initialize` 连续 4 次调用 `Mesh::Initialize` 并共享同一个 `m_uploadFence`，第 2–4 次 Signal(1) 不推进已完成 fence，`Wait(1)` 立即返回，导致局部 `vertexUpload` / `indexUpload` 上传缓冲在 GPU 尚未读取前析构，形成命令流竞态（`nvlddmkm` Graphics Exception / `DEVICE_HUNG`）。Debug Layer 的同步命令队列验证掩盖了该竞态，因此仅在 Release 暴露；外部高负载游戏只是放大因素，并非引擎侧根因。
+- **修复**：改为 `const uint64_t fenceValue = fence.GetCompletedValue() + 1; queue.Signal(fence, fenceValue); if (!fence.Wait(fenceValue))`，与 `Texture2D` / `EnvironmentMap` / `IBLMap` / `BRDFLUT` 保持一致的单调 fence 语义。已核查其余上传路径，均使用 `GetCompletedValue() + 1`。
+- **Release 严格 A/B 验证**（同一空闲 GPU 环境，RTX 4070 SUPER / 驱动 621.47，显存 1264/12282 MiB，外部游戏已退出；交替运行完整 45 项 Release 集成测试）：
+  - A（修复前）：基准 2 轮 + 交替 4 轮，**6/6 全部失败**（通过数 40–44/45），每轮 2–5 次 `0x887a0005`，失败测试随机分布（级联设备移除），对应时段 `nvlddmkm ID=153` 共 17 次。
+  - B（修复后）：交替 4 轮 + 稳定性 4 轮，**8/8 全部通过 45/45**，设备错误 0，单轮耗时稳定约 21 s；23:04:15 之后 `nvlddmkm ID=153` 为 0 次，`Display 4101` 为 0 次。
+- **回归验收**：Debug `/W4` 零警告、`ctest` 66/66 通过；Release `/W4` 零警告、单元 21/21、集成 45/45 通过；Debug/Release Editor 与 Runtime 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。

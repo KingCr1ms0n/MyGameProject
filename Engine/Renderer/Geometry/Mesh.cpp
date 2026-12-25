@@ -103,8 +103,14 @@ bool Mesh::Initialize(
     }
 
     queue.Execute(*uploadList);
-    queue.Signal(fence, 1);
-    if (!fence.Wait(1))
+    // Fence values must be strictly monotonic when the caller shares one fence
+    // across multiple uploads (Renderer::Initialize uploads four meshes with a
+    // single upload fence). Reusing a constant value lets subsequent Wait()
+    // calls return immediately, destroying upload buffers before the GPU reads
+    // them and racing the command stream.
+    const uint64_t fenceValue = fence.GetCompletedValue() + 1;
+    queue.Signal(fence, fenceValue);
+    if (!fence.Wait(fenceValue))
     {
         AETHER_LOG_ERROR("Renderer", "Mesh upload fence wait failed");
         Shutdown();
