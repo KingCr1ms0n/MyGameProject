@@ -7,27 +7,34 @@
 ```text
 AetherEditor / AetherRuntime
         |
-   +----+----+----+
-   |         |    |
-   |         |    +--> AetherScene --------------> AetherCore
+   +----+----+------------------------+
+   |         |                        |
+   |         |                  AetherScene --------> AetherResource --------> AetherCore
+   |         |                     |                        |
+   |         |                     |                        +--> ThirdParty/assimp-5.4.3 (glTF only)
+   |         |                     |                        +--> ThirdParty/DirectXTex-sept2023
+   |         |                     +----> AetherCore
    |         |
 AetherRenderer  AetherApplication (Application lifecycle)
-   |         |         |
-   |         +----+----+
-   |              |
-   |           AetherRHI  AetherPlatform (Win32Window, WindowsInput)
-   |              |         |
-   |              |      AetherCore (Logging, Math)
-   |              |
-   |              +--(PRIVATE link)--> AetherRHID3D12 --> AetherRHIInterface
-   +-----------------------------> AetherRHI (backend-neutral interfaces only)
+   |    |   |         |
+   |    |   +----+----+
+   |    |        |
+   |    |     AetherRHI  AetherPlatform (Win32Window, WindowsInput)
+   |    |        |         |
+   |    |        |      AetherCore (Logging, Math)
+   |    |        |
+   |    |        +--(PRIVATE link)--> AetherRHID3D12 --> AetherRHIInterface
+   |    +--------> AetherRHI (backend-neutral interfaces only)
+   +-------------> AetherResource / AetherScene
 ```
 
 - `AetherRHIInterface` 是仅含头文件的接口层，不包含任何 D3D12/Windows 图形 API 类型；所有公共 RHI 契约位于 `Engine/RHI/*.h`。
 - `AetherRHID3D12` 是独立的 D3D12 后端库，实现全部 RHI 接口，并通过 `RHICreateD3D12Device()` 支持独立创建/销毁。
 - `AetherRHI` 提供 `RHICreateDevice(RHIBackend)` 工厂与后端中立的 `RHIContext` 帧编排，以 PRIVATE 方式链接 `AetherRHID3D12`，使上层目标仅暴露 RHI 抽象接口。
 - `AetherPlatform` 与 `AetherCore` 互不依赖，均处于基础层，避免循环依赖。
-- `AetherApplication` 只按后端枚举选择设备，不引用任何具体 DX12 实现类；后续 Renderer / Scene / Resource 模块遵循同样约束，不提前创建空壳模块。
+- `AetherApplication` 只按后端枚举选择设备，不引用任何具体 DX12 实现类。
+- `AetherResource` 仅依赖 `AetherCore` 与明确版本的静态第三方导入库（Assimp 5.4.3 仅 GLTF importer、DirectXTex sept2023），不依赖 RHI/Renderer；GPU 资源（上传/PSO/常量缓冲）由 `AetherRenderer::SceneRenderer` 负责创建。
+- `AetherScene` 依赖 `AetherCore` 与 `AetherResource`（组件持有 `AssetId`，序列化引用资产路径），不依赖 RHI/Renderer。
 
 ## 模块状态
 
@@ -39,11 +46,11 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
 | AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 5） | PBR 材质球展示（介质/金属 × 光滑/粗糙），编辑器 UI 为 Planned |
-| AetherRuntime | 已实现（Stage 5） | 独立 PBR 场景运行，游戏加载为 Planned |
-| AetherRenderer | 已实现（Stage 4–5） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影 |
-| AetherScene | 已实现（Stage 6 任务 1–2） | Generational Slot Map 的 `World`、`EntityId` 与 `Entity` 句柄；Component 与层级为 Planned |
-| AetherResource | Planned | Stage 6 |
+| AetherEditor | 已实现（Stage 5–6） | 加载 `Content/Scenes/Stage6Demo.scene.json` 数据驱动场景并渲染，编辑器 UI 为 Planned |
+| AetherRuntime | 已实现（Stage 5–6） | 加载同一数据驱动场景并渲染，游戏逻辑加载为 Planned |
+| AetherRenderer | 已实现（Stage 4–6） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接 |
+| AetherScene | 已实现（Stage 6） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light Component、轻量 JSON 与 `SceneSerializer` |
+| AetherResource | 已实现（Stage 6） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0 与纹理导入器、`MaterialResource` |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
 | Editor UI | Planned | Stage 9 |
 
@@ -85,4 +92,16 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - `World` 采用 Generational Slot Map：`m_slots` 顺序存放槽位，`m_freeList` 回收被销毁的索引；销毁时递增该槽 generation 并放回空闲表（generation 溢出则永久退役该槽），因此旧 `EntityId`/`Entity` 永不复活指向新实体。`Clear()` 对所有活实体递增 generation 并保留槽位池，使清空场景后所有旧句柄立即失效且后续创建可从 slot 0 复用。
 - `Entity` 是 16 字节轻量句柄（`World*` + `EntityId`），本身不存储组件数据；其 `SetName`/`Destroy` 为 const 方法（修改所属 World 而非句柄自身）。`World` 禁止拷贝与移动，以保证所有已发出句柄中的 `World*` 始终有效。
 - 遍历接口 `GetEntities()`、`GetEntityIds()`、`ForEachEntity()`、`ForEachEntityId()` 均按 slot index 升序返回稳定顺序，便于场景序列化与确定性更新；`ForEachEntity` 不跨回调持有槽位引用，允许在回调中销毁当前实体。
-- 后续 Component 系统以 `EntityId::GetIndex()` 作为稳定的稠密存储索引，用 generation 校验句柄有效性，从而与 World 的槽位生命周期保持一致。
+- Component 系统以 `EntityId::GetIndex()` 作为稳定索引：`ComponentPool<T>` 由稠密 `m_dense`（实际组件）与 `m_sparse`（dense index + 1）组成，`Get`/`Has`/`Remove` 均校验 `EntityId` generation，防止槽位复用后读到旧组件；`Remove` 采用 swap-remove 并更新被移动实体的 sparse 索引。`World::DestroyEntity` 清理所有已注册组件池中的该实体组件并断开存活子实体的父级引用；`World::Clear()` 清空所有组件池并递增活槽 generation。
+- `TransformComponent` 保存局部 TRS（或导入节点使用的 `UseCustomLocalMatrix` + `CustomLocalMatrix`）、`Parent` 与缓存的 `LocalMatrix`/`WorldMatrix`；旋转顺序为 `Z -> Y -> X` 以匹配行向量左手系。`World::SetParent` 复用已有 `TransformComponent`（避免覆盖局部参数）并拒绝循环父级；`World::UpdateTransforms()` 自顶向下递归计算世界矩阵，用 `unordered_set` 防御循环。
+- `CameraComponent`（Perspective/Orthographic）、`MeshRendererComponent`（Mesh/Material/Visible/CastShadow/ReceiveShadow/SubmeshIndex）、`LightComponent`（Directional/Point/Spot）均为纯数据 + 少量计算辅助，不感知 RHI。
+- 场景序列化使用自研轻量 `JsonValue`/`Parser`/`Dumper`（`std::map` 保证确定性 key 顺序），`SceneSerializer` 保存 version、name、assets 表、entities 表与组件参数；父子层级由 entity 数组索引记录，资产引用保存为 canonical relative path，加载时用 `AssetId::FromPath` 重建。
+
+## 资源与导入约定（Stage 6）
+
+- `AssetId` 是 64 位值类型，由 `AssetType` 与 canonical relative path 的 FNV-1a 哈希生成，并同时保存 `Type` 与 `SourcePath`；不依赖绝对路径，同一路径在不同机器上产生相同 ID。`CanonicalizeAssetPath` 统一 `\` 为 `/`、ASCII 小写、折叠 `.`/`..`，但保留 `scheme://` 前缀（例如 `builtin://cube` 不会被折叠为 `builtin:/cube`）。
+- `AssetManager` 维护 `AssetId -> AssetRecord` 注册表与导入缓存，记录 `AssetOrigin`（`Source`/`Imported`/`Runtime`/`GPU`）、`DataType`（`std::type_index`）与引用计数；`RegisterImporter(type, fn)` 按类型分发导入器，`Load<T>` 命中缓存时校验 `DataType` 一致性；`LoadAsync<T>` 使用 `std::async` 导入 CPU 数据，GPU 资源创建仍由渲染线程执行。`ResolveFilePath` 将相对路径解析到 `RootDirectory`（Editor/Runtime 设为 `Content`）。
+- `RegisterDefaultImporters` 注册 Assimp 5.4.3 glTF 2.0 导入器（`aiProcess_ConvertToLeftHanded`、法线/切线/UV、材质 PBR 参数、节点层级）与 DirectXTex sept2023 纹理导入器（PNG/JPEG/BMP/TIFF/DDS/TGA → RGBA8）。Assimp 仅启用 GLTF importer 且以静态库链接（`BUILD_SHARED_LIBS OFF`），避免测试发现阶段 DLL 依赖。
+- WIC 解码要求调用线程已初始化 COM；`TextureImporter` 使用 `thread_local` 的 `ComInitializer` 在线程生命周期内只初始化一次 COM，避免反复 `CoInitializeEx`/`CoUninitialize` 破坏 WIC 缓存的 COM 状态（曾导致同一线程二次导入 PNG 时访问违例）。
+- `MaterialResource` 保存 PBR 参数与纹理 `AssetId` 引用；`SceneRenderer::SyncWorld` 预加载并上传可见 `MeshRendererComponent` 引用的 mesh/material/texture，`BuildFrame` 输出 `SceneFrameData`（`RenderItem`、主方向光、局部光源、活动相机）交给既有 `Renderer::RenderFrame`/`RenderFrameToTarget`。内置 `builtin://` mesh 直接映射到内置网格并缓存失败导入的 ID，避免误送 Assimp。
+- Editor/Runtime 的销毁顺序固定为 `Renderer::Shutdown()`（等待 GPU）→ `SceneRenderer::Shutdown()`（释放材质常量缓冲）→ 其余资源，避免 Resize 后在途 GPU 命令引用已释放的场景材质缓冲。

@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 6 进行中（已完成 World、Entity；Component、Transform Hierarchy、各类 Component、Asset Manager、glTF/Texture Importer、Scene Serialization 为 Planned）。** Stage 5 已全部完成；游戏内容开发在引擎完成后的独立阶段进行。
+**当前阶段：Stage 6 已完成（World/Entity、Component、Transform Hierarchy、Asset Manager、glTF/Texture Importer、Material Resource、Scene Serialization 与数据驱动场景）。** Stage 0–6 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 7 及之后为 Planned。
 
 ## 开发环境
 
@@ -34,9 +34,11 @@ ctest --preset vs2026-debug
 | 名称 | 版本 | 许可证 | 用途 | 接入模块 |
 |---|---|---|---|---|
 | GoogleTest | 1.17.0 | BSD-3-Clause | 单元测试 | AetherUnitTests |
+| Assimp | 5.4.3 | BSD-3-Clause | glTF 2.0 导入（仅启用 GLTF importer，静态库） | AetherResource |
+| DirectXTex | sept2023 | MIT | PNG/JPEG/DDS/TGA 图像解码与 RGBA8 转换 | AetherResource |
 | DXC (`dxcompiler.dll`) | Windows SDK 10.0.26100 | MIT | 运行时 HLSL 编译 | AetherRenderer |
 
-GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。
+GoogleTest / Assimp / DirectXTex 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
 
 ## 当前状态
 
@@ -53,8 +55,10 @@ GoogleTest 以明确版本的源码形式置于 `ThirdParty/`，构建时不需�
 - **已实现（Stage 5 · Point Light Shadow）**：`PointLightShadowMap` 使用 D32_FLOAT `TextureCubeArray` 为每个投影点光源渲染 6 个 90° 透视面，RHI 支持 `TextureCubeArray` 与 `TEXTURECUBEARRAY` SRV；`PBR.hlsl` 按未偏移方向选面、重构面内 UV 做 3×3 硬件 PCF，最多 2 盏点光源同时投影；与 CSM／方向光阴影可共存，由 `Renderer::SetPointLightShadowsEnabled` 开启。
 - **已实现（Stage 5 · Contact Shadow 基础方案）**：`ContactShadow` 在 `FramePrePass` 中渲染视口尺寸的 D32_FLOAT 深度-only 预通道，`PBR.hlsl` 由深度反投影视图空间位置，沿主方向光做短距离屏幕空间射线步进，按命中距离与深度差计算接触遮蔽并衰减方向光；支持 `MaxRayDistance`/`DepthBias`/`Strength`/`SampleCount` 配置与 Resize，由 `Renderer::SetContactShadowsEnabled` 开启，与 CSM／点光阴影共存。
 - **Stage 5 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 57/57 通过，Release 单元测试 12/12、集成测试 45/45 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
-- **已实现（Stage 6 · World / Entity）**：独立 `AetherScene` 模块；64 位代际实体 ID（index + generation，支持哈希与序列化）、轻量实体句柄 `Entity`、基于 Generational Slot Map 的 `World`（创建/销毁/代际防悬挂、名称与查找、稳定升序遍历、遍历中销毁安全、Clear 保留代际、多 World 隔离与 Reserve）；Editor/Runtime 已创建场景 World 与初始实体。
-- **Planned**：Stage 6 剩余任务（Component、Transform Hierarchy、Camera/MeshRenderer/Light Component、Asset Manager、Asset ID、glTF/Texture Importer、Material Resource、Scene Serialization），以及后续渲染/动画/物理/音频/编辑器/Runtime 阶段。
+- **已实现（Stage 6 · World / Entity / Component / Transform Hierarchy）**：独立 `AetherScene` 模块；64 位代际实体 ID（index + generation）、轻量实体句柄 `Entity`、基于 Generational Slot Map 的 `World`；自研 `ComponentPool<T>`（稠密数组 + sparse slot map + generation 校验 + swap-remove）；`TransformComponent`（局部 TRS/自定义矩阵、父子层级、脏标记、循环父级检测、递归世界矩阵更新）、`CameraComponent`、`MeshRendererComponent`、`LightComponent`。
+- **已实现（Stage 6 · Asset / Import / Serialization）**：独立 `AetherResource` 模块；类型作用域的稳定 `AssetId`（canonical relative path 的 FNV-1a 哈希，保留 `scheme://`，不依赖绝对路径）；`AssetManager`（注册表、导入器分发、缓存、引用计数、异步加载、源文件路径解析）；Assimp 5.4.3 glTF 2.0 导入器、DirectXTex sept2023 纹理导入器（PNG/JPEG/BMP/TIFF/DDS/TGA → RGBA8，每线程一次 COM 初始化）、`MaterialResource`；自研轻量 JSON 解析器/dumper 与 `SceneSerializer`（保存实体、组件、父子层级、材质参数与稳定资产引用）；`SceneRenderer` 桥接 `World + AssetManager` 到现有 Renderer；`Content/Scenes/Stage6Demo.scene.json` 数据驱动场景（导入的 glTF 金字塔与 PNG 法线贴图）；Editor/Runtime 已从硬编码场景迁移到数据驱动场景。
+- **Stage 6 验收**：Debug `/W4` 零警告零错误、`ctest` 78/78 通过；Release `/W4` 零警告零错误、`ctest` 78/78 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+- **Planned**：Stage 7 及之后（Render Graph、后处理/HDR/Tone Mapping、动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

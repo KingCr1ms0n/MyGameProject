@@ -1,0 +1,95 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "Core/Math/Matrix4x4.h"
+#include "Core/Math/Vector2.h"
+#include "Core/Math/Vector3.h"
+#include "Core/Math/Vector4.h"
+#include "Resource/Asset/AssetId.h"
+
+namespace Aether::Resource
+{
+
+// Asset lifecycle stages: source file -> imported CPU data -> runtime resource
+// -> GPU resource. AssetManager tracks which stage each record has reached.
+enum class AssetOrigin : uint8_t
+{
+    Source = 0,
+    Imported = 1,
+    Runtime = 2,
+    GPU = 3
+};
+
+const char* AssetOriginToString(AssetOrigin origin) noexcept;
+
+struct ImportedVertex
+{
+    Math::Vector3 Position{};
+    Math::Vector3 Normal{};
+    Math::Vector3 Tangent{};
+    Math::Vector2 TexCoord{};
+};
+
+struct ImportedSubmesh
+{
+    uint32_t FirstIndex = 0;
+    uint32_t IndexCount = 0;
+    uint32_t MaterialIndex = 0;
+    std::string Name;
+};
+
+struct ImportedMeshData
+{
+    std::string Name;
+    std::vector<ImportedVertex> Vertices;
+    std::vector<uint32_t> Indices;
+    std::vector<ImportedSubmesh> Submeshes;
+};
+
+struct ImportedTextureData
+{
+    uint32_t Width = 0;
+    uint32_t Height = 0;
+    std::vector<uint8_t> RGBA; // tightly packed RGBA8, top-to-bottom
+    std::string SourceFormat;
+};
+
+struct ImportedMaterialData
+{
+    std::string Name;
+    Math::Vector4 BaseColorFactor = { 0.8f, 0.8f, 0.8f, 1.0f };
+    float MetallicFactor = 0.0f;
+    float RoughnessFactor = 0.5f;
+    Math::Vector3 EmissiveFactor{};
+    bool DoubleSided = false;
+    std::string BaseColorTexturePath;
+    std::string NormalTexturePath;
+    std::string MetallicRoughnessTexturePath;
+};
+
+struct ImportedNode
+{
+    std::string Name;
+    int32_t ParentIndex = -1;
+    Math::Vector3 Translation{};
+    Math::Vector3 Rotation{}; // Euler radians, Z -> Y -> X order
+    Math::Vector3 Scale = Math::Vector3::One();
+    bool UseCustomLocalMatrix = false;
+    Math::Matrix4x4 LocalMatrix = Math::Matrix4x4::Identity();
+    int32_t MeshIndex = -1;
+    std::vector<uint32_t> MaterialIndices; // per submesh override
+};
+
+struct ImportedSceneData
+{
+    std::string Name;
+    std::vector<ImportedMeshData> Meshes;
+    std::vector<ImportedTextureData> Textures;
+    std::vector<ImportedMaterialData> Materials;
+    std::vector<ImportedNode> Nodes;
+};
+
+} // namespace Aether::Resource

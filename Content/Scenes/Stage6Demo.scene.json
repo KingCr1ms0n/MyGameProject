@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "name": "Stage6Demo",
+  "assets": [
+    {
+      "type": "Mesh",
+      "path": "builtin://plane",
+      "origin": "Source"
+    },
+    {
+      "type": "Mesh",
+      "path": "builtin://sphere",
+      "origin": "Source"
+    },
+    {
+      "type": "Mesh",
+      "path": "models/stage6pyramid.gltf",
+      "origin": "Source"
+    },
+    {
+      "type": "Texture",
+      "path": "textures/ridgednormal.png",
+      "origin": "Source"
+    },
+    {
+      "type": "Material",
+      "path": "materials/floor.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "Floor",
+        "baseColor": [0.55, 0.58, 0.62, 1.0],
+        "metallic": 0.0,
+        "roughness": 0.9,
+        "emissive": [0.0, 0.0, 0.0],
+        "doubleSided": false
+      }
+    },
+    {
+      "type": "Material",
+      "path": "materials/sphere0.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "RedSmoothNormal",
+        "baseColor": [0.8, 0.25, 0.2, 1.0],
+        "metallic": 0.0,
+        "roughness": 0.15,
+        "emissive": [0.0, 0.0, 0.0],
+        "normalTexture": "textures/ridgednormal.png",
+        "doubleSided": false
+      }
+    },
+    {
+      "type": "Material",
+      "path": "materials/sphere1.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "RedRough",
+        "baseColor": [0.8, 0.25, 0.2, 1.0],
+        "metallic": 0.0,
+        "roughness": 0.9,
+        "emissive": [0.0, 0.0, 0.0],
+        "doubleSided": false
+      }
+    },
+    {
+      "type": "Material",
+      "path": "materials/sphere2.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "GoldSmoothNormal",
+        "baseColor": [0.85, 0.65, 0.25, 1.0],
+        "metallic": 1.0,
+        "roughness": 0.15,
+        "emissive": [0.0, 0.0, 0.0],
+        "normalTexture": "textures/ridgednormal.png",
+        "doubleSided": false
+      }
+    },
+    {
+      "type": "Material",
+      "path": "materials/sphere3.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "GoldRough",
+        "baseColor": [0.85, 0.65, 0.25, 1.0],
+        "metallic": 1.0,
+        "roughness": 0.75,
+        "emissive": [0.0, 0.0, 0.0],
+        "doubleSided": false
+      }
+    },
+    {
+      "type": "Material",
+      "path": "materials/emerald.json",
+      "origin": "Runtime",
+      "material": {
+        "name": "Emerald",
+        "baseColor": [0.15, 0.75, 0.35, 1.0],
+        "metallic": 0.1,
+        "roughness": 0.35,
+        "emissive": [0.0, 0.0, 0.0],
+        "doubleSided": false
+      }
+    }
+  ],
+  "entities": [
+    {
+      "name": "MainCamera",
+      "transform": {
+        "position": [0.0, 0.0, -8.5],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "camera": {
+        "type": "Perspective",
+        "fovY": 1.04719755,
+        "near": 0.1,
+        "far": 1000.0,
+        "aspect": 1.77777778,
+        "active": true
+      }
+    },
+    {
+      "name": "Floor",
+      "transform": {
+        "position": [0.0, -1.05, 0.0],
+        "rotation": [1.57079633, 0.0, 0.0],
+        "scale": [7.0, 7.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "builtin://plane",
+        "material": "materials/floor.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "Sphere0",
+      "transform": {
+        "position": [-3.6, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "builtin://sphere",
+        "material": "materials/sphere0.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "Sphere1",
+      "transform": {
+        "position": [-1.2, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "builtin://sphere",
+        "material": "materials/sphere1.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "Sphere2",
+      "transform": {
+        "position": [1.2, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "builtin://sphere",
+        "material": "materials/sphere2.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "Sphere3",
+      "transform": {
+        "position": [3.6, 0.0, 0.0],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "builtin://sphere",
+        "material": "materials/sphere3.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "ImportedPyramid",
+      "transform": {
+        "position": [0.0, 0.15, 3.2],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [0.75, 0.75, 0.75],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "models/stage6pyramid.gltf",
+        "material": "materials/emerald.json",
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true,
+        "submeshIndex": -1
+      }
+    },
+    {
+      "name": "KeyLight",
+      "transform": {
+        "position": [0.0, 5.0, -3.0],
+        "rotation": [-0.665, -0.468, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "light": {
+        "type": "Directional",
+        "color": [0.45, 0.45, 0.45],
+        "intensity": 1.0,
+        "range": 25.0,
+        "innerConeAngle": 0.4363323,
+        "outerConeAngle": 0.6981317,
+        "castShadow": true
+      }
+    },
+    {
+      "name": "PointLight",
+      "transform": {
+        "position": [0.0, 1.5, -2.6],
+        "rotation": [0.0, 0.0, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "light": {
+        "type": "Point",
+        "color": [1.0, 0.55, 0.25],
+        "intensity": 12.0,
+        "range": 24.0,
+        "innerConeAngle": 0.4363323,
+        "outerConeAngle": 0.6981317,
+        "castShadow": true
+      }
+    },
+    {
+      "name": "SpotLight",
+      "transform": {
+        "position": [-3.0, 2.5, -3.5],
+        "rotation": [-0.331, 0.395, 0.0],
+        "scale": [1.0, 1.0, 1.0],
+        "parent": -1,
+        "useCustomLocalMatrix": false
+      },
+      "light": {
+        "type": "Spot",
+        "color": [0.25, 0.75, 1.0],
+        "intensity": 14.0,
+        "range": 36.0,
+        "innerConeAngle": 0.3141593,
+        "outerConeAngle": 0.7330383,
+        "castShadow": true
+      }
+    }
+  ]
+}

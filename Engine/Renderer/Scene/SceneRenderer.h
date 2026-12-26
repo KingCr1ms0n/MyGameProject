@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "Renderer/Lighting/Light.h"
+#include "Renderer/Material/PBRMaterial.h"
+#include "Renderer/Renderer.h"
+#include "Renderer/Texture/Texture2D.h"
+#include "Resource/Asset/AssetId.h"
+#include "Resource/Asset/AssetManager.h"
+#include "RHI/RHITypes.h"
+#include "Scene/World.h"
+
+namespace Aether::RHI { class RHIDevice; class RHICommandQueue; class RHIFence; }
+
+namespace Aether::Renderer
+{
+
+struct SceneFrameData
+{
+    std::vector<RenderItem> Items;
+    Math::Vector4 LightDirection{ -0.45f, -0.55f, 0.70f, 0.0f };
+    Math::Vector4 LightColor{ 0.45f, 0.45f, 0.45f, 0.0f };
+    Math::Vector4 AmbientLight{ 0.04f, 0.04f, 0.04f, 0.0f };
+    std::vector<Light> LocalLights;
+    Math::Vector3 CameraPosition{};
+    Math::Vector3 CameraForward{ 0.0f, 0.0f, 1.0f };
+    bool HasActiveCamera = false;
+};
+
+// Bridges a data-driven Scene::World + Resource::AssetManager to the forward
+// Renderer. Resolves built-in and glTF-imported meshes, PBR material resources
+// and normal-map textures into GPU resources, then assembles a render frame
+// from Transform / Camera / MeshRenderer / Light components.
+class SceneRenderer
+{
+public:
+    static Resource::AssetId BuiltinMeshId(const char* name);
+
+    bool Initialize(
+        RHI::RHIDevice& device,
+        RHI::RHICommandQueue& queue,
+        RHI::RHIFence& fence,
+        Renderer& renderer,
+        Resource::AssetManager& assets,
+        RHI::RHIFormat colorFormat);
+    void Shutdown();
+    bool IsInitialized() const noexcept { return m_initialized; }
+
+    bool SyncWorld(const Scene::World& world);
+    bool BuildFrame(Scene::World& world, SceneFrameData& out);
+
+    std::size_t GetUploadedMeshCount() const noexcept { return m_importedMeshes.size(); }
+    std::size_t GetUploadedMaterialCount() const noexcept { return m_materials.size(); }
+
+private:
+    const Mesh* ResolveMesh(Resource::AssetId id);
+    const PBRMaterial* ResolveMaterial(Resource::AssetId id);
+    const Texture2D* ResolveNormalTexture(Resource::AssetId id);
+    bool UploadImportedMesh(Resource::AssetId id);
+
+    RHI::RHIDevice* m_device = nullptr;
+    RHI::RHICommandQueue* m_queue = nullptr;
+    RHI::RHIFence* m_fence = nullptr;
+    Renderer* m_renderer = nullptr;
+    Resource::AssetManager* m_assets = nullptr;
+    RHI::RHIFormat m_colorFormat = RHI::RHIFormat::R8G8B8A8_UNORM;
+    bool m_initialized = false;
+
+    std::unordered_map<Resource::AssetId, std::unique_ptr<Mesh>> m_importedMeshes;
+    std::unordered_map<Resource::AssetId, std::unique_ptr<PBRMaterial>> m_materials;
+    std::unordered_map<Resource::AssetId, std::unique_ptr<Texture2D>> m_textures;
+    std::unordered_set<Resource::AssetId> m_failedMeshes;
+};
+
+} // namespace Aether::Renderer

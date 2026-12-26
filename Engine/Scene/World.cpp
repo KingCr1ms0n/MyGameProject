@@ -1,6 +1,9 @@
 #include "Scene/World.h"
 
 #include <cassert>
+#include <unordered_set>
+
+#include "Scene/Component/TransformComponent.h"
 
 namespace Aether::Scene
 {
@@ -73,11 +76,26 @@ bool World::DestroyEntity(EntityId id)
         return false;
     }
 
+    for (auto& pool : m_componentPools)
+    {
+        pool.second->OnEntityDestroyed(id);
+    }
+
     Slot& slot = m_slots[id.GetIndex()];
     slot.Alive = false;
     slot.Name.clear();
     ++slot.Generation;
     --m_aliveCount;
+
+    // Detach surviving children so they do not keep a stale parent handle.
+    ForEachComponent<TransformComponent>([id](EntityId, TransformComponent& transform)
+    {
+        if (transform.Parent == id)
+        {
+            transform.Parent = EntityId::Invalid();
+            transform.MarkDirty();
+        }
+    });
 
     // Generation 0 is reserved for Invalid(), so exhausted slots are retired.
     if (slot.Generation != 0)
@@ -147,6 +165,10 @@ void World::Reserve(std::size_t capacity)
 
 void World::Clear() noexcept
 {
+    for (auto& pool : m_componentPools)
+    {
+        pool.second->Clear();
+    }
     m_freeList.clear();
     // Reverse order makes the next CreateEntity start from slot 0 again.
     for (std::size_t i = m_slots.size(); i-- > 0;)
@@ -174,12 +196,100 @@ std::vector<Entity> World::GetEntities()
     return entities;
 }
 
+std::vector<Entity> World::GetEntities() const
+{
+    std::vector<Entity> entities;
+    entities.reserve(m_aliveCount);
+    ForEachEntityId([this, &entities](EntityId id)
+    {
+        entities.emplace_back(const_cast<World*>(this), id);
+    });
+    return entities;
+}
+
 std::vector<EntityId> World::GetEntityIds() const
 {
     std::vector<EntityId> ids;
     ids.reserve(m_aliveCount);
     ForEachEntityId([&ids](EntityId id) { ids.push_back(id); });
     return ids;
+}
+
+bool World::WouldCreateCycle(EntityId child, EntityId parent) const noexcept
+{
+    EntityId current = parent;
+    while (current.IsValid())
+    {
+        if (current == child)
+        {
+            return true;
+        }
+        const TransformComponent* transform = GetComponent<TransformComponent>(current);
+        current = transform ? transform->Parent : EntityId::Invalid();
+    }
+    return false;
+}
+
+bool World::SetParent(EntityId child, EntityId parent) noexcept
+{
+    if (!IsAlive(child))
+    {
+        return false;
+    }
+    if (parent.IsValid() && (!IsAlive(parent) || WouldCreateCycle(child, parent)))
+    {
+        return false;
+    }
+    TransformComponent* existing = GetComponent<TransformComponent>(child);
+    TransformComponent& transform = existing
+        ? *existing : GetPool<TransformComponent>().Add(child);
+    transform.Parent = parent;
+    transform.MarkDirty();
+    return true;
+}
+
+EntityId World::GetParent(EntityId child) const noexcept
+{
+    const TransformComponent* transform = GetComponent<TransformComponent>(child);
+    return transform ? transform->Parent : EntityId::Invalid();
+}
+
+void World::UpdateTransformRecursive(EntityId id, std::unordered_set<uint32_t>& visiting) noexcept
+{
+    TransformComponent* transform = GetComponent<TransformComponent>(id);
+    if (!transform || !visiting.insert(id.GetIndex()).second)
+    {
+        return;
+    }
+    const EntityId parent = transform->Parent;
+    if (parent.IsValid() && IsAlive(parent) && HasComponent<TransformComponent>(parent))
+    {
+        UpdateTransformRecursive(parent, visiting);
+        const TransformComponent* parentTransform = GetComponent<TransformComponent>(parent);
+        transform->WorldMatrix = transform->LocalMatrix * parentTransform->WorldMatrix;
+    }
+    else
+    {
+        transform->WorldMatrix = transform->LocalMatrix;
+    }
+    transform->WorldDirty = false;
+    visiting.erase(id.GetIndex());
+}
+
+void World::UpdateTransforms() noexcept
+{
+    ForEachComponent<TransformComponent>([](EntityId, TransformComponent& transform)
+    {
+        transform.RefreshLocal();
+    });
+    std::unordered_set<uint32_t> visiting;
+    ForEachEntityId([this, &visiting](EntityId id)
+    {
+        if (HasComponent<TransformComponent>(id))
+        {
+            UpdateTransformRecursive(id, visiting);
+        }
+    });
 }
 
 } // namespace Aether::Scene

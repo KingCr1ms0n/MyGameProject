@@ -204,6 +204,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Shadow/PointLightShadowMap.cpp
     Engine/Renderer/Shadow/ContactShadow.cpp
     Engine/Renderer/Scene/Camera.cpp
+    Engine/Renderer/Scene/SceneRenderer.cpp
     Engine/Renderer/Renderer.cpp
 )
 
@@ -218,6 +219,8 @@ target_link_libraries(AetherRenderer
         AetherCore
         AetherPlatform
         AetherRHI
+        AetherResource
+        AetherScene
 )
 
 target_compile_definitions(AetherRenderer
@@ -243,10 +246,70 @@ if(DXC_COMPILER_DLL)
 endif()
 
 # -----------------------------------------------------------------------------
+# Pinned third-party source dependencies (Stage 6)
+#   Assimp 5.4.3       (BSD-3-Clause): glTF 2.0 importer only
+#   DirectXTex sept2023 (MIT):         image decode / conversion only
+# Suppress third-party compiler warnings without weakening engine /W4.
+# -----------------------------------------------------------------------------
+set(AETHER_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W0")
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
+set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_IGNORE_GIT_HASH ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ZLIB ON CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/assimp-5.4.3)
+
+set(BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(BUILD_SAMPLE OFF CACHE BOOL "" FORCE)
+set(BUILD_DX11 OFF CACHE BOOL "" FORCE)
+set(BUILD_DX12 OFF CACHE BOOL "" FORCE)
+set(BC_USE_OPENMP OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/DirectXTex-sept2023)
+
+set(CMAKE_CXX_FLAGS "${AETHER_SAVED_CXX_FLAGS}")
+unset(AETHER_SAVED_CXX_FLAGS)
+
+# -----------------------------------------------------------------------------
+# AetherResource: Asset ID / Manager, glTF + texture import, material resource
+# -----------------------------------------------------------------------------
+add_library(AetherResource STATIC
+    Engine/Resource/Asset/AssetId.cpp
+    Engine/Resource/Asset/AssetTypes.cpp
+    Engine/Resource/Asset/AssetManager.cpp
+    Engine/Resource/Import/GLTFImporter.cpp
+    Engine/Resource/Import/TextureImporter.cpp
+    Engine/Resource/Import/DefaultImporters.cpp
+    Engine/Resource/Material/MaterialResource.cpp
+)
+
+target_include_directories(AetherResource
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/assimp-5.4.3/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/DirectXTex-sept2023/DirectXTex
+)
+
+target_link_libraries(AetherResource
+    PUBLIC
+        AetherCore
+    PRIVATE
+        assimp
+        DirectXTex
+)
+
+# -----------------------------------------------------------------------------
 # AetherScene: Stage 6 world / entity / component infrastructure
 # -----------------------------------------------------------------------------
 add_library(AetherScene STATIC
     Engine/Scene/World.cpp
+    Engine/Scene/Serialization/Json.cpp
+    Engine/Scene/Serialization/SceneSerializer.cpp
 )
 
 target_include_directories(AetherScene
@@ -256,6 +319,7 @@ target_include_directories(AetherScene
 target_link_libraries(AetherScene
     PUBLIC
         AetherCore
+        AetherResource
 )
 
 # -----------------------------------------------------------------------------
@@ -301,12 +365,14 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/CoreTests.cpp
         Tests/UnitTests/MathTests.cpp
         Tests/UnitTests/SceneTests.cpp
+        Tests/UnitTests/Stage6SceneTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
         PRIVATE
             AetherCore
             AetherPlatform
+            AetherResource
             AetherScene
             GTest::gtest_main
     )
@@ -324,6 +390,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/CascadeShadowMapTest.cpp
         Tests/IntegrationTests/PointLightShadowTest.cpp
         Tests/IntegrationTests/ContactShadowTest.cpp
+        Tests/IntegrationTests/Stage6SceneIntegrationTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
@@ -332,6 +399,7 @@ if(AETHER_BUILD_TESTS)
             AetherPlatform
             AetherRHI
             AetherRenderer
+            AetherResource
             AetherScene
             GTest::gtest_main
     )

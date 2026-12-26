@@ -36,7 +36,9 @@ Temp/
 
 # Downloaded archives
 *.zip
+*.tar.gz
 ThirdParty/*.zip
+ThirdParty/*.tar.gz
 
 # Generated assets
 Generated/
