@@ -67,8 +67,36 @@ float4 DeferredLightingPS(FullscreenVSOut input) : SV_TARGET0
     const float3 dirL = normalize(-g_LightDirection.xyz);
     const float viewDepth = dot(
         worldPos - g_CameraPosition.xyz, normalize(g_CameraForward.xyz));
+
+    // Reconstruct a geometric normal from neighbouring depth samples so the
+    // shadow normal offset follows the flat wall/column geometry rather than
+    // the normal-mapped brick and stone relief.
+    const int2 maxPixel = int2(viewport) - int2(1, 1);
+    const int2 rightPixel = min(pixel + int2(1, 0), maxPixel);
+    const int2 upPixel = min(pixel + int2(0, 1), maxPixel);
+    const float depthRight = g_Depth.Load(int3(rightPixel, 0)).r;
+    const float depthUp = g_Depth.Load(int3(upPixel, 0)).r;
+    float3 geomN = N;
+    if (depthRight < 0.999999f && depthUp < 0.999999f)
+    {
+        const float3 worldRight = ReconstructWorldPosition(
+            PixelToNdc(rightPixel, viewport), depthRight);
+        const float3 worldUp = ReconstructWorldPosition(
+            PixelToNdc(upPixel, viewport), depthUp);
+        const float3 faceN = cross(worldRight - worldPos, worldUp - worldPos);
+        const float faceLen = length(faceN);
+        if (faceLen > 1e-6f)
+        {
+            geomN = faceN / faceLen;
+            if (dot(geomN, N) < 0.0f)
+            {
+                geomN = -geomN;
+            }
+        }
+    }
+
     const float directionalShadow =
-        ComputeDirectionalShadow(worldPos, N, viewDepth);
+        ComputeDirectionalShadow(worldPos, geomN, dirL, viewDepth);
     const float contactShadow =
         ComputeContactShadow(input.Position.xy, N, dirL);
     float3 direct = EvaluateLight(

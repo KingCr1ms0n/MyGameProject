@@ -103,8 +103,10 @@ void ManorScene::BuildFrame(ManorFrameData& out) const
         out.Items.push_back(item);
     }
 
-    // Warm afternoon sun hitting the front facade (travel direction).
-    out.LightDirection = { -0.45f, -0.62f, 0.64f, 0.0f };
+    // Low warm sun hitting the front facade (travel direction), matching the
+    // glTF manor so deep roof overhangs cast eave shadows without blacking out
+    // the full facade.
+    out.LightDirection = { -0.759f, -0.375f, 0.532f, 0.0f };
     out.LightColor = { 2.00f, 1.75f, 1.40f, 0.0f };
     out.AmbientLight = { 0.05f, 0.05f, 0.06f, 0.0f };
 

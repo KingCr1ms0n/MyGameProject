@@ -119,7 +119,7 @@ struct Stage8ManorHarness
 
         UploadFence = Device->CreateFence();
         EnvironmentMap::SkyParams skyParams{};
-        skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
+        skyParams.SunDirection = { 0.759f, 0.375f, -0.532f };
         const std::vector<uint16_t> skyPixels =
             EnvironmentMap::CreateProceduralSky(128, skyParams);
         if (!UploadFence || !Sky.Initialize(*Device, *Context.GetQueue(), *UploadFence,
@@ -298,6 +298,56 @@ TEST(Stage8ManorFullSceneTest, ManorRendersWithAnimationPhysicsAndSpatialAudio)
     }
     EXPECT_GT(brightWarm, 200u);
     EXPECT_GT(CountDifferentPixels(first, later), 50u);
+
+    harness.Shutdown();
+}
+
+TEST(Stage8ManorFullSceneTest, DirectionalShadowsPreserveLargeFacadeVisibility)
+{
+    Stage8ManorHarness harness;
+    ASSERT_TRUE(harness.Initialize());
+    ASSERT_TRUE(harness.LoadSceneFile());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    CascadeShadowMapConfig config;
+    config.CascadeCount = 4;
+    config.Resolution = 2048;
+    config.MaxDistance = 48.0f;
+    config.NormalBiasTexels = 1.5f;
+    config.DepthBiasTexels = 2.5f;
+    config.ShadowStrength = 0.65f;
+    harness.EngineRenderer.SetCascadeShadowConfig(config);
+    harness.EngineRenderer.SetCascadeShadowsEnabled(true);
+
+    const PixelImage withShadows = harness.Render();
+    harness.EngineRenderer.SetCascadeShadowsEnabled(false);
+    const PixelImage withoutShadows = harness.Render();
+
+    // Large architectural facades must not collapse into self-shadowing:
+    // their mean luminance should stay close to the unshadowed reference while
+    // real occluders (roof overhang, columns, window trim) still cast shadows.
+    uint64_t sumOn = 0, sumOff = 0;
+    uint32_t darkenedPixels = 0;
+    constexpr uint32_t x0 = 64u, x1 = 192u, y0 = 64u, y1 = 192u;
+    for (uint32_t y = y0; y < y1; ++y)
+    {
+        for (uint32_t x = x0; x < x1; ++x)
+        {
+            const uint32_t on = withShadows.At(x, y).R;
+            const uint32_t off = withoutShadows.At(x, y).R;
+            sumOn += on;
+            sumOff += off;
+            if (off > 80 && on + 30 < off) ++darkenedPixels;
+        }
+    }
+    const float meanOn = static_cast<float>(sumOn) / ((x1 - x0) * (y1 - y0));
+    const float meanOff = static_cast<float>(sumOff) / ((x1 - x0) * (y1 - y0));
+    EXPECT_GT(meanOn / meanOff, 0.75f)
+        << "Directional shadows must not black out the manor facade (on=" << meanOn
+        << ", off=" << meanOff << ")";
+    EXPECT_GT(darkenedPixels, 200u)
+        << "Directional shadows should still cast visible occlusion on the manor";
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
 
     harness.Shutdown();
 }

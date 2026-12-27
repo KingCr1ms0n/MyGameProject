@@ -44,6 +44,11 @@ struct FrameConstants
     Math::Vector4 CameraForward;
     Math::Vector4 CascadeBlend;  // x = blend fraction (0 disables),
                                  // y/z/w = blend half-widths for splits 0/1/2
+    // Per-cascade world footprint for scale-aware shadow bias:
+    // x = world units per shadow texel, y = orthographic depth range.
+    Math::Vector4 CascadeTexelInfo[4];
+    Math::Vector4 CascadeBiasParams; // x = normal offset (texels),
+                                     // y = depth bias (texels)
     // Point Light Shadow cube maps (Stage 5). PointShadowParams:
     // x = active shadow light count (0 disables), y = normalized depth bias,
     // z = world normal bias, w = PCF step in UV space (PCFRadius / resolution).
@@ -60,7 +65,7 @@ struct FrameConstants
     Math::Vector4 ContactShadowParams;
     Math::Vector4 ContactShadowViewport;
 };
-static_assert(sizeof(FrameConstants) == 2144, "FrameConstants layout mismatch");
+static_assert(sizeof(FrameConstants) == 2224, "FrameConstants layout mismatch");
 
 struct ObjectConstants
 {

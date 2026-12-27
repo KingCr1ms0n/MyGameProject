@@ -43,6 +43,11 @@ cbuffer FrameConstants : register(b0)
     float4 g_CameraForward;  // xyz = normalized camera forward
     float4 g_CascadeBlend;   // x = blend fraction (0 = hard switch),
                              // y/z/w = blend zone half-widths for splits 0/1/2
+    float4 g_CascadeTexelInfo[MAX_CASCADES]; // x = world units per shadow texel,
+                                             // y = orthographic depth range
+    float4 g_CascadeBiasParams; // x = normal offset in texels,
+                                // y = depth bias in texels,
+                                // z = directional shadow strength
     float4 g_PointShadowParams; // x = active shadow light count (0 = disabled),
                                 // y = normalized depth bias, z = world normal bias,
                                 // w = PCF step in UV space (PCFRadius / face resolution)
@@ -260,11 +265,40 @@ row_major float4x4 GetCascadeViewProjection(uint index)
     return vp;
 }
 
+float4 GetCascadeTexelInfo(uint index)
+{
+    float4 info = float4(0.001f, 1.0f, 0.0f, 0.0f);
+    [unroll]
+    for (uint c = 0; c < MAX_CASCADES; ++c)
+    {
+        if (c == index)
+        {
+            info = g_CascadeTexelInfo[c];
+        }
+    }
+    return info;
+}
+
 // 3x3 tap hardware-PCF lookup in one cascade slice (16 depth comparisons).
+// Both the normal offset and the depth bias scale with this cascade's world
+// texel footprint: large architectural facades need a larger offset in the
+// far cascades, while near cascades keep tight contact shadows. The offset
+// uses the geometric normal (not the normal-mapped shading normal) so relief
+// detail never pulls the lookup point back into the wall it is shading.
 float SampleCascadeShadow(
-    uint cascade, float3 biasedWorldPos, float depthBias)
+    uint cascade, float3 worldPos, float3 geomN, float3 dirL)
 {
     const row_major float4x4 cascadeVP = GetCascadeViewProjection(cascade);
+    const float4 info = GetCascadeTexelInfo(cascade);
+    const float worldPerTexel = max(info.x, 1e-4f);
+    const float depthRange = max(info.y, 1e-3f);
+
+    const float ndl = clamp(dot(geomN, dirL), 0.35f, 1.0f);
+    const float normalOffset = min(
+        max(g_CascadeParams.z, worldPerTexel * g_CascadeBiasParams.x) / ndl,
+        worldPerTexel * 8.0f);
+    const float3 biasedWorldPos = worldPos + geomN * normalOffset;
+
     const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), cascadeVP);
     const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
     const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
@@ -274,6 +308,9 @@ float SampleCascadeShadow(
         return 1.0f;
     }
 
+    const float depthBias = max(
+        g_CascadeParams.y,
+        g_CascadeBiasParams.y * worldPerTexel / depthRange);
     const float compareDepth = ndc.z - depthBias;
     const float step = g_ShadowParams.z * g_CascadeParams.w;
     float visibility = 0.0f;
@@ -300,7 +337,12 @@ float SampleCascadeShadow(
 // removing the visibility pop otherwise visible at cascade boundaries. Pixels
 // beyond the last split are unshadowed. Otherwise the single directional
 // shadow map (g_ShadowMap) is used for backward compatibility.
-float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
+float ApplyShadowStrength(float visibility)
+{
+    return lerp(1.0f, visibility, clamp(g_CascadeBiasParams.z, 0.0f, 1.0f));
+}
+
+float ComputeDirectionalShadow(float3 worldPos, float3 geomN, float3 dirL, float viewDepth)
 {
     const uint cascadeCount = (uint)max(g_CascadeParams.x, 0.0f);
     if (cascadeCount > 0u)
@@ -309,9 +351,6 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
         {
             return 1.0f;
         }
-
-        const float3 biasedWorldPos = worldPos + N * g_CascadeParams.z;
-        const float depthBias = g_CascadeParams.y;
 
         // Blend zones are non-overlapping (half-width <= 25% of cascade span),
         // so at most one internal boundary matches viewDepth.
@@ -335,10 +374,10 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
             const float split = GetCascadeSplit(blendBoundary);
             const float width = GetCascadeBlendWidth(blendBoundary);
             const float t = smoothstep(split - width, split + width, viewDepth);
-            return lerp(
-                SampleCascadeShadow(blendBoundary, biasedWorldPos, depthBias),
-                SampleCascadeShadow(blendBoundary + 1u, biasedWorldPos, depthBias),
-                t);
+            return ApplyShadowStrength(lerp(
+                SampleCascadeShadow(blendBoundary, worldPos, geomN, dirL),
+                SampleCascadeShadow(blendBoundary + 1u, worldPos, geomN, dirL),
+                t));
         }
 
         uint cascade = cascadeCount;
@@ -355,7 +394,8 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
         {
             return 1.0f;
         }
-        return SampleCascadeShadow(cascade, biasedWorldPos, depthBias);
+        return ApplyShadowStrength(
+            SampleCascadeShadow(cascade, worldPos, geomN, dirL));
     }
 
     if (g_ShadowParams.w <= 0.0f)
@@ -363,7 +403,7 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
         return 1.0f;
     }
 
-    const float3 biasedWorldPos = worldPos + N * g_ShadowParams.y;
+    const float3 biasedWorldPos = worldPos + geomN * g_ShadowParams.y;
     const float4 shadowClip = mul(float4(biasedWorldPos, 1.0f), g_ShadowViewProjection);
     const float3 ndc = shadowClip.xyz / max(shadowClip.w, 1e-5f);
     const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
@@ -386,7 +426,7 @@ float ComputeDirectionalShadow(float3 worldPos, float3 N, float viewDepth)
                 g_ShadowSampler, uv + float2(x, y) * step, compareDepth);
         }
     }
-    return visibility / 9.0f;
+    return ApplyShadowStrength(visibility / 9.0f);
 }
 
 // DirectX cubemap face index for a direction vector (tie-break X, Y, Z).
@@ -594,8 +634,10 @@ float4 PSMain(PSInput input) : SV_TARGET
     const float3 dirL = normalize(-g_LightDirection.xyz);
     const float viewDepth = dot(
         input.WorldPos - g_CameraPosition.xyz, normalize(g_CameraForward.xyz));
+    // Shadow offset uses the geometric normal so normal-mapped brick and
+    // stone relief cannot pull the lookup point into the wall itself.
     const float directionalShadow =
-        ComputeDirectionalShadow(input.WorldPos, N, viewDepth);
+        ComputeDirectionalShadow(input.WorldPos, input.Normal, dirL, viewDepth);
     const float contactShadow =
         ComputeContactShadow(input.Position.xy, input.Normal, dirL);
     float3 direct = EvaluateLight(

@@ -96,16 +96,17 @@ protected:
             return false;
         }
         Aether::Renderer::CascadeShadowMapConfig cascadeConfig;
-        cascadeConfig.CascadeCount = 3;
-        cascadeConfig.Resolution = 1024;
-        cascadeConfig.MaxDistance = 24.0f;
+        cascadeConfig.CascadeCount = 4;
+        cascadeConfig.Resolution = 2048;
+        cascadeConfig.MaxDistance = 48.0f;
+        cascadeConfig.NormalBiasTexels = 1.5f;
+        cascadeConfig.DepthBiasTexels = 2.5f;
+        cascadeConfig.ShadowStrength = 0.65f;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
-        // Large architectural facades suffer from directional shadow-map
-        // self-shadowing at this scale; the manor relies on point-light
-        // shadows, contact shadows, SSAO and IBL instead.
-        const bool stage6 = m_mode == SceneMode::Stage6Demo;
-        m_renderer.SetCascadeShadowsEnabled(stage6);
-        m_renderer.SetShadowsEnabled(stage6);
+        // Scale-aware CSM bias and geometric-normal offsets allow directional
+        // shadows on the large manor facades without self-shadowing.
+        m_renderer.SetCascadeShadowsEnabled(true);
+        m_renderer.SetShadowsEnabled(false);
 
         Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;
@@ -142,7 +143,7 @@ protected:
 
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
-        skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
+        skyParams.SunDirection = { 0.759f, 0.375f, -0.532f };
         skyParams.SkyIntensity = 0.58f;
         skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =

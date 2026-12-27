@@ -485,6 +485,16 @@ void Renderer::WriteFrameConstants(
             m_cascadeFrame.BlendWidths[1],
             m_cascadeFrame.BlendWidths[2] }
         : Math::Vector4::Zero();
+    for (uint32_t cascade = 0; cascade < kMaxCascadeCount; ++cascade)
+    {
+        constants.CascadeTexelInfo[cascade] = {
+            m_cascadeFrame.WorldPerTexel[cascade],
+            m_cascadeFrame.DepthRanges[cascade], 0.0f, 0.0f };
+    }
+    constants.CascadeBiasParams = {
+        m_cascadeShadowMap.GetConfig().NormalBiasTexels,
+        m_cascadeShadowMap.GetConfig().DepthBiasTexels,
+        m_cascadeShadowMap.GetConfig().ShadowStrength, 0.0f };
 
     if (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
         m_pointShadowFrame.Count > 0u)

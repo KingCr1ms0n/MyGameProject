@@ -89,7 +89,7 @@ struct GLTFManorHarness
         }
         UploadFence = Device->CreateFence();
         EnvironmentMap::SkyParams skyParams{};
-        skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
+        skyParams.SunDirection = { 0.759f, 0.375f, -0.532f };
         const std::vector<uint16_t> skyPixels =
             EnvironmentMap::CreateProceduralSky(128, skyParams);
         if (!UploadFence || !Sky.Initialize(*Device, *Context.GetQueue(), *UploadFence,

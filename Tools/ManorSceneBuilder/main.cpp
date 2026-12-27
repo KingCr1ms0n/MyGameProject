@@ -107,9 +107,12 @@ int main(int argc, char** argv)
     world.AddComponent<Scene::CameraComponent>(camera.GetId());
     world.AddComponent<Scene::AudioListenerComponent>(camera.GetId());
 
-    // Warm afternoon sun matching the procedural manor's light direction.
+    // Low warm sun: the manor roof has a deep overhang, so a steep noon
+    // angle would bury the entire facade in shadow. This travel direction
+    // (-0.759, -0.375, 0.532) rakes across the front facade from the side,
+    // clearing the deep overhang while leaving crisp eave and column shadows.
     Scene::Entity sun = AddEntity(
-        world, "SunLight", { 0.0f, 0.0f, 0.0f }, { 0.6683f, -0.6109f, 0.0f });
+        world, "SunLight", { 0.0f, 0.0f, 0.0f }, { 0.384f, -0.960f, 0.0f });
     Scene::LightComponent sunLight;
     sunLight.LightType = Scene::LightComponent::Type::Directional;
     sunLight.Color = { 1.00f, 0.86f, 0.66f };

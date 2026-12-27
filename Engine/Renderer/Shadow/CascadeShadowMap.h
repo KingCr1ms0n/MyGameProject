@@ -40,8 +40,19 @@ struct CascadeShadowMapConfig
     float SplitLambda = 0.6f;
     int32_t DepthBias = 1;
     float SlopeScaledDepthBias = 2.0f;
+    // Minimum (legacy) biases in normalized depth and world units.
     float DepthBiasNormalized = 0.0008f;
     float NormalBias = 0.025f;
+    // Scale-aware biases: per-cascade world texel footprint multiplied by
+    // these counts (and divided by the light incidence angle for the normal
+    // offset). This keeps large architectural facades free of self-shadowing
+    // even when a far cascade spans tens of metres, without detaching nearby
+    // contact shadows.
+    float NormalBiasTexels = 1.5f;
+    float DepthBiasTexels = 2.5f;
+    // Visibility blend for directional shadows: 1 = full occlusion, lower
+    // values soften deep overhang shadows on large architectural facades.
+    float ShadowStrength = 1.0f;
     float PCFRadius = 1.25f; // in shadow texels
     // Fraction of each cascade's depth span used as the half-width of the
     // blend zone on both sides of its split. 0 = hard switch (no blending);
@@ -60,6 +71,12 @@ struct CascadeShadowFrameData
     // BlendWidths[b] is the half-width of the transition zone around
     // Splits[b] (b = 0 .. Count-2); unused entries are 0.
     std::array<float, kMaxCascadeCount> BlendWidths{};
+    // World-space size of one shadow texel for each cascade (2 * radius /
+    // resolution), used by the lighting shader to scale the normal/depth bias.
+    std::array<float, kMaxCascadeCount> WorldPerTexel{};
+    // Orthographic light-space depth range (far - near) for each cascade,
+    // used to convert a world-space depth bias into normalized depth.
+    std::array<float, kMaxCascadeCount> DepthRanges{};
 };
 
 // Owns a D32_FLOAT Texture2DArray with one slice per directional light cascade,

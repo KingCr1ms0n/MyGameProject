@@ -176,6 +176,7 @@ CascadeShadowFrameData CascadeShadowMap::BuildCascades(
         // Snap the light-space center to texel boundaries to reduce shimmering
         // when the camera or light direction moves slightly.
         const float worldPerTexel = (2.0f * radius) / resolution;
+        frame.WorldPerTexel[cascade] = worldPerTexel;
         const Vector3 centerLS = view.TransformPoint(center);
         const float snappedX = std::round(centerLS.X / worldPerTexel) * worldPerTexel;
         const float snappedY = std::round(centerLS.Y / worldPerTexel) * worldPerTexel;
@@ -184,8 +185,11 @@ CascadeShadowFrameData CascadeShadowMap::BuildCascades(
         eye += xAxis * (centerLS.X - snappedX) + yAxis * (centerLS.Y - snappedY);
         view = Matrix4x4::LookAtLH(eye, center, lightUp);
 
+        const float nearPlane = 0.1f;
+        const float farPlane = distance + radius + 2.0f;
         const Matrix4x4 projection = Matrix4x4::OrthographicLH(
-            2.0f * radius, 2.0f * radius, 0.1f, distance + radius + 2.0f);
+            2.0f * radius, 2.0f * radius, nearPlane, farPlane);
+        frame.DepthRanges[cascade] = farPlane - nearPlane;
         frame.ViewProjections[cascade] = view * projection;
     }
 
