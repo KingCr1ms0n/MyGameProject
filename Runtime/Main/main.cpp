@@ -1,14 +1,18 @@
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "Audio/AudioSystem.h"
 #include "Core/Application/Application.h"
 #include "Core/Logging/Log.h"
+#include "Game/GameConfig.h"
+#include "Game/GameProject.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
 #include "RHI/RHIFence.h"
@@ -23,33 +27,62 @@
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
+#include "Scripting/ScriptRuntime.h"
 
 namespace
 {
 
+using namespace Aether;
+
 constexpr float kClearColor[4] = { 0.04f, 0.06f, 0.10f, 1.0f };
 
-enum class SceneMode
+struct LaunchOptions
 {
-    GltfManor,
-    ProceduralManor,
-    Stage6Demo
+    Game::GameProject Project;
+    bool HasProject = false;
+    std::filesystem::path ContentOverride;
+    std::filesystem::path ShaderOverride;
+    std::filesystem::path SceneOverride;
+    std::vector<std::filesystem::path> ScriptOverrides;
+    bool NoScripts = false;
+    bool LegacyProcedural = false;
+    bool LegacyStage6 = false;
+    std::string CommandLine;
 };
 
-SceneMode ParseSceneMode(const std::string& args)
+std::vector<std::string> SplitCommandLine(std::string_view commandLine)
 {
-    if (args.find("--scene=stage6") != std::string::npos)
+    std::vector<std::string> tokens;
+    std::string current;
+    bool inQuotes = false;
+    bool skipFirst = true;
+    for (char c : commandLine)
     {
-        return SceneMode::Stage6Demo;
+        if (c == '"')
+        {
+            inQuotes = !inQuotes;
+            continue;
+        }
+        if (!inQuotes && (c == ' ' || c == '\t'))
+        {
+            if (!current.empty())
+            {
+                if (!skipFirst) tokens.push_back(current);
+                skipFirst = false;
+                current.clear();
+            }
+            continue;
+        }
+        current.push_back(c);
     }
-    if (args.find("--scene=procedural") != std::string::npos)
+    if (!current.empty() && !skipFirst)
     {
-        return SceneMode::ProceduralManor;
+        tokens.push_back(current);
     }
-    return SceneMode::GltfManor;
+    return tokens;
 }
 
-std::filesystem::path FindProjectRoot()
+std::filesystem::path FindLegacyProjectRoot()
 {
     const std::vector<std::filesystem::path> candidates = {
         std::filesystem::current_path(),
@@ -68,18 +101,87 @@ std::filesystem::path FindProjectRoot()
     return {};
 }
 
+std::wstring Utf8ToWide(std::string_view utf8)
+{
+    if (utf8.empty()) return L"AetherEngine Game";
+    const int length = MultiByteToWideChar(
+        CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (length <= 0) return L"AetherEngine Game";
+    std::wstring result(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), result.data(), length);
+    return result;
+}
+
+bool ParseLaunchOptions(
+    const std::string& commandLine,
+    const std::filesystem::path& exeDir,
+    LaunchOptions& options,
+    std::string& error)
+{
+    options.CommandLine = commandLine;
+    std::filesystem::path explicitProject;
+
+    for (const std::string& token : SplitCommandLine(commandLine))
+    {
+        if (token.rfind("--project=", 0) == 0)
+        {
+            explicitProject = token.substr(10);
+        }
+        else if (token.rfind("--content=", 0) == 0)
+        {
+            options.ContentOverride = token.substr(10);
+        }
+        else if (token.rfind("--shaders=", 0) == 0)
+        {
+            options.ShaderOverride = token.substr(10);
+        }
+        else if (token.rfind("--scene=", 0) == 0)
+        {
+            const std::string value = token.substr(8);
+            if (value == "procedural") options.LegacyProcedural = true;
+            else if (value == "stage6") options.LegacyStage6 = true;
+            else options.SceneOverride = value;
+        }
+        else if (token.rfind("--script=", 0) == 0)
+        {
+            options.ScriptOverrides.emplace_back(token.substr(9));
+        }
+        else if (token == "--no-scripts")
+        {
+            options.NoScripts = true;
+        }
+    }
+
+    if (explicitProject.empty() && !options.LegacyProcedural)
+    {
+        explicitProject = Game::GameProject::FindProjectFile(
+            std::filesystem::current_path(), exeDir);
+    }
+    if (!explicitProject.empty())
+    {
+        if (!Game::GameProject::LoadFromFile(explicitProject, options.Project, error))
+        {
+            return false;
+        }
+        options.HasProject = true;
+        options.Project.Settings.ApplyCommandLineOverrides(commandLine);
+        AETHER_LOG_INFO("Runtime", "Loaded game project '", options.Project.Name,
+            "' (v", options.Project.Version, ") from ", explicitProject.generic_string());
+    }
+    return true;
+}
+
 class RuntimeApplication : public Aether::Application
 {
 public:
-    explicit RuntimeApplication(SceneMode mode)
+    explicit RuntimeApplication(const LaunchOptions& options)
         : Application(
-            mode == SceneMode::Stage6Demo
-                ? L"AetherEngine Runtime - Stage 6 Data-Driven Scene"
-                : (mode == SceneMode::ProceduralManor
-                    ? L"AetherEngine Runtime - Procedural Manor Estate"
-                    : L"AetherEngine Runtime - Manor Estate (glTF 2.0 + Stage 8)"),
-            1280, 720)
-        , m_mode(mode)
+            options.HasProject
+                ? Utf8ToWide(options.Project.Settings.Window.Title)
+                : L"AetherEngine Runtime - Manor Estate (glTF 2.0 + Stage 8)",
+            options.HasProject ? options.Project.Settings.Window.Width : 1280,
+            options.HasProject ? options.Project.Settings.Window.Height : 720)
+        , m_options(options)
     {
     }
 
@@ -90,11 +192,31 @@ protected:
         {
             return false;
         }
+
+        // Packaged games carry their shaders next to the executable; redirect
+        // compile-time shader paths when such a directory exists.
+        std::filesystem::path shaderRoot = m_options.ShaderOverride;
+        if (shaderRoot.empty())
+        {
+            const auto exeDir = GetExecutableDirectory();
+            const auto projectShaderDir = m_options.HasProject
+                ? m_options.Project.ResolveShaderDirectory() : std::filesystem::path{};
+            shaderRoot = !projectShaderDir.empty() ? projectShaderDir : (exeDir / "Shaders");
+        }
+        if (std::filesystem::is_directory(shaderRoot))
+        {
+            m_renderer.SetShaderRoot(shaderRoot);
+            AETHER_LOG_INFO("Runtime", "Using relocatable shader root: ", shaderRoot.generic_string());
+        }
+
         if (!m_renderer.Initialize(GetDevice(), GetRHI(), AETHER_BASIC_SHADER_PATH))
         {
             AETHER_LOG_ERROR("Runtime", "Failed to initialize renderer");
             return false;
         }
+
+        const Game::RenderConfig& rc = m_options.HasProject
+            ? m_options.Project.Settings.Render : Game::RenderConfig{};
         Aether::Renderer::CascadeShadowMapConfig cascadeConfig;
         cascadeConfig.CascadeCount = 4;
         cascadeConfig.Resolution = 2048;
@@ -103,41 +225,39 @@ protected:
         cascadeConfig.DepthBiasTexels = 2.5f;
         cascadeConfig.ShadowStrength = 0.65f;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
-        // Scale-aware CSM bias and geometric-normal offsets allow directional
-        // shadows on the large manor facades without self-shadowing.
-        m_renderer.SetCascadeShadowsEnabled(true);
-        m_renderer.SetShadowsEnabled(false);
+        m_renderer.SetCascadeShadowsEnabled(rc.CascadeShadowsEnabled);
+        m_renderer.SetShadowsEnabled(rc.ShadowsEnabled && !rc.CascadeShadowsEnabled);
 
         Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;
         m_renderer.SetPointLightShadowConfig(pointShadowConfig);
-        m_renderer.SetPointLightShadowsEnabled(true);
+        m_renderer.SetPointLightShadowsEnabled(rc.PointLightShadowsEnabled);
 
         Aether::Renderer::ContactShadowConfig contactShadowConfig;
         contactShadowConfig.MaxRayDistance = 0.65f;
         contactShadowConfig.Strength = 0.65f;
         m_renderer.SetContactShadowConfig(contactShadowConfig);
-        m_renderer.SetContactShadowsEnabled(true);
+        m_renderer.SetContactShadowsEnabled(rc.ContactShadowsEnabled);
 
         Aether::Renderer::Stage7Config stage7Config;
-        stage7Config.DeferredEnabled = true;
-        stage7Config.HDREnabled = true;
-        stage7Config.SSAOEnabled = true;
+        stage7Config.DeferredEnabled = rc.DeferredEnabled;
+        stage7Config.HDREnabled = rc.HDREnabled;
+        stage7Config.SSAOEnabled = rc.SSAOEnabled;
         stage7Config.SSAORadius = 0.45f;
         stage7Config.SSAOStrength = 0.65f;
-        stage7Config.BloomEnabled = true;
+        stage7Config.BloomEnabled = rc.BloomEnabled;
         stage7Config.BloomThreshold = 0.5f;
         stage7Config.BloomIntensity = 0.25f;
         stage7Config.BloomScale = 0.5f;
-        stage7Config.ToneMappingEnabled = true;
+        stage7Config.ToneMappingEnabled = rc.ToneMappingEnabled;
         stage7Config.ToneMappingMode = 1; // ACES filmic
-        stage7Config.Exposure = 0.88f;
-        stage7Config.ColorGradingEnabled = true;
-        stage7Config.Contrast = 1.18f;
-        stage7Config.Saturation = 1.18f;
-        stage7Config.Temperature = 0.12f;
-        stage7Config.Gamma = 2.2f;
-        stage7Config.TAAEnabled = true;
+        stage7Config.Exposure = rc.Exposure;
+        stage7Config.ColorGradingEnabled = rc.ToneMappingEnabled;
+        stage7Config.Contrast = rc.Contrast;
+        stage7Config.Saturation = rc.Saturation;
+        stage7Config.Temperature = rc.Temperature;
+        stage7Config.Gamma = rc.Gamma;
+        stage7Config.TAAEnabled = rc.TAAEnabled;
         stage7Config.TAABlend = 0.88f;
         m_renderer.SetStage7Config(stage7Config);
 
@@ -161,7 +281,7 @@ protected:
             return false;
         }
 
-        if (m_mode == SceneMode::ProceduralManor)
+        if (m_options.LegacyProcedural)
         {
             if (!m_manorScene.Initialize(
                     GetDevice(), *GetRHI().GetQueue(), *m_uploadFence, m_renderer,
@@ -182,24 +302,42 @@ protected:
             return true;
         }
 
-        const std::filesystem::path root = FindProjectRoot();
+        const std::filesystem::path root = m_options.HasProject
+            ? m_options.Project.RootDirectory : FindLegacyProjectRoot();
         if (root.empty())
         {
-            AETHER_LOG_ERROR("Runtime", "Cannot locate project Content directory");
+            AETHER_LOG_ERROR("Runtime", "Cannot locate game project or Content directory");
             return false;
         }
-        m_assets.SetRootDirectory(root / "Content");
-        m_audio.SetContentRoot(root / "Content");
+        const std::filesystem::path contentRoot = !m_options.ContentOverride.empty()
+            ? m_options.ContentOverride : (m_options.HasProject
+                ? m_options.Project.ResolveContentPath() : root / "Content");
+        m_assets.SetRootDirectory(contentRoot);
+        m_audio.SetContentRoot(contentRoot);
         Aether::Resource::RegisterDefaultImporters(m_assets);
 
-        const std::filesystem::path scenePath = root / (m_mode == SceneMode::GltfManor
-            ? "Content/Scenes/ManorEstate.scene.json"
-            : "Content/Scenes/Stage6Demo.scene.json");
+        std::filesystem::path scenePath;
+        if (!m_options.SceneOverride.empty())
+        {
+            scenePath = m_options.SceneOverride.is_absolute()
+                ? m_options.SceneOverride : (contentRoot / m_options.SceneOverride);
+        }
+        else if (m_options.HasProject)
+        {
+            scenePath = m_options.Project.ResolveSceneFile();
+        }
+        else
+        {
+            scenePath = root / (m_options.LegacyStage6
+                ? "Content/Scenes/Stage6Demo.scene.json"
+                : "Content/Scenes/ManorEstate.scene.json");
+        }
+
         std::string error;
         if (!Aether::Scene::Serialization::SceneSerializer::LoadFromFile(
                 m_world, &m_assets, scenePath, error))
         {
-            AETHER_LOG_ERROR("Runtime", "Failed to load scene: ", error);
+            AETHER_LOG_ERROR("Runtime", "Failed to load scene '", scenePath.string(), "': ", error);
             return false;
         }
 
@@ -229,6 +367,11 @@ protected:
             AETHER_LOG_ERROR("Runtime", "Failed to initialize physics system");
             return false;
         }
+        if (m_options.HasProject)
+        {
+            const Game::PhysicsConfig& pc = m_options.Project.Settings.Physics;
+            m_physics.SetGravity({ pc.GravityX, pc.GravityY, pc.GravityZ });
+        }
         AETHER_LOG_INFO("Runtime", "Stage 8 systems initialized: ",
             m_animations.GetControllerCount(), " animation controllers, ",
             m_animations.GetSkinnedMeshCount(), " skinned meshes, ",
@@ -251,21 +394,33 @@ protected:
             m_world.GetEntityCount(), " entities, ", m_assets.GetRecordCount(),
             " asset records, ", m_sceneRenderer.GetUploadedMeshCount(), " GPU meshes, ",
             m_sceneRenderer.GetUploadedMaterialCount(), " GPU materials (",
-            m_mode == SceneMode::GltfManor ? "real glTF manor" : "Stage 6 demo", ")");
-        AETHER_LOG_INFO("Runtime",
-            "AetherRuntime started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7 Modern Rendering)");
+            scenePath.generic_string(), ")");
+
+        if (!InitializeScripts())
+        {
+            return false;
+        }
+
+        AETHER_LOG_INFO("Runtime", "AetherRuntime started (",
+            (m_options.HasProject ? m_options.Project.Name : "StandaloneScene"),
+            ", GameProject -> Scene -> Stage 7/8 -> Lua 5.4)");
         return true;
+    }
+
+    void OnUpdate(float deltaTime) override
+    {
+        TickGame(deltaTime);
+        Aether::Application::OnUpdate(deltaTime);
     }
 
     void OnRender(float deltaTime) override
     {
-        m_elapsed += deltaTime;
         m_camera.SetAspect(
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
         m_camera.ApplyInput(GetInput(), deltaTime);
 
-        if (m_mode == SceneMode::ProceduralManor)
+        if (m_options.LegacyProcedural)
         {
             Aether::Renderer::ManorFrameData frame;
             m_manorScene.BuildFrame(frame);
@@ -283,26 +438,9 @@ protected:
             frame.LightDirection, frame.LightColor, frame.AmbientLight, frame.LocalLights);
     }
 
-    void UpdateStage8Systems(float deltaTime)
-    {
-        m_world.ForEachComponent<Aether::Scene::AudioListenerComponent>(
-            [this](Aether::Scene::EntityId id, const Aether::Scene::AudioListenerComponent& listener)
-        {
-            if (!listener.Active) return;
-            auto* transform = m_world.GetComponent<Aether::Scene::TransformComponent>(id);
-            if (!transform) return;
-            transform->UseCustomLocalMatrix = false;
-            transform->Position = m_camera.Position;
-            transform->Rotation = { m_camera.Pitch, m_camera.Yaw, 0.0f };
-            transform->RefreshLocal();
-        });
-        m_physics.Step(deltaTime, m_world);
-        m_animations.Tick(deltaTime, m_world);
-        m_audio.SyncWorld(m_world, m_camera.Position, m_camera.GetForwardVector());
-    }
-
     void OnShutdown() override
     {
+        m_scripts.Shutdown();
         m_audio.Shutdown();
         m_animations.Shutdown();
         m_physics.Shutdown();
@@ -315,14 +453,199 @@ protected:
         m_world.Clear();
         m_assets.Clear();
         AETHER_LOG_INFO("Runtime", "AetherRuntime stopped");
-        Application::OnShutdown();
+        Aether::Application::OnShutdown();
     }
 
 private:
+    static std::filesystem::path GetExecutableDirectory()
+    {
+        wchar_t buffer[MAX_PATH] = {};
+        const DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return {};
+        return std::filesystem::path(buffer).parent_path();
+    }
+
+    bool InitializeScripts()
+    {
+        if (m_options.NoScripts)
+        {
+            return true;
+        }
+        Scripting::ScriptBindings bindings;
+        bindings.Log = [](std::string_view message)
+        {
+            AETHER_LOG_INFO("Script", message);
+        };
+        bindings.GetConfig = [this](std::string_view key) -> std::string
+        {
+            if (!m_options.HasProject) return {};
+            const auto it = m_options.Project.Settings.Properties.find(std::string(key));
+            return it != m_options.Project.Settings.Properties.end() ? it->second : std::string{};
+        };
+        bindings.GetEntityCount = [this]() -> uint32_t
+        {
+            return static_cast<uint32_t>(m_world.GetEntityCount());
+        };
+        bindings.FindEntity = [this](std::string_view name, uint64_t& outId) -> bool
+        {
+            Scene::Entity entity = m_world.FindEntityByName(name);
+            if (!entity.IsValid()) return false;
+            outId = entity.GetId().GetValue();
+            return true;
+        };
+        auto toEntityId = [](uint64_t value) -> Scene::EntityId
+        {
+            return Scene::EntityId(
+                static_cast<uint32_t>(value & 0xFFFFFFFFull),
+                static_cast<uint32_t>(value >> 32));
+        };
+        bindings.GetPosition = [this, toEntityId](
+            uint64_t rawId, float& x, float& y, float& z) -> bool
+        {
+            const Scene::EntityId id = toEntityId(rawId);
+            if (!m_world.IsAlive(id)) return false;
+            const auto* transform = m_world.GetComponent<Scene::TransformComponent>(id);
+            if (!transform) return false;
+            x = transform->Position.X; y = transform->Position.Y; z = transform->Position.Z;
+            return true;
+        };
+        bindings.SetPosition = [this, toEntityId](
+            uint64_t rawId, float x, float y, float z) -> bool
+        {
+            const Scene::EntityId id = toEntityId(rawId);
+            if (!m_world.IsAlive(id)) return false;
+            auto* transform = m_world.GetComponent<Scene::TransformComponent>(id);
+            if (!transform) return false;
+            transform->UseCustomLocalMatrix = false;
+            transform->Position = { x, y, z };
+            transform->RefreshLocal();
+            m_world.UpdateTransforms();
+            return true;
+        };
+        bindings.GetRotation = [this, toEntityId](
+            uint64_t rawId, float& pitch, float& yaw, float& roll) -> bool
+        {
+            const Scene::EntityId id = toEntityId(rawId);
+            if (!m_world.IsAlive(id)) return false;
+            const auto* transform = m_world.GetComponent<Scene::TransformComponent>(id);
+            if (!transform) return false;
+            pitch = transform->Rotation.X; yaw = transform->Rotation.Y; roll = transform->Rotation.Z;
+            return true;
+        };
+        bindings.SetRotation = [this, toEntityId](
+            uint64_t rawId, float pitch, float yaw, float roll) -> bool
+        {
+            const Scene::EntityId id = toEntityId(rawId);
+            if (!m_world.IsAlive(id)) return false;
+            auto* transform = m_world.GetComponent<Scene::TransformComponent>(id);
+            if (!transform) return false;
+            transform->UseCustomLocalMatrix = false;
+            transform->Rotation = { pitch, yaw, roll };
+            transform->RefreshLocal();
+            m_world.UpdateTransforms();
+            return true;
+        };
+        bindings.ApplyImpulse = [this, toEntityId](
+            uint64_t rawId, float x, float y, float z) -> bool
+        {
+            return m_physics.ApplyImpulse(toEntityId(rawId), { x, y, z });
+        };
+        bindings.IsActionPressed = [this](std::string_view action) -> bool
+        {
+            const uint32_t code = m_options.HasProject
+                ? m_options.Project.Settings.Input.KeyCode(action)
+                : 0;
+            if (code == 0) return false;
+            if (code >= Game::InputActionMap::kMouseBase)
+            {
+                return GetInput().IsMouseButtonDown(code - Game::InputActionMap::kMouseBase);
+            }
+            return GetInput().IsKeyDown(code);
+        };
+        bindings.EmitEvent = [this](std::string_view name, std::string_view payload)
+        {
+            m_scripts.DispatchEvent(name, payload);
+        };
+
+        if (!m_scripts.Initialize(std::move(bindings)))
+        {
+            return false;
+        }
+
+        std::string error;
+        std::vector<std::filesystem::path> scripts;
+        if (m_options.HasProject)
+        {
+            for (const std::string& relative : m_options.Project.Scripts)
+            {
+                scripts.push_back(m_options.Project.ResolveScriptFile(relative));
+            }
+        }
+        for (const auto& script : m_options.ScriptOverrides)
+        {
+            scripts.push_back(script.is_absolute() ? script
+                : (m_options.HasProject ? m_options.Project.RootDirectory : GetExecutableDirectory()) / script);
+        }
+        for (const auto& script : scripts)
+        {
+            if (!m_scripts.LoadScript(script, error))
+            {
+                return false;
+            }
+        }
+        m_scripts.CallOnStart();
+        AETHER_LOG_INFO("Runtime", "Script runtime ready (", m_scripts.GetScriptCount(), " scripts)");
+        return true;
+    }
+
+    void TickGame(float deltaTime)
+    {
+        m_hotReloadTimer += deltaTime;
+        if (m_hotReloadTimer >= 0.5f)
+        {
+            m_hotReloadTimer = 0.0f;
+            std::string error;
+            m_scripts.ReloadChangedScripts(error);
+        }
+
+        const auto& input = m_options.HasProject
+            ? m_options.Project.Settings.Input : Game::InputActionMap{};
+        if (const uint32_t pauseKey = input.KeyCode("Pause");
+            pauseKey != 0 && GetInput().WasKeyPressed(pauseKey))
+        {
+            PostMessageW(GetWindow().GetHandle(), WM_CLOSE, 0, 0);
+            return;
+        }
+        if (const uint32_t interactKey = input.KeyCode("Interact");
+            interactKey != 0 && GetInput().WasKeyPressed(interactKey))
+        {
+            m_scripts.DispatchEvent("Interact", "pressed");
+        }
+        m_scripts.Tick(deltaTime);
+    }
+
+    void UpdateStage8Systems(float deltaTime)
+    {
+        m_world.ForEachComponent<Scene::AudioListenerComponent>(
+            [this](Scene::EntityId id, const Scene::AudioListenerComponent& listener)
+        {
+            if (!listener.Active) return;
+            auto* transform = m_world.GetComponent<Scene::TransformComponent>(id);
+            if (!transform) return;
+            transform->UseCustomLocalMatrix = false;
+            transform->Position = m_camera.Position;
+            transform->Rotation = { m_camera.Pitch, m_camera.Yaw, 0.0f };
+            transform->RefreshLocal();
+        });
+        m_physics.Step(deltaTime, m_world);
+        m_animations.Tick(deltaTime, m_world);
+        m_audio.SyncWorld(m_world, m_camera.Position, m_camera.GetForwardVector());
+    }
+
+    LaunchOptions m_options;
     // Owned for the whole application lifetime: AnimationSystem keeps a raw
     // pointer for per-frame skinned vertex uploads.
     std::unique_ptr<Aether::RHI::RHIFence> m_uploadFence;
-    SceneMode m_mode = SceneMode::GltfManor;
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;
     Aether::Renderer::EnvironmentMap m_environmentMap;
@@ -333,7 +656,8 @@ private:
     Aether::Physics::PhysicsWorld m_physics;
     Aether::Resource::AssetManager m_assets;
     Aether::Scene::World m_world;
-    float m_elapsed = 0.0f;
+    Aether::Scripting::ScriptRuntime m_scripts;
+    float m_hotReloadTimer = 0.0f;
 };
 
 } // namespace
@@ -342,6 +666,17 @@ int main()
 {
     AETHER_LOG_INFO("Runtime", "AetherEngine v0.1.0");
     const std::string args = GetCommandLineA();
-    RuntimeApplication app(ParseSceneMode(args));
+    char modulePath[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, modulePath, MAX_PATH);
+    const std::filesystem::path exeDir = std::filesystem::path(modulePath).parent_path();
+
+    LaunchOptions options;
+    std::string error;
+    if (!ParseLaunchOptions(args, exeDir, options, error))
+    {
+        AETHER_LOG_ERROR("Runtime", "Failed to parse game project: ", error);
+        return 1;
+    }
+    RuntimeApplication app(options);
     return app.Run();
 }

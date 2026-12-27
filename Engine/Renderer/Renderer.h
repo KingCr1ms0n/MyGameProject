@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -55,6 +56,7 @@ public:
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
     void WaitForGPU() { if (m_context) m_context->WaitForGPU(); }
+    void SetShaderRoot(const std::filesystem::path& root) { m_shaderCompiler.SetShaderRoot(root); }
 
     // RenderFrame renders into the swapchain back buffer using the renderer's
     // own depth buffer. RenderFrameToTarget renders into an explicit offscreen

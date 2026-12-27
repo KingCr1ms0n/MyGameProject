@@ -1,0 +1,89 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <string>
+#include <string_view>
+
+#include "Scene/Serialization/Json.h"
+
+namespace Aether::Game
+{
+
+struct WindowConfig
+{
+    std::string Title = "AetherEngine Game";
+    int32_t Width = 1280;
+    int32_t Height = 720;
+    bool Resizable = true;
+};
+
+struct RenderConfig
+{
+    bool DeferredEnabled = true;
+    bool HDREnabled = true;
+    bool ShadowsEnabled = true;
+    bool CascadeShadowsEnabled = true;
+    bool PointLightShadowsEnabled = true;
+    bool ContactShadowsEnabled = true;
+    bool SSAOEnabled = true;
+    bool BloomEnabled = true;
+    bool TAAEnabled = true;
+    bool ToneMappingEnabled = true;
+    float Exposure = 0.88f;
+    float Contrast = 1.18f;
+    float Saturation = 1.18f;
+    float Temperature = 0.12f;
+    float Gamma = 2.2f;
+};
+
+struct PhysicsConfig
+{
+    float GravityX = 0.0f;
+    float GravityY = -9.81f;
+    float GravityZ = 0.0f;
+    float FixedDeltaTime = 1.0f / 60.0f;
+};
+
+// Maps semantic input actions (MoveForward, Interact, ...) to Win32 virtual
+// keys or synthetic mouse codes (Mouse0 / Mouse1). Can be authored per game
+// project and queried from Lua scripts.
+class InputActionMap
+{
+public:
+    static constexpr uint32_t kMouseBase = 0x100;
+
+    static uint32_t KeyFromName(std::string_view name);
+    static std::string NameFromKey(uint32_t code);
+
+    void Set(std::string action, std::string key);
+    bool Has(std::string_view action) const;
+    std::string Get(std::string_view action) const;
+    uint32_t KeyCode(std::string_view action) const;
+
+    const std::map<std::string, std::string>& GetAll() const noexcept { return m_bindings; }
+    static std::map<std::string, std::string> Defaults();
+
+    void Load(const Scene::Serialization::JsonValue& value);
+    Scene::Serialization::JsonValue ToJson() const;
+
+private:
+    std::map<std::string, std::string> m_bindings = Defaults();
+};
+
+struct GameConfig
+{
+    WindowConfig Window;
+    RenderConfig Render;
+    PhysicsConfig Physics;
+    InputActionMap Input;
+    std::map<std::string, std::string> Properties;
+
+    void Load(const Scene::Serialization::JsonValue& root);
+    Scene::Serialization::JsonValue ToJson() const;
+
+    // Parses --width=N, --height=N, --title=... and --exposure=N overrides.
+    bool ApplyCommandLineOverrides(std::string_view commandLine);
+};
+
+} // namespace Aether::Game

@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 0–9 已完成。** Stage 7（Deferred Rendering / GBuffer、Render Graph、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）、Stage 8（骨骼蒙皮动画与混合、Jolt 物理碰撞/刚体/事件、miniaudio 3D 空间音频）与 Stage 9（Dear ImGui 编辑器 UI、场景层级/检查器/材质编辑器/资产浏览器/控制台、视口拾取与 Transform Gizmo、Play/Stop、场景保存加载）均已接入；真实 glTF 2.0 庄园场景在 `Content/Scenes/ManorEstate.scene.json` 中完整包含动画旗帜、静态碰撞体、传感器、动态刚体与空间音源，Editor/Runtime 默认完整渲染。游戏内容开发在引擎完成后的独立阶段进行，Stage 10 及之后为 Planned。
+**当前阶段：Stage 0–10 已完成。** Stage 7（Deferred Rendering / GBuffer、Render Graph、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）、Stage 8（骨骼蒙皮动画与混合、Jolt 物理碰撞/刚体/事件、miniaudio 3D 空间音频）、Stage 9（Dear ImGui 编辑器 UI、场景层级/检查器/材质编辑器/资产浏览器/控制台、视口拾取与 Transform Gizmo、Play/Stop、场景保存加载）与 Stage 10（数据驱动 GameProject/GameConfig、Lua 5.4 脚本运行时与热重载、独立 Runtime 与游戏打包）均已接入；真实 glTF 2.0 庄园场景在 `Content/Scenes/ManorEstate.scene.json` 中完整包含动画旗帜、静态碰撞体、传感器、动态刚体与空间音源，Editor/Runtime 默认完整渲染。游戏内容开发在引擎完成后的独立阶段进行，Stage 11 为 Planned。
 
 ## 开发环境
 
@@ -40,8 +40,9 @@ ctest --preset vs2026-debug
 | miniaudio | master pinned source | Public Domain / MIT-0 | 3D 空间音频引擎与 WAV 解码 | AetherAudio |
 | Jolt Physics | 5.3.0 | MIT | 刚体动力学、碰撞检测、射线与传感器事件 | AetherPhysics |
 | Dear ImGui | 1.92.2b | MIT | 编辑器 UI 与 Win32/DX12 后端 | AetherEditorUI |
+| Lua | 5.4.7 | MIT | 脚本运行时、游戏对象绑定与热重载 | AetherScripting |
 
-GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
+GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui / Lua 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
 
 ## 当前状态
 
@@ -77,9 +78,13 @@ GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui 均以�
 - **已实现（大尺度建筑方向光阴影修复）**：`CascadeShadowMap` 记录每级级联的世界纹素尺寸 `WorldPerTexel` 与光空间深度范围 `DepthRanges` 并传入 `FrameConstants::CascadeTexelInfo[4]`；法线偏移按 `worldPerTexel × NormalBiasTexels / max(dot(geomN, dirL), 0.35)` 自适应缩放，深度偏置按 `DepthBiasTexels × worldPerTexel / depthRange` 缩放，forward 与 deferred 均改用几何法线（deferred 由邻域深度重建）避免法线贴图扰动导致自阴影；新增可配置 `ShadowStrength`。庄园启用 4×2048 CSM（MaxDistance 48、NormalBiasTexels 1.5、DepthBiasTexels 2.5、ShadowStrength 0.65）并将太阳改为侧向斜射 `travel=(-0.759,-0.375,0.532)` 以绕过 8.5m 深挑檐，保留真实檐口与柱侧投影。新增 GPU 回归测试 `DirectionalShadowsPreserveLargeFacadeVisibility`。验收：Debug/Release `/W4` 零警告、`ctest` 113/113、12 组持续渲染冒烟 12/12、Debug Layer 0 错误。
 - **已实现（Stage 9 · Editor UI）**：新增 `AetherEditorUI`（`Editor/UI/EditorState.cpp`、`ImGuiRenderer.cpp`、`EditorUI.cpp`）与固定版本 Dear ImGui 1.92.2b；`ImGuiRenderer` 通过 `RHIContext` 创建 32 槽 shader-visible SRV 堆并接入 Win32/DX12 后端，`Win32Window::SetWndProcHook` 让 ImGui 截获消息同时保留引擎输入，`RHIContext::SetFrameOverlay` 在命令列表关闭前叠加 ImGui DrawData，`Log::AddSink` 把引擎日志实时送入 Console。`EditorState` 为 CPU-only 交互逻辑（屏幕射线/投影、AABB 拾取、Gizmo 命中与 Translate/Rotate/Scale 拖拽、实体创建删除、Console 环形缓冲、资产枚举），`EditorUI` 提供 Main Menu（File Save/Save As/Load、Edit Play/Stop/Gizmo 模式、View 面板开关）、Toolbar（FPS/帧时间/实体数）、Scene Hierarchy、Inspector（Name/Transform/MeshRenderer/材质编辑器/Light/Camera/Physics/Animation/Audio）、Asset Browser（场景加载与 glTF 导入）、Console 与视口 AABB/XYZ 轴 Gizmo 叠加；`Renderer::WaitForGPU` 与 `SceneRenderer::GetMaterial`/`UpdateMaterialParameters`/`GetMesh` 支持 PBR 参数热更新并同步至序列化材质资源。Editor 默认处于编辑模式（冻结动画/物理/音频模拟），点击 Play 恢复 Stage 8 每帧系统更新；DPI 感知与按 `DisplaySize.y / 900` 缩放的字体/面板尺寸适配高分辨率显示器。
 - **Stage 9 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 119/119、Release `ctest` 119/119 全部通过（新增 6 项 `Stage9EditorStateTests`）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；实机最大化鼠标交互验证层级选择、视口拾取、XYZ Gizmo 拖动、Play/Stop、模式切换与 Console 日志，Editor/Runtime × Debug/Release × 三种场景模式持续渲染冒烟 12/12。
-- **Planned**：Stage 10 及之后（脚本系统、Runtime 游戏项目加载与打包、电影级渲染与大规模性能优化）。
+- **已实现（Stage 10 · GameProject / GameConfig）**：`Runtime/Game/GameProject.h/.cpp` 与 `GameConfig.h/.cpp` 提供数据驱动的游戏项目描述（`GameProject.json`：名称/版本、Content 根、默认场景、脚本列表、窗口/渲染/物理/输入映射与自定义 properties），复用自研 `JsonValue` 解析与确定性序列化，支持 `--width`/`--height`/`--title`/`--exposure` 命令行覆盖与 `--project` 显式指定；`InputActionMap` 将语义动作映射到 Win32 键码或鼠标按钮，供 Runtime 与 Lua 共享。
+- **已实现（Stage 10 · AetherScripting）**：固定版本 Lua 5.4.7 静态库 + PIMPL 隔离的 `ScriptRuntime`，支持 `OnStart` / `OnUpdate(dt)` / `OnEvent(name, payload)` / `OnStop` / `OnScriptReloaded(path)` 生命周期钩子；`engine` 全局表暴露 `log`、`get_config`、`get_time`、`entity_count`、`find_entity`、`get/set_position`、`get/set_rotation`、`apply_impulse`、`input_pressed`、`emit_event`；按文件修改时间检测并热重载脚本，编译错误不破坏既有状态。工程自带示例 `GameProject.json` 与 `Content/Scripts/ManorEstateDemo.lua` 验证完整链路（属引擎示例，非游戏内容）。
+- **已实现（Stage 10 · 独立 Runtime 与打包）**：`AetherRuntime` 按 `--project` → 可执行文件旁 `GameProject.json` → 祖先目录搜索的顺序加载游戏项目，应用渲染/物理/输入配置并驱动完整 Game Loop；`ShaderCompiler::SetShaderRoot` 支持可重定位的 `Shaders` 目录，启动时优先加载可执行文件旁的 `dxcompiler.dll`（含 `dxil.dll`），使打包结果脱离源码树与构建目录。`Tools/GamePackager`（`AetherGamePackager.exe`）复制 Runtime、DXC、着色器、Content 与项目描述，生成带 FNV-1a 文件校验的 `manifest.json`，`--verify` 可校验完整性；打包目录双击 `AetherRuntime.exe` 即可独立运行，无需启动 Editor。
+- **Stage 10 验收**：新增 `Stage10GameProjectTests`（5 项）与 `Stage10ScriptingTests`（3 项）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 127/127 全部通过；Debug Layer + GPU-Based Validation 0 错误/0 警告；12 组 Editor/Runtime × Debug/Release × 三种场景模式，加上 Debug/Release 打包独立运行、显式项目覆盖、`--no-scripts`、非法项目失败与 Lua 热重载共 17/17 冒烟通过。
+- **Planned**：Stage 11（电影级渲染与性能优化：Volumetric Fog、Atmospheric Scattering、DOF、Motion Blur、Ray Tracing、GI、GPU Culling、Streaming）。
 
-Editor 操作：菜单/工具栏与面板交互（Hierarchy 选择、Inspector 编辑、Asset Browser 加载、Play/Stop、Gizmo 模式），视口 LMB 拾取/拖拽 Gizmo，WASD/方向键移动、Q/E 升降、RMB 拖动转视角，关闭窗口退出。Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
+Editor 操作：菜单/工具栏与面板交互（Hierarchy 选择、Inspector 编辑、Asset Browser 加载、Play/Stop、Gizmo 模式），视口 LMB 拾取/拖拽 Gizmo，WASD/方向键移动、Q/E 升降、RMB 拖动转视角，关闭窗口退出。Runtime 操作：默认加载 `GameProject.json` 指定游戏项目；WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，F 触发 Lua `Interact` 事件，Esc 或关闭窗口退出。可用参数：`--project=<path>`、`--scene=<path|stage6|procedural>`、`--content=<dir>`、`--shaders=<dir>`、`--script=<path>`、`--no-scripts`、`--width=N`、`--height=N`、`--title=...`、`--exposure=N`。打包：`AetherGamePackager.exe --project=GameProject.json --out=Build/Packages/<GameName> [--verify]`。
 
 未实现功能一律标注为 Planned，详见 `Docs/Architecture/OverallArchitecture.md`。
 

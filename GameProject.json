@@ -1,0 +1,51 @@
+{
+  "name": "ManorEstateDemo",
+  "version": "0.1.0",
+  "description": "AetherEngine Stage 10 standalone Runtime validation project (engine sample, not game content)",
+  "contentDirectory": "Content",
+  "scene": "Scenes/ManorEstate.scene.json",
+  "scripts": [
+    "Content/Scripts/ManorEstateDemo.lua"
+  ],
+  "window": {
+    "title": "AetherEngine - Manor Estate Demo",
+    "width": 1280,
+    "height": 720,
+    "resizable": true
+  },
+  "render": {
+    "deferred": true,
+    "hdr": true,
+    "shadows": true,
+    "cascadeShadows": true,
+    "pointLightShadows": true,
+    "contactShadows": true,
+    "ssao": true,
+    "bloom": true,
+    "taa": true,
+    "toneMapping": true,
+    "exposure": 0.88,
+    "contrast": 1.18,
+    "saturation": 1.18,
+    "temperature": 0.12,
+    "gamma": 2.2
+  },
+  "physics": {
+    "gravity": [ 0.0, -9.81, 0.0 ],
+    "fixedDeltaTime": 0.0166667
+  },
+  "input": {
+    "MoveForward": "W",
+    "MoveBackward": "S",
+    "MoveLeft": "A",
+    "MoveRight": "D",
+    "MoveUp": "E",
+    "MoveDown": "Q",
+    "Interact": "F",
+    "Pause": "Escape"
+  },
+  "properties": {
+    "GameTitle": "Manor Estate",
+    "Studio": "AetherEngine"
+  }
+}

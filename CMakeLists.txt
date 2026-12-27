@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25)
 project(AetherEngine
     VERSION 0.1.0
     DESCRIPTION "Aether 3D Game Engine"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 # Keep all generated / fetched content inside the project tree (F: drive).
@@ -363,6 +363,20 @@ target_link_libraries(AetherImGui PUBLIC d3d12 dxgi)
 # Pinned third-party source: suppress its warnings without relaxing engine /W4.
 set_target_properties(AetherImGui PROPERTIES COMPILE_OPTIONS "/W0")
 
+# Lua 5.4.7 (MIT): scripting runtime for Stage 10. Compile the library sources
+# only (no lua.c / luac.c standalone interpreters) as a static library.
+set(AETHER_LUA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/lua-5.4.7/src")
+set(AETHER_LUA_SOURCES
+    lapi.c lauxlib.c lbaselib.c lcode.c lcorolib.c lctype.c ldblib.c
+    ldebug.c ldo.c ldump.c lfunc.c lgc.c linit.c liolib.c llex.c
+    lmathlib.c lmem.c loadlib.c lobject.c lopcodes.c loslib.c lparser.c
+    lstate.c lstring.c lstrlib.c ltable.c ltablib.c ltm.c lundump.c
+    lutf8lib.c lvm.c lzio.c)
+list(TRANSFORM AETHER_LUA_SOURCES PREPEND "${AETHER_LUA_DIR}/")
+add_library(AetherLua STATIC ${AETHER_LUA_SOURCES})
+target_include_directories(AetherLua PUBLIC "${AETHER_LUA_DIR}")
+set_target_properties(AetherLua PROPERTIES COMPILE_OPTIONS "/W0")
+
 # -----------------------------------------------------------------------------
 # AetherResource: Asset ID / Manager, glTF + texture import, material resource
 # -----------------------------------------------------------------------------
@@ -457,6 +471,42 @@ target_link_libraries(AetherPhysics
 )
 
 # -----------------------------------------------------------------------------
+# AetherScripting: Stage 10 Lua runtime, game object bindings and hot reload
+# -----------------------------------------------------------------------------
+add_library(AetherScripting STATIC
+    Engine/Scripting/ScriptRuntime.cpp
+)
+
+target_include_directories(AetherScripting
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherScripting
+    PUBLIC AetherCore
+    PRIVATE AetherLua
+)
+
+# -----------------------------------------------------------------------------
+# AetherGameFramework: Stage 10 game project descriptor and configuration
+# -----------------------------------------------------------------------------
+add_library(AetherGameFramework STATIC
+    Runtime/Game/GameConfig.cpp
+    Runtime/Game/GameProject.cpp
+)
+
+target_include_directories(AetherGameFramework
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/Runtime
+)
+
+target_link_libraries(AetherGameFramework
+    PUBLIC
+        AetherCore
+        AetherScene
+)
+
+# -----------------------------------------------------------------------------
 # AetherEditorUI: Stage 9 ImGui panels, gizmo and scene interaction
 # -----------------------------------------------------------------------------
 add_library(AetherEditorUI STATIC
@@ -507,7 +557,25 @@ target_link_libraries(AetherRuntime
         AetherScene
         AetherAudio
         AetherPhysics
+        AetherGameFramework
+        AetherScripting
 )
+
+# Stage 10 game packager: assembles a self-contained runnable game directory.
+add_executable(AetherGamePackager
+    Tools/GamePackager/main.cpp
+)
+target_link_libraries(AetherGamePackager
+    PRIVATE
+        AetherCore
+        AetherGameFramework
+)
+if(DXC_COMPILER_DLL)
+    target_compile_definitions(AetherGamePackager
+        PRIVATE
+            AETHER_DXC_DLL_PATH=L\"${DXC_COMPILER_DLL}\"
+    )
+endif()
 
 # Reproducible generator for the real glTF manor assets (glTF + GLB).
 add_executable(AetherManorAssetGenerator
@@ -558,6 +626,8 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage8AudioTests.cpp
         Tests/UnitTests/Stage8PhysicsTests.cpp
         Tests/UnitTests/Stage9EditorStateTests.cpp
+        Tests/UnitTests/Stage10GameProjectTests.cpp
+        Tests/UnitTests/Stage10ScriptingTests.cpp
         Editor/UI/EditorState.cpp
     )
 
@@ -581,6 +651,8 @@ if(AETHER_BUILD_TESTS)
             AetherAnimation
             AetherAudio
             AetherPhysics
+            AetherGameFramework
+            AetherScripting
             GTest::gtest_main
     )
 

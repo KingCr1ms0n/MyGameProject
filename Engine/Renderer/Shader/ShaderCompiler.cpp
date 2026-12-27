@@ -143,14 +143,26 @@ bool ShaderCompiler::Initialize()
     }
 
     auto impl = std::make_unique<Impl>();
+    // Prefer a dxcompiler.dll next to the executable (packaged games), loaded
+    // by full path so its sibling dxil.dll is resolved from the same folder.
     HMODULE library = nullptr;
+    wchar_t modulePath[MAX_PATH] = {};
+    const DWORD moduleLength = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
+    if (moduleLength > 0 && moduleLength < MAX_PATH)
+    {
+        const std::filesystem::path localDxc =
+            std::filesystem::path(modulePath).parent_path() / L"dxcompiler.dll";
+        if (std::filesystem::is_regular_file(localDxc))
+        {
+            library = LoadLibraryW(localDxc.c_str());
+        }
+    }
 #ifdef AETHER_DXC_DLL_PATH
-    library = LoadLibraryW(AETHER_DXC_DLL_PATH);
-#endif
     if (!library)
     {
-        library = LoadLibraryW(L"dxcompiler.dll");
+        library = LoadLibraryW(AETHER_DXC_DLL_PATH);
     }
+#endif
     if (!library)
     {
         AETHER_LOG_ERROR("Shader", "Failed to load dxcompiler.dll");
@@ -289,12 +301,35 @@ ShaderCompileResult ShaderCompiler::CompileSource(
     return result;
 }
 
+void ShaderCompiler::SetShaderRoot(const std::filesystem::path& root)
+{
+    m_shaderRoot = root;
+    if (m_impl)
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+        m_impl->fileCache.clear();
+    }
+}
+
 ShaderCompileResult ShaderCompiler::CompileFile(
     const std::string& filePath,
     std::string_view entryPoint,
     std::string_view targetProfile) const
 {
-    const std::string key = filePath + "|" + std::string(entryPoint) + "|" +
+    std::string resolvedPath = filePath;
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+        if (!m_shaderRoot.empty())
+        {
+            const std::filesystem::path candidate =
+                m_shaderRoot / std::filesystem::path(filePath).filename();
+            if (std::filesystem::is_regular_file(candidate))
+            {
+                resolvedPath = candidate.string();
+            }
+        }
+    }
+    const std::string key = resolvedPath + "|" + std::string(entryPoint) + "|" +
                             std::string(targetProfile);
     {
         std::lock_guard<std::mutex> lock(m_impl->mutex);
@@ -305,12 +340,12 @@ ShaderCompileResult ShaderCompiler::CompileFile(
         }
     }
     std::unordered_set<std::string> visited;
-    const std::string source = ExpandIncludes(filePath, visited);
+    const std::string source = ExpandIncludes(resolvedPath, visited);
     if (source.empty())
     {
-        return { {}, "Failed to open or expand shader file: " + filePath, false };
+        return { {}, "Failed to open or expand shader file: " + resolvedPath, false };
     }
-    ShaderCompileResult result = CompileSource(source, entryPoint, targetProfile, filePath);
+    ShaderCompileResult result = CompileSource(source, entryPoint, targetProfile, resolvedPath);
     if (result.Success)
     {
         std::lock_guard<std::mutex> lock(m_impl->mutex);

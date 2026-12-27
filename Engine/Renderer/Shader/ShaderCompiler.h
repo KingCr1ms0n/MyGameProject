@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -31,6 +32,11 @@ public:
     void Shutdown();
     bool IsInitialized() const;
 
+    // Optional relocatable shader directory (used by packaged games). When set,
+    // CompileFile redirects any absolute build-time shader path to the matching
+    // file name inside this directory, if present.
+    void SetShaderRoot(const std::filesystem::path& root);
+
     ShaderCompileResult CompileSource(
         std::string_view source,
         std::string_view entryPoint,
@@ -45,6 +51,7 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;
+    std::filesystem::path m_shaderRoot;
 };
 
 } // namespace Aether::Renderer

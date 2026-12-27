@@ -1,0 +1,359 @@
+#include "Game/GameConfig.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <vector>
+#include <windows.h>
+#undef GetObject // wingdi.h defines GetObject -> GetObjectW
+
+namespace Aether::Game
+{
+
+namespace
+{
+
+using Json = Scene::Serialization::JsonValue;
+
+bool ParseBool(const Json* value, bool fallback)
+{
+    return value ? value->AsBool(fallback) : fallback;
+}
+
+float ParseFloat(const Json* value, float fallback)
+{
+    return value ? value->AsFloat(fallback) : fallback;
+}
+
+int32_t ParseInt(const Json* value, int32_t fallback)
+{
+    return value ? value->AsInt(fallback) : fallback;
+}
+
+std::string ParseString(const Json* value, const std::string& fallback)
+{
+    return value && value->IsString() ? value->AsString() : fallback;
+}
+
+std::string ToUpperAscii(std::string_view text)
+{
+    std::string result(text);
+    for (char& c : result)
+    {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return result;
+}
+
+// Split a command line on whitespace, tolerating double-quoted values.
+std::vector<std::string> SplitArguments(std::string_view commandLine)
+{
+    std::vector<std::string> tokens;
+    std::string current;
+    bool inQuotes = false;
+    for (char c : commandLine)
+    {
+        if (c == '"')
+        {
+            inQuotes = !inQuotes;
+            continue;
+        }
+        if (!inQuotes && std::isspace(static_cast<unsigned char>(c)))
+        {
+            if (!current.empty())
+            {
+                tokens.push_back(current);
+                current.clear();
+            }
+            continue;
+        }
+        current.push_back(c);
+    }
+    if (!current.empty())
+    {
+        tokens.push_back(current);
+    }
+    return tokens;
+}
+
+} // namespace
+
+uint32_t InputActionMap::KeyFromName(std::string_view name)
+{
+    const std::string upper = ToUpperAscii(name);
+    if (upper.empty())
+    {
+        return 0;
+    }
+    if (upper.size() == 1)
+    {
+        if (upper[0] >= 'A' && upper[0] <= 'Z')
+        {
+            return static_cast<uint32_t>(upper[0]);
+        }
+        if (upper[0] >= '0' && upper[0] <= '9')
+        {
+            return static_cast<uint32_t>(upper[0]);
+        }
+    }
+    if (upper.rfind("MOUSE", 0) == 0)
+    {
+        const std::string digits = upper.substr(5);
+        char* end = nullptr;
+        const long value = std::strtol(digits.c_str(), &end, 10);
+        if (end && *end == '\0' && value >= 0 && value < 8)
+        {
+            return kMouseBase + static_cast<uint32_t>(value);
+        }
+        return 0;
+    }
+    static const std::map<std::string, uint32_t> kNamedKeys = {
+        { "SPACE", VK_SPACE },
+        { "ENTER", VK_RETURN },
+        { "ESC", VK_ESCAPE },
+        { "ESCAPE", VK_ESCAPE },
+        { "TAB", VK_TAB },
+        { "SHIFT", VK_SHIFT },
+        { "LEFTSHIFT", VK_LSHIFT },
+        { "RIGHTSHIFT", VK_RSHIFT },
+        { "CTRL", VK_CONTROL },
+        { "LEFTCTRL", VK_LCONTROL },
+        { "ALT", VK_MENU },
+        { "UP", VK_UP },
+        { "DOWN", VK_DOWN },
+        { "LEFT", VK_LEFT },
+        { "RIGHT", VK_RIGHT },
+        { "F1", VK_F1 }, { "F2", VK_F2 }, { "F3", VK_F3 }, { "F4", VK_F4 },
+        { "F5", VK_F5 }, { "F6", VK_F6 }, { "F7", VK_F7 }, { "F8", VK_F8 },
+        { "F9", VK_F9 }, { "F10", VK_F10 }, { "F11", VK_F11 }, { "F12", VK_F12 }
+    };
+    const auto it = kNamedKeys.find(upper);
+    return it != kNamedKeys.end() ? it->second : 0;
+}
+
+std::string InputActionMap::NameFromKey(uint32_t code)
+{
+    if (code >= kMouseBase && code < kMouseBase + 8)
+    {
+        return "Mouse" + std::to_string(code - kMouseBase);
+    }
+    if ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9'))
+    {
+        return std::string(1, static_cast<char>(code));
+    }
+    static const std::map<uint32_t, std::string> kNamedKeys = {
+        { VK_SPACE, "Space" }, { VK_RETURN, "Enter" }, { VK_ESCAPE, "Escape" },
+        { VK_TAB, "Tab" }, { VK_SHIFT, "Shift" }, { VK_LSHIFT, "LeftShift" },
+        { VK_RSHIFT, "RightShift" }, { VK_CONTROL, "Ctrl" },
+        { VK_LCONTROL, "LeftCtrl" }, { VK_MENU, "Alt" },
+        { VK_UP, "Up" }, { VK_DOWN, "Down" }, { VK_LEFT, "Left" },
+        { VK_RIGHT, "Right" },
+        { VK_F1, "F1" }, { VK_F2, "F2" }, { VK_F3, "F3" }, { VK_F4, "F4" },
+        { VK_F5, "F5" }, { VK_F6, "F6" }, { VK_F7, "F7" }, { VK_F8, "F8" },
+        { VK_F9, "F9" }, { VK_F10, "F10" }, { VK_F11, "F11" }, { VK_F12, "F12" }
+    };
+    const auto it = kNamedKeys.find(code);
+    return it != kNamedKeys.end() ? it->second : std::string{};
+}
+
+void InputActionMap::Set(std::string action, std::string key)
+{
+    if (!action.empty() && KeyFromName(key) != 0)
+    {
+        m_bindings[std::move(action)] = std::move(key);
+    }
+}
+
+bool InputActionMap::Has(std::string_view action) const
+{
+    return m_bindings.find(std::string(action)) != m_bindings.end();
+}
+
+std::string InputActionMap::Get(std::string_view action) const
+{
+    const auto it = m_bindings.find(std::string(action));
+    return it != m_bindings.end() ? it->second : std::string{};
+}
+
+uint32_t InputActionMap::KeyCode(std::string_view action) const
+{
+    return KeyFromName(Get(action));
+}
+
+std::map<std::string, std::string> InputActionMap::Defaults()
+{
+    return {
+        { "MoveForward", "W" },
+        { "MoveBackward", "S" },
+        { "MoveLeft", "A" },
+        { "MoveRight", "D" },
+        { "MoveUp", "E" },
+        { "MoveDown", "Q" },
+        { "Interact", "F" },
+        { "Pause", "Escape" }
+    };
+}
+
+void InputActionMap::Load(const Json& value)
+{
+    if (!value.IsObject())
+    {
+        return;
+    }
+    for (const auto& [action, key] : value.GetObject())
+    {
+        Set(action, key.AsString());
+    }
+}
+
+Json InputActionMap::ToJson() const
+{
+    Json result = Json::Object();
+    for (const auto& [action, key] : m_bindings)
+    {
+        result[action] = Json(key);
+    }
+    return result;
+}
+
+void GameConfig::Load(const Json& root)
+{
+    if (const Json* window = root.Find("window"); window && window->IsObject())
+    {
+        Window.Title = ParseString(window->Find("title"), Window.Title);
+        Window.Width = std::clamp(ParseInt(window->Find("width"), Window.Width), 320, 7680);
+        Window.Height = std::clamp(ParseInt(window->Find("height"), Window.Height), 240, 4320);
+        Window.Resizable = ParseBool(window->Find("resizable"), Window.Resizable);
+    }
+    if (const Json* render = root.Find("render"); render && render->IsObject())
+    {
+        Render.DeferredEnabled = ParseBool(render->Find("deferred"), Render.DeferredEnabled);
+        Render.HDREnabled = ParseBool(render->Find("hdr"), Render.HDREnabled);
+        Render.ShadowsEnabled = ParseBool(render->Find("shadows"), Render.ShadowsEnabled);
+        Render.CascadeShadowsEnabled = ParseBool(render->Find("cascadeShadows"), Render.CascadeShadowsEnabled);
+        Render.PointLightShadowsEnabled = ParseBool(render->Find("pointLightShadows"), Render.PointLightShadowsEnabled);
+        Render.ContactShadowsEnabled = ParseBool(render->Find("contactShadows"), Render.ContactShadowsEnabled);
+        Render.SSAOEnabled = ParseBool(render->Find("ssao"), Render.SSAOEnabled);
+        Render.BloomEnabled = ParseBool(render->Find("bloom"), Render.BloomEnabled);
+        Render.TAAEnabled = ParseBool(render->Find("taa"), Render.TAAEnabled);
+        Render.ToneMappingEnabled = ParseBool(render->Find("toneMapping"), Render.ToneMappingEnabled);
+        Render.Exposure = ParseFloat(render->Find("exposure"), Render.Exposure);
+        Render.Contrast = ParseFloat(render->Find("contrast"), Render.Contrast);
+        Render.Saturation = ParseFloat(render->Find("saturation"), Render.Saturation);
+        Render.Temperature = ParseFloat(render->Find("temperature"), Render.Temperature);
+        Render.Gamma = ParseFloat(render->Find("gamma"), Render.Gamma);
+    }
+    if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
+    {
+        Physics.FixedDeltaTime = ParseFloat(physics->Find("fixedDeltaTime"), Physics.FixedDeltaTime);
+        if (const Json* gravity = physics->Find("gravity"); gravity && gravity->IsArray() && gravity->Size() >= 3)
+        {
+            Physics.GravityX = gravity->GetArray()[0].AsFloat(Physics.GravityX);
+            Physics.GravityY = gravity->GetArray()[1].AsFloat(Physics.GravityY);
+            Physics.GravityZ = gravity->GetArray()[2].AsFloat(Physics.GravityZ);
+        }
+    }
+    if (const Json* input = root.Find("input"); input && input->IsObject())
+    {
+        Input.Load(*input);
+    }
+    if (const Json* properties = root.Find("properties"); properties && properties->IsObject())
+    {
+        for (const auto& [key, value] : properties->GetObject())
+        {
+            Properties[key] = value.IsString() ? value.AsString() : value.Dump(0);
+        }
+    }
+}
+
+Json GameConfig::ToJson() const
+{
+    Json root = Json::Object();
+
+    Json window = Json::Object();
+    window["title"] = Json(Window.Title);
+    window["width"] = Json(static_cast<double>(Window.Width));
+    window["height"] = Json(static_cast<double>(Window.Height));
+    window["resizable"] = Json(Window.Resizable);
+    root["window"] = window;
+
+    Json render = Json::Object();
+    render["deferred"] = Json(Render.DeferredEnabled);
+    render["hdr"] = Json(Render.HDREnabled);
+    render["shadows"] = Json(Render.ShadowsEnabled);
+    render["cascadeShadows"] = Json(Render.CascadeShadowsEnabled);
+    render["pointLightShadows"] = Json(Render.PointLightShadowsEnabled);
+    render["contactShadows"] = Json(Render.ContactShadowsEnabled);
+    render["ssao"] = Json(Render.SSAOEnabled);
+    render["bloom"] = Json(Render.BloomEnabled);
+    render["taa"] = Json(Render.TAAEnabled);
+    render["toneMapping"] = Json(Render.ToneMappingEnabled);
+    render["exposure"] = Json(static_cast<double>(Render.Exposure));
+    render["contrast"] = Json(static_cast<double>(Render.Contrast));
+    render["saturation"] = Json(static_cast<double>(Render.Saturation));
+    render["temperature"] = Json(static_cast<double>(Render.Temperature));
+    render["gamma"] = Json(static_cast<double>(Render.Gamma));
+    root["render"] = render;
+
+    Json physics = Json::Object();
+    Json gravity = Json::Array();
+    gravity.PushBack(Json(static_cast<double>(Physics.GravityX)));
+    gravity.PushBack(Json(static_cast<double>(Physics.GravityY)));
+    gravity.PushBack(Json(static_cast<double>(Physics.GravityZ)));
+    physics["gravity"] = gravity;
+    physics["fixedDeltaTime"] = Json(static_cast<double>(Physics.FixedDeltaTime));
+    root["physics"] = physics;
+
+    root["input"] = Input.ToJson();
+
+    Json properties = Json::Object();
+    for (const auto& [key, value] : Properties)
+    {
+        properties[key] = Json(value);
+    }
+    root["properties"] = properties;
+    return root;
+}
+
+bool GameConfig::ApplyCommandLineOverrides(std::string_view commandLine)
+{
+    bool applied = false;
+    for (const std::string& token : SplitArguments(commandLine))
+    {
+        if (token.rfind("--width=", 0) == 0)
+        {
+            const int32_t value = std::atoi(token.c_str() + 8);
+            if (value >= 320 && value <= 7680)
+            {
+                Window.Width = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--height=", 0) == 0)
+        {
+            const int32_t value = std::atoi(token.c_str() + 9);
+            if (value >= 240 && value <= 4320)
+            {
+                Window.Height = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--title=", 0) == 0)
+        {
+            Window.Title = token.substr(8);
+            applied = true;
+        }
+        else if (token.rfind("--exposure=", 0) == 0)
+        {
+            const float value = std::strtof(token.c_str() + 11, nullptr);
+            if (value > 0.01f && value < 10.0f)
+            {
+                Render.Exposure = value;
+                applied = true;
+            }
+        }
+    }
+    return applied;
+}
+
+} // namespace Aether::Game

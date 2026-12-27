@@ -6,7 +6,9 @@
 
 ```text
 AetherEditor / AetherRuntime
-        |
+        |                  AetherRuntime --> AetherGameFramework --> AetherScene, AetherCore
+        |                  AetherRuntime --> AetherScripting ------> AetherCore
+        |                                      --(PRIVATE)--> AetherLua (Lua 5.4.7)
    +----+----+------------------------+-------------------+
    |         |                        |                   |
    |         |                  AetherScene --------> AetherResource --------> AetherCore
@@ -54,14 +56,17 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherEditor | 已实现（Stage 5–9） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频 + Stage 9 Dear ImGui 编辑器 UI（层级/检查器/材质编辑器/资产浏览器/控制台/视口拾取与 Gizmo/Play/Stop/场景保存加载） |
 | AetherEditorUI | 已实现（Stage 9） | CPU-only `EditorState` 交互逻辑、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI` 面板与视口叠加，链接 `AetherImGui` |
 | AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
-| AetherRuntime | 已实现（Stage 5–8） | 加载同一完整庄园场景并逐帧模拟三套系统，游戏逻辑加载为 Planned |
+| AetherRuntime | 已实现（Stage 5–10） | 数据驱动加载 `GameProject.json`（场景/配置/输入/脚本）并逐帧模拟 Stage 8 三套系统与 Lua 脚本，可从打包目录独立运行 |
 | AetherRenderer | 已实现（Stage 4–8） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合 |
 | AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
 | AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
 | AetherPhysics | 已实现（Stage 8） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast 与冲量 |
 | AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
-| Scripting | Planned | Stage 10 |
+| AetherScripting | 已实现（Stage 10） | Lua 5.4.7 运行时、生命周期钩子、`engine` 游戏对象绑定与脚本热重载；PIMPL 隔离 `lua.h`，PRIVATE 链接 `AetherLua` |
+| AetherLua | 已实现（Stage 10） | 固定版本 Lua 5.4.7 库源码（仅库，不含独立解释器），`/W0` 屏蔽第三方警告 |
+| AetherGameFramework | 已实现（Stage 10） | `GameProject` / `GameConfig` / `InputActionMap` 数据驱动项目描述与命令行覆盖 |
+| AetherGamePackager | 已实现（Stage 10） | 游戏打包与清单校验工具，产出可脱离 Editor/源码树独立运行的目录 |
 
 ## 坐标与数学约定（Stage 4 已定稿）
 
@@ -153,3 +158,10 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **坐标系**：`EditorUI::GetViewportRect()` 返回客户端坐标下的视口矩形（左/上/右/下为层级、工具栏、检查器、控制台面板边界）；`IsMouseOverViewport()` 比较 `WindowsInput` 的客户端坐标，而 `HitTestGizmo`/`PickEntity`/`BeginGizmoDrag`/`ApplyGizmoDrag` 以及 `DrawViewportGizmo` 使用**视口局部坐标**，因此 `HandleViewportInput()` 必须先做 `vx = mx - vp.MinX`、`vy = my - vp.MinY` 转换再调用，保证拾取与 Gizmo 命中与绘制像素一致。
 - **编辑/运行模式**：`EditorState::Playing` 默认 false，编辑模式冻结 Stage 8 动画/物理/音频模拟；点击 Play/Stop 切换。场景加载/保存通过 `SceneSerializer` 并在加载后调用 `RebuildSystems()` 同步 `SceneRenderer`、`AnimationSystem`、`PhysicsWorld`、`AudioSystem`。材质编辑调用 `Renderer::WaitForGPU()` 后更新 `PBRMaterial` 参数并同步 `MaterialResource`，使序列化保留编辑结果。
 - **高分辨率适配**：`Win32Window` 使用 `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`；`ImGuiRenderer::NewFrame` 设置 `io.FontGlobalScale = clamp(DisplaySize.y / 900, 1.0, 1.6)`，`EditorUI::UiScale()` 同步缩放面板尺寸、工具栏/底部高度与 Gizmo 命中半径。
+
+## 游戏项目、脚本与打包约定（Stage 10）
+
+- **依赖方向**：`AetherScripting` 仅依赖 `AetherCore` 并 PRIVATE 链接 `AetherLua`，通过 `ScriptBindings` 回调集合接收宿主能力，不反向依赖 Scene/Physics/Runtime；`AetherGameFramework` 依赖 `AetherCore` / `AetherScene`（复用轻量 `JsonValue`），位于 `Runtime/Game/`，被 Runtime 与 GamePackager 共享；Editor 不链接脚本与游戏框架。
+- **项目描述**：`GameProject.json` 记录 `name`/`version`/`description`、`contentDirectory`、`scene`（相对 Content）、`shaderDirectory`（仅打包项目）、`scripts`（相对项目根）与 `window`/`render`/`physics`/`input`/`properties` 配置段；路径全部相对 `RootDirectory`，不依赖绝对路径。`GameConfig::ApplyCommandLineOverrides` 处理 `--width`/`--height`/`--title`/`--exposure`。
+- **脚本生命周期**：`ScriptRuntime` 用 PIMPL 隔离 `lua.h`。加载脚本时执行顶层 chunk，随后按 `OnStart` → 每帧 `OnUpdate(dt)` 与 `OnEvent(name, payload)` → `OnStop` 调用钩子；`OnScriptReloaded(path)` 在热重载后触发。`engine` 全局表提供日志、配置、时间、实体查询/变换、物理冲量、动作输入与事件回传，全部经 `ScriptBindings` 转发，缺失绑定返回安全默认值。脚本编译失败时不覆盖已有全局状态，Runtime 保持可用。`EntityId` 以 64 位整数传入 Lua（低 32 位 index、高 32 位 generation），宿主侧按 `(index, generation)` 重建并校验存活。
+- **独立运行与打包**：Runtime 按 `--project` → 可执行文件目录 → 工作目录及祖先搜索 `GameProject.json` 或 `*.project.json`；`--scene=procedural`/`stage6` 保留历史回退路径。`ShaderCompiler::SetShaderRoot` 在 `ShaderCompiler` 对象上持久保存（跨 `Shutdown()`/`Initialize()` 有效），按文件名把编译期绝对路径重定向到包内 `Shaders` 目录并清空字节码缓存；DXC 优先按完整路径加载可执行文件旁的 `dxcompiler.dll`（同目录 `dxil.dll` 由系统加载器解析），否则回退 Windows SDK 路径。`AetherGamePackager` 复制 Runtime/DXC/着色器/Content/项目描述，写入 `manifest.json`（FNV-1a 哈希与字节数），`--verify` 逐文件校验并验证场景与脚本存在。
