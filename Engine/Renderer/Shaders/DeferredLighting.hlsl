@@ -1,6 +1,7 @@
 // Stage 7 deferred lighting pass. Includes PBR.hlsl so the exact same BRDF,
 // IBL, CSM / point light shadow and contact shadow math is shared between the
 // forward and deferred paths.
+#define AETHER_DEFERRED_LIGHTING_PS
 #include "PBR.hlsl"
 
 // Must match PostConstants in ModernPipeline.h (400 bytes) exactly:

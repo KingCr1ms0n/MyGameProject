@@ -38,12 +38,12 @@ bool PBRMaterial::Initialize(
     // b0=FrameConstants, b1=ObjectConstants, b2=PBRMaterialConstants,
     // t0=normal map, t1=irradiance cube, t2=prefiltered cube, t3=BRDF LUT,
     // t4=shadow map, t5=cascade shadow map array, t6=point light shadow cube array,
-    // t7=screen-space contact shadow depth,
+    // t7=screen-space contact shadow depth, t8=glTF baseColor/albedo map,
     // s0=linear clamp, s1=linear wrap cube, s2=linear clamp LUT,
-    // s3=LESS_EQUAL comparison sampler for hardware PCF.
+    // s3=LESS_EQUAL comparison sampler for hardware PCF, s4=linear wrap.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    for (uint32_t registerIndex = 0; registerIndex < 8; ++registerIndex)
+    for (uint32_t registerIndex = 0; registerIndex < 9; ++registerIndex)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -71,6 +71,13 @@ bool PBRMaterial::Initialize(
     shadowSampler.ShaderRegister = 3;
     shadowSampler.Comparison = true;
     rootDesc.StaticSamplers.push_back(shadowSampler);
+    RHI::RHIStaticSamplerDesc baseColorSampler{};
+    baseColorSampler.ShaderRegister = 4;
+    baseColorSampler.Filter = RHI::RHISamplerFilter::Linear;
+    baseColorSampler.AddressU = RHI::RHISamplerAddressMode::Wrap;
+    baseColorSampler.AddressV = RHI::RHISamplerAddressMode::Wrap;
+    baseColorSampler.AddressW = RHI::RHISamplerAddressMode::Wrap;
+    rootDesc.StaticSamplers.push_back(baseColorSampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};
@@ -103,6 +110,7 @@ bool PBRMaterial::Initialize(
 
     m_normalTexture = desc.NormalTexture;
     m_hasNormalMap = m_normalTexture != nullptr;
+    m_baseColorTexture = desc.BaseColorTexture;
 
     if (!m_rootSignature || !m_pipeline || !m_constantBuffer)
     {
@@ -142,7 +150,7 @@ bool PBRMaterial::SetParameters(const PBRMaterialParams& params)
         params.NormalStrength,
         m_hasNormalMap ? 1.0f : 0.0f,
         0.0f,
-        0.0f
+        m_baseColorTexture ? 1.0f : 0.0f
     };
 
     void* mapped = m_constantBuffer->Map();
@@ -188,6 +196,7 @@ std::unique_ptr<RHI::RHIPipelineState> PBRMaterial::CreatePipelineForFormat(
 void PBRMaterial::Shutdown()
 {
     m_normalTexture = nullptr;
+    m_baseColorTexture = nullptr;
     m_hasNormalMap = false;
     m_constantBuffer.reset();
     m_pipeline.reset();

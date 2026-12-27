@@ -54,14 +54,31 @@ public:
     bool SyncWorld(const Scene::World& world);
     bool BuildFrame(Scene::World& world, SceneFrameData& out);
 
+    // CPU-only glTF 2.0 scene population through AssetManager: creates stable
+    // material resources and hierarchical entities with submesh references.
+    // The resulting world can be serialized with SceneSerializer and reloaded.
+    static bool PopulateGltfScene(
+        const std::string& relativePath, Scene::World& world,
+        Resource::AssetManager& assets, std::string& error);
+
+    // PopulateGltfScene + GPU resource synchronization for immediate rendering.
+    bool ImportGltfScene(
+        const std::string& relativePath, Scene::World& world, std::string& error);
+
     std::size_t GetUploadedMeshCount() const noexcept { return m_importedMeshes.size(); }
     std::size_t GetUploadedMaterialCount() const noexcept { return m_materials.size(); }
 
 private:
     const Mesh* ResolveMesh(Resource::AssetId id);
     const PBRMaterial* ResolveMaterial(Resource::AssetId id);
+    const Texture2D* ResolveTexture(Resource::AssetId id);
     const Texture2D* ResolveNormalTexture(Resource::AssetId id);
+    std::shared_ptr<Resource::ImportedTextureData> ResolveEmbeddedTexture(
+        std::string_view path);
     bool UploadImportedMesh(Resource::AssetId id);
+    bool UploadImportedSubmesh(
+        Resource::AssetId id, const Resource::ImportedMeshData& source,
+        uint32_t submeshIndex);
 
     RHI::RHIDevice* m_device = nullptr;
     RHI::RHICommandQueue* m_queue = nullptr;

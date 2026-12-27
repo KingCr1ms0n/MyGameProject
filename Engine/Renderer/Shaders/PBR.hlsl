@@ -85,6 +85,26 @@ SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
 SamplerComparisonState g_ShadowSampler : register(s3); // LESS_EQUAL comparison PCF
 
+// GBuffer / deferred lighting uses t8..t12 for its own textures, so the
+// geometry-side baseColor map is excluded from that shader permutation.
+#ifndef AETHER_DEFERRED_LIGHTING_PS
+Texture2D g_BaseColorMap : register(t8);
+SamplerState g_BaseColorSampler : register(s4); // linear wrap
+
+// g_NormalParams.w selects whether the baseColor map is sampled.
+float3 SampleBaseColorMap(float2 uv, float3 factor)
+{
+    return (g_NormalParams.w > 0.5f)
+        ? factor * g_BaseColorMap.Sample(g_BaseColorSampler, uv).rgb
+        : factor;
+}
+#else
+float3 SampleBaseColorMap(float2 uv, float3 factor)
+{
+    return factor;
+}
+#endif
+
 struct VSInput
 {
     float3 Position : POSITION;
@@ -561,7 +581,8 @@ float4 PSMain(PSInput input) : SV_TARGET
     }
 
     const float3 V = normalize(g_CameraPosition.xyz - input.WorldPos);
-    const float3 albedo = g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb;
+    const float3 albedo = SampleBaseColorMap(
+        input.UV, g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb);
     const float metallic = saturate(g_PBRParams.x);
     const float roughness = clamp(g_PBRParams.y, 0.045f, 1.0f);
     const float ao = saturate(g_PBRParams.z);

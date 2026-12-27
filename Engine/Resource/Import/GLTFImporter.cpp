@@ -45,7 +45,8 @@ Math::Matrix4x4 FromAiMatrix(const aiMatrix4x4& m) noexcept
     });
 }
 
-std::string ResolveTexturePath(const aiMaterial* material, aiTextureType type)
+std::string ResolveTexturePath(
+    const aiMaterial* material, aiTextureType type, std::string_view sceneName)
 {
     if (material->GetTextureCount(type) == 0)
     {
@@ -54,12 +55,77 @@ std::string ResolveTexturePath(const aiMaterial* material, aiTextureType type)
     aiString path;
     if (material->GetTexture(type, 0, &path) == AI_SUCCESS)
     {
-        return path.C_Str();
+        const std::string raw = path.C_Str();
+        // Assimp addresses embedded textures (GLB / data URI) as "*<index>".
+        if (raw.size() >= 2 && raw[0] == '*')
+        {
+            return "embedded://" + std::string(sceneName) + "/" + raw.substr(1);
+        }
+        return raw;
     }
     return {};
 }
 
-void ConvertMaterial(const aiMaterial* source, ImportedMaterialData& dest)
+std::string DetectImageExtension(const uint8_t* bytes, std::size_t size) noexcept
+{
+    if (size >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 &&
+        bytes[2] == 0x4E && bytes[3] == 0x47)
+    {
+        return ".png";
+    }
+    if (size >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+    {
+        return ".jpg";
+    }
+    if (size >= 4 && bytes[0] == 'D' && bytes[1] == 'D' && bytes[2] == 'S' && bytes[3] == ' ')
+    {
+        return ".dds";
+    }
+    return ".png";
+}
+
+void ConvertEmbeddedTextures(const aiScene* scene, ImportedSceneData& result)
+{
+    result.Textures.resize(scene->mNumTextures);
+    for (uint32_t i = 0; i < scene->mNumTextures; ++i)
+    {
+        const aiTexture* source = scene->mTextures[i];
+        ImportedTextureData& dest = result.Textures[i];
+        dest.Name = "embedded://" + result.Name + "/" + std::to_string(i);
+        dest.SourceFormat = "Embedded";
+        if (!source || !source->pcData)
+        {
+            continue;
+        }
+        if (source->mHeight == 0)
+        {
+            // Compressed image bytes (PNG/JPEG/etc.) stored inside the GLB.
+            const std::size_t byteCount = source->mWidth;
+            const auto* bytes = reinterpret_cast<const uint8_t*>(source->pcData);
+            dest.EncodedBytes.assign(bytes, bytes + byteCount);
+            dest.Extension = DetectImageExtension(bytes, byteCount);
+        }
+        else
+        {
+            // Uncompressed BGRA8 pixels (aiTexture::mHeight is the row count).
+            dest.Width = source->mWidth;
+            dest.Height = source->mHeight;
+            dest.RGBA.resize(static_cast<std::size_t>(dest.Width) * dest.Height * 4);
+            const auto* pixels = reinterpret_cast<const uint8_t*>(source->pcData);
+            for (std::size_t p = 0; p < dest.RGBA.size() / 4; ++p)
+            {
+                dest.RGBA[p * 4 + 0] = pixels[p * 4 + 2];
+                dest.RGBA[p * 4 + 1] = pixels[p * 4 + 1];
+                dest.RGBA[p * 4 + 2] = pixels[p * 4 + 0];
+                dest.RGBA[p * 4 + 3] = pixels[p * 4 + 3];
+            }
+            dest.SourceFormat = "RGBA8_UNORM";
+        }
+    }
+}
+
+void ConvertMaterial(
+    const aiMaterial* source, ImportedMaterialData& dest, std::string_view sceneName)
 {
     if (!source) return;
     aiString name;
@@ -92,9 +158,10 @@ void ConvertMaterial(const aiMaterial* source, ImportedMaterialData& dest)
     {
         dest.DoubleSided = doubleSided != 0;
     }
-    dest.BaseColorTexturePath = ResolveTexturePath(source, aiTextureType_BASE_COLOR);
-    dest.NormalTexturePath = ResolveTexturePath(source, aiTextureType_NORMAL_CAMERA);
-    dest.MetallicRoughnessTexturePath = ResolveTexturePath(source, aiTextureType_METALNESS);
+    dest.BaseColorTexturePath = ResolveTexturePath(source, aiTextureType_BASE_COLOR, sceneName);
+    dest.NormalTexturePath = ResolveTexturePath(source, aiTextureType_NORMAL_CAMERA, sceneName);
+    dest.MetallicRoughnessTexturePath =
+        ResolveTexturePath(source, aiTextureType_METALNESS, sceneName);
 }
 
 std::shared_ptr<ImportedSceneData> ConvertScene(const aiScene* scene)
@@ -105,11 +172,16 @@ std::shared_ptr<ImportedSceneData> ConvertScene(const aiScene* scene)
     }
     auto result = std::make_shared<ImportedSceneData>();
     result->Name = scene->mRootNode->mName.C_Str();
+    if (result->Name.empty())
+    {
+        result->Name = "ImportedScene";
+    }
+    ConvertEmbeddedTextures(scene, *result);
 
     result->Materials.resize(scene->mNumMaterials);
     for (uint32_t i = 0; i < scene->mNumMaterials; ++i)
     {
-        ConvertMaterial(scene->mMaterials[i], result->Materials[i]);
+        ConvertMaterial(scene->mMaterials[i], result->Materials[i], result->Name);
     }
 
     result->Meshes.resize(scene->mNumMeshes);

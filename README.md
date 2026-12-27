@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 7 已完成（Deferred Rendering / GBuffer、Render Graph 与自动 Resource Barrier、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）；已实现程序化庄园模型渲染（庄园渲染里程碑第 1 步）。** Stage 0–7 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 8 及之后为 Planned。
+**当前阶段：Stage 7 已完成（Deferred Rendering / GBuffer、Render Graph 与自动 Resource Barrier、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）；庄园渲染里程碑第 1 步（程序化几何）与第 2 步（真实 glTF 2.0 / GLB 资产导入）均已完成。** Stage 0–7 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 8 及之后为 Planned。
 
 ## 开发环境
 
@@ -64,7 +64,9 @@ GoogleTest / Assimp / DirectXTex 均以明确版本的源码形式置于 `ThirdP
 - **Stage 7 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 86/86、Release `ctest` 86/86 全部通过（含 3 项 RenderGraph 单元测试与 5 项 GPU A/B 像素回读集成测试）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
 - **已实现（程序化庄园模型渲染）**：`ManorGeometry` 纯 CPU 几何生成器提供盒体/圆柱/圆锥/山墙屋顶等图元与自动正面绕序校验，按 9 个材质槽（石灰岩、板岩屋顶、砂岩线脚、深色木、窗玻璃、草地、碎石、绿篱、发光灯笼）合并输出约 19,920 顶点 / 6,640 三角形；`ManorScene` 负责 GPU 上传、PBR 材质实例化与帧装配（主楼、双翼、柱廊、烟囱、窗格、台阶、栏杆、绿篱、柏树、灯笼及 Sun/Point/Spot 灯光）；`ShaderCompiler::CompileFile` 增加按文件+入口+目标的字节码缓存避免多材质重复 DXC 编译；Editor/Runtime 默认展示庄园，支持 `--scene=stage6` 回退到 Stage 6 数据驱动场景。庄园模式关闭平行光阴影贴图（大尺度建筑立面自阴影待引擎侧后续排查），使用点光阴影、接触阴影、SSAO、IBL 与 Stage 7 HDR 后处理。
 - **程序化庄园验收**：新增 3 项几何单元测试（全三角形正面绕序/单位法线/切线、材质槽与包围盒）与 2 项 GPU 集成测试（延迟 HDR 多帧、前向与前向 HDR 路径）；Debug/Release `ctest` 91/91 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
-- **Planned**：Stage 8 及之后（骨骼动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）；庄园渲染下一步为生成/导入真实 glTF 资产替换程序化几何。
+- **已实现（真实 glTF 庄园资产导入，庄园渲染里程碑第 2 步）**：`GLTFImporter` 支持 GLB / data URI 内嵌纹理（`aiTexture` → `ImportedSceneData::Textures` 编码字节与 `embedded://` 逻辑路径）；PBR 管线新增 t8 `BaseColorMap` 与 s4 wrap sampler，与 `BaseColorFactor` 相乘，forward 与 GBuffer 两条路径一致，并按渲染项分配独立描述符避免同命令列表覆写竞态；`SceneRenderer::PopulateGltfScene` 纯 CPU 通过 `AssetManager` 导入 glTF 节点层级、submesh 与材质资源（含外置/内嵌贴图路径归一），`ImportGltfScene` 同步 GPU 资源，`ResolveMesh` 按需加载 `path#mesh.submesh` 子网格；`SceneRenderer::ResolveTexture` 延迟解码内嵌纹理并缓存。可复现工具 `Tools/GenerateManorTextures.py`（12 张 PBR PNG）、`Tools/ManorAssetGenerator`（导出 `Content/Models/ManorEstate.gltf` 与 `ManorEstate.glb`，右手系转换 + 绕序翻转）与 `Tools/ManorSceneBuilder`（生成 `Content/Scenes/ManorEstate.scene.json`）。Editor/Runtime 默认走 `AssetManager → SceneSerializer → SceneRenderer` 渲染真实 glTF 庄园，支持 `--scene=procedural`、`--scene=stage6` 回退。
+- **真实 glTF 庄园验收**：新增 2 项 glTF 导入单元测试（外置 glTF 网格/材质/层级与 GLB 内嵌 PNG 提取解码）与 3 项 GPU 集成测试（真实 glTF 场景像素、场景序列化往返 0 像素差异、BaseColor 贴图 A/B、GLB 内嵌贴图场景渲染）；Debug/Release `ctest` 96/96 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
+- **Planned**：Stage 8 及之后（骨骼动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）；引擎侧后续排查项为大尺度建筑立面平行光阴影自阴影。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

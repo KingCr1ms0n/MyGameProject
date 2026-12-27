@@ -1,6 +1,8 @@
 #include "Renderer/Scene/SceneRenderer.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -28,7 +30,8 @@ std::string CanonicalBuiltinPath(const char* name)
     return std::string("builtin://") + name;
 }
 
-MeshData ConvertImportedMesh(const Resource::ImportedMeshData& source)
+MeshData ConvertImportedMesh(
+    const Resource::ImportedMeshData& source, int32_t submeshIndex = -1)
 {
     MeshData data;
     data.Vertices.reserve(source.Vertices.size());
@@ -41,8 +44,32 @@ MeshData ConvertImportedMesh(const Resource::ImportedMeshData& source)
         vertex.Tangent = { v.Tangent.X, v.Tangent.Y, v.Tangent.Z, 1.0f };
         data.Vertices.push_back(vertex);
     }
-    data.Indices = source.Indices;
+    if (submeshIndex >= 0 &&
+        static_cast<std::size_t>(submeshIndex) < source.Submeshes.size())
+    {
+        const Resource::ImportedSubmesh& submesh = source.Submeshes[submeshIndex];
+        data.Indices.reserve(submesh.IndexCount);
+        for (uint32_t i = 0; i < submesh.IndexCount; ++i)
+        {
+            const uint32_t index = submesh.FirstIndex + i;
+            if (index < source.Indices.size())
+            {
+                data.Indices.push_back(source.Indices[index]);
+            }
+        }
+    }
+    else
+    {
+        data.Indices = source.Indices;
+    }
     return data;
+}
+
+std::string SubmeshAssetPath(
+    std::string_view gltfPath, uint32_t meshIndex, uint32_t submeshIndex)
+{
+    return std::string(gltfPath) + "#" + std::to_string(meshIndex) + "." +
+           std::to_string(submeshIndex);
 }
 
 } // namespace
@@ -114,12 +141,72 @@ const Mesh* SceneRenderer::ResolveMesh(Resource::AssetId id)
     {
         return nullptr;
     }
+
+    // Imported glTF submeshes are addressed as "path#meshIndex.submeshIndex".
+    const std::size_t hash = path.find('#');
+    if (hash != std::string::npos)
+    {
+        const std::string basePath = path.substr(0, hash);
+        const std::string selector = path.substr(hash + 1);
+        const std::size_t dot = selector.find('.');
+        uint32_t meshIndex = 0;
+        uint32_t submeshIndex = 0;
+        try
+        {
+            meshIndex = static_cast<uint32_t>(std::stoul(
+                dot == std::string::npos ? selector : selector.substr(0, dot)));
+            submeshIndex = dot == std::string::npos
+                ? 0u : static_cast<uint32_t>(std::stoul(selector.substr(dot + 1)));
+        }
+        catch (...)
+        {
+            m_failedMeshes.insert(id);
+            return nullptr;
+        }
+        auto imported = m_assets->Load<Resource::ImportedSceneData>(
+            Resource::AssetType::Mesh, basePath);
+        if (!imported || meshIndex >= imported->Meshes.size())
+        {
+            m_failedMeshes.insert(id);
+            return nullptr;
+        }
+        if (!UploadImportedSubmesh(id, imported->Meshes[meshIndex], submeshIndex))
+        {
+            m_failedMeshes.insert(id);
+            return nullptr;
+        }
+        return ResolveMesh(id);
+    }
+
     if (!UploadImportedMesh(id))
     {
         m_failedMeshes.insert(id);
         return nullptr;
     }
     return ResolveMesh(id);
+}
+
+bool SceneRenderer::UploadImportedSubmesh(
+    Resource::AssetId id, const Resource::ImportedMeshData& source,
+    uint32_t submeshIndex)
+{
+    if (!m_device || !m_queue || !m_fence || !id.IsValid())
+    {
+        return false;
+    }
+    const MeshData data = ConvertImportedMesh(
+        source, static_cast<int32_t>(submeshIndex));
+    if (data.Vertices.empty() || data.Indices.empty())
+    {
+        return false;
+    }
+    auto mesh = std::make_unique<Mesh>();
+    if (!mesh->Initialize(*m_device, *m_queue, *m_fence, data))
+    {
+        return false;
+    }
+    m_importedMeshes.emplace(id, std::move(mesh));
+    return true;
 }
 
 bool SceneRenderer::UploadImportedMesh(Resource::AssetId id)
@@ -166,7 +253,77 @@ bool SceneRenderer::UploadImportedMesh(Resource::AssetId id)
     return true;
 }
 
-const Texture2D* SceneRenderer::ResolveNormalTexture(Resource::AssetId id)
+std::shared_ptr<Resource::ImportedTextureData> SceneRenderer::ResolveEmbeddedTexture(
+    std::string_view path)
+{
+    if (!m_assets || path.rfind("embedded://", 0) != 0)
+    {
+        return nullptr;
+    }
+    const std::string canonical = Resource::CanonicalizeAssetPath(path);
+    if (const Resource::AssetRecord* record = m_assets->FindByPath(
+            Resource::AssetType::Texture, canonical))
+    {
+        if (record->Data &&
+            record->DataType == std::type_index(typeid(Resource::ImportedTextureData)))
+        {
+            return std::static_pointer_cast<Resource::ImportedTextureData>(record->Data);
+        }
+    }
+
+    const std::size_t slash = canonical.rfind('/');
+    if (slash <= 11) return nullptr;
+    const std::string sceneName = canonical.substr(11, slash - 11);
+    uint32_t index = 0;
+    try
+    {
+        index = static_cast<uint32_t>(std::stoul(canonical.substr(slash + 1)));
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+
+    // Locate the imported glTF scene carrying the embedded image bytes.
+    for (const auto& record : m_assets->GetRecords())
+    {
+        if (!record.Data ||
+            record.DataType != std::type_index(typeid(Resource::ImportedSceneData)))
+        {
+            continue;
+        }
+        auto imported = std::static_pointer_cast<Resource::ImportedSceneData>(record.Data);
+        if (imported->Name != sceneName || index >= imported->Textures.size())
+        {
+            continue;
+        }
+        const Resource::ImportedTextureData& source = imported->Textures[index];
+        std::shared_ptr<Resource::ImportedTextureData> decoded;
+        if (!source.EncodedBytes.empty())
+        {
+            decoded = Resource::TextureImporter::ImportFromMemory(
+                source.EncodedBytes.data(), source.EncodedBytes.size(), source.Extension);
+        }
+        else if (source.Width > 0 && source.Height > 0 && !source.RGBA.empty())
+        {
+            decoded = std::make_shared<Resource::ImportedTextureData>();
+            decoded->Width = source.Width;
+            decoded->Height = source.Height;
+            decoded->RGBA = source.RGBA;
+            decoded->SourceFormat = source.SourceFormat;
+        }
+        if (!decoded || decoded->Width == 0 || decoded->Height == 0)
+        {
+            return nullptr;
+        }
+        m_assets->Register(Resource::AssetType::Texture, canonical,
+            Resource::AssetOrigin::Imported, decoded);
+        return decoded;
+    }
+    return nullptr;
+}
+
+const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id)
 {
     if (!id.IsValid() || !m_device || !m_queue || !m_fence || !m_assets) return nullptr;
     const auto it = m_textures.find(id);
@@ -177,14 +334,22 @@ const Texture2D* SceneRenderer::ResolveNormalTexture(Resource::AssetId id)
     const Resource::AssetRecord* record = m_assets->Find(id);
     if (!record || record->SourcePath.empty()) return nullptr;
 
-    auto imported = m_assets->Load<Resource::ImportedTextureData>(
-        Resource::AssetType::Texture, record->SourcePath);
+    std::shared_ptr<Resource::ImportedTextureData> imported;
+    if (record->SourcePath.rfind("embedded://", 0) == 0)
+    {
+        imported = ResolveEmbeddedTexture(record->SourcePath);
+    }
+    else
+    {
+        imported = m_assets->Load<Resource::ImportedTextureData>(
+            Resource::AssetType::Texture, record->SourcePath);
+    }
     if (!imported || imported->Width == 0 || imported->Height == 0) return nullptr;
 
     auto texture = std::make_unique<Texture2D>();
     if (!texture->Initialize(*m_device, *m_queue, *m_fence,
             imported->Width, imported->Height,
-            imported->RGBA.data(), imported->RGBA.size(), "ImportedNormalMap"))
+            imported->RGBA.data(), imported->RGBA.size(), "ImportedTexture"))
     {
         return nullptr;
     }
@@ -212,7 +377,8 @@ const PBRMaterial* SceneRenderer::ResolveMaterial(Resource::AssetId id)
     desc.ColorTargetFormat = m_colorFormat;
     desc.DepthStencilFormat = RHI::RHIFormat::D32_FLOAT;
     desc.CullMode = source->DoubleSided ? RHI::RHICullMode::None : RHI::RHICullMode::Back;
-    desc.NormalTexture = ResolveNormalTexture(source->NormalTexture);
+    desc.NormalTexture = ResolveTexture(source->NormalTexture);
+    desc.BaseColorTexture = ResolveTexture(source->BaseColorTexture);
 
     PBRMaterialParams params;
     params.BaseColor = source->BaseColor;
@@ -247,6 +413,187 @@ bool SceneRenderer::SyncWorld(const Scene::World& world)
         }
     });
     return true;
+}
+
+bool SceneRenderer::PopulateGltfScene(
+    const std::string& relativePath, Scene::World& world,
+    Resource::AssetManager& assets, std::string& error)
+{
+    error.clear();
+    const std::string canonical = Resource::CanonicalizeAssetPath(relativePath);
+    auto imported = assets.Load<Resource::ImportedSceneData>(
+        Resource::AssetType::Mesh, canonical);
+    if (!imported || imported->Meshes.empty())
+    {
+        error = "Failed to import glTF scene: " + canonical;
+        return false;
+    }
+    const auto* gltfRecord = assets.FindByPath(Resource::AssetType::Mesh, canonical);
+    const std::string gltfPath = gltfRecord ? gltfRecord->SourcePath : canonical;
+
+    // Expose embedded texture payloads (GLB / data URI) under logical paths.
+    for (const auto& texture : imported->Textures)
+    {
+        if (!texture.Name.empty())
+        {
+            assets.RegisterSource(Resource::AssetType::Texture, texture.Name);
+        }
+    }
+
+    // glTF texture URIs are relative to the glTF file's directory, while
+    // AssetManager paths are relative to the Content root. Resolve them once
+    // so serialized materials store stable Content-relative paths.
+    const std::size_t gltfSlash = gltfPath.rfind('/');
+    const std::string gltfDir = gltfSlash == std::string::npos
+        ? std::string{} : gltfPath.substr(0, gltfSlash + 1);
+    auto resolveTexturePath = [&](const std::string& path) -> std::string
+    {
+        if (path.empty() || path.rfind("embedded://", 0) == 0)
+        {
+            return path;
+        }
+        return Resource::CanonicalizeAssetPath(gltfDir + path);
+    };
+    auto registerTexturePath = [&](const std::string& path)
+    {
+        const std::string resolved = resolveTexturePath(path);
+        if (!resolved.empty())
+        {
+            assets.RegisterSource(Resource::AssetType::Texture, resolved);
+        }
+    };
+    for (const auto& material : imported->Materials)
+    {
+        registerTexturePath(material.BaseColorTexturePath);
+        registerTexturePath(material.NormalTexturePath);
+        registerTexturePath(material.MetallicRoughnessTexturePath);
+    }
+
+    // Derive a stable stem for runtime material asset paths.
+    std::string stem = gltfPath;
+    const std::size_t lastSlash = stem.rfind('/');
+    if (lastSlash != std::string::npos) stem.erase(0, lastSlash + 1);
+    const std::size_t dot = stem.rfind('.');
+    if (dot != std::string::npos) stem.erase(dot);
+    if (stem.empty()) stem = "gltf";
+
+    std::vector<Resource::AssetId> materialIds;
+    materialIds.reserve(imported->Materials.size());
+    for (uint32_t i = 0; i < imported->Materials.size(); ++i)
+    {
+        Resource::MaterialResource material =
+            Resource::MaterialResource::FromImported(imported->Materials[i], {});
+        material.BaseColorTexture = Resource::AssetId::FromPath(
+            Resource::AssetType::Texture,
+            resolveTexturePath(imported->Materials[i].BaseColorTexturePath));
+        material.NormalTexture = Resource::AssetId::FromPath(
+            Resource::AssetType::Texture,
+            resolveTexturePath(imported->Materials[i].NormalTexturePath));
+        material.MetallicRoughnessTexture = Resource::AssetId::FromPath(
+            Resource::AssetType::Texture,
+            resolveTexturePath(imported->Materials[i].MetallicRoughnessTexturePath));
+        if (material.Name.empty())
+        {
+            material.Name = "Material" + std::to_string(i);
+        }
+        const std::string materialPath =
+            "materials/" + stem + "_" + std::to_string(i) + ".json";
+        const auto materialId = Resource::AssetId::FromPath(
+            Resource::AssetType::Material, materialPath);
+        assets.Register(Resource::AssetType::Material, materialPath,
+            Resource::AssetOrigin::Runtime,
+            std::make_shared<Resource::MaterialResource>(std::move(material)));
+        materialIds.push_back(materialId);
+    }
+
+    // Register one stable mesh path per (glTF mesh, submesh) pair; GPU upload
+    // happens on demand through ResolveMesh so this function stays CPU-only.
+    std::vector<std::vector<std::pair<Resource::AssetId, Resource::AssetId>>> meshSubmeshes(
+        imported->Meshes.size());
+    for (uint32_t m = 0; m < imported->Meshes.size(); ++m)
+    {
+        const Resource::ImportedMeshData& source = imported->Meshes[m];
+        for (uint32_t s = 0; s < source.Submeshes.size(); ++s)
+        {
+            const std::string submeshPath = SubmeshAssetPath(gltfPath, m, s);
+            const auto submeshId = Resource::AssetId::FromPath(
+                Resource::AssetType::Mesh, submeshPath);
+            assets.RegisterSource(Resource::AssetType::Mesh, submeshPath);
+            const uint32_t materialIndex = source.Submeshes[s].MaterialIndex;
+            const Resource::AssetId materialId = materialIndex < materialIds.size()
+                ? materialIds[materialIndex] : Resource::AssetId::Invalid();
+            meshSubmeshes[m].push_back({ submeshId, materialId });
+        }
+    }
+
+    std::vector<Scene::EntityId> nodeEntities(
+        imported->Nodes.size(), Scene::EntityId::Invalid());
+    for (uint32_t n = 0; n < imported->Nodes.size(); ++n)
+    {
+        const Resource::ImportedNode& node = imported->Nodes[n];
+        Scene::Entity entity = world.CreateEntity(node.Name);
+        Scene::TransformComponent transform;
+        transform.Position = node.Translation;
+        transform.Rotation = node.Rotation;
+        transform.Scale = node.Scale;
+        transform.UseCustomLocalMatrix = node.UseCustomLocalMatrix;
+        transform.CustomLocalMatrix = node.LocalMatrix;
+        transform.RefreshLocal();
+        world.AddComponent<Scene::TransformComponent>(entity.GetId(), transform);
+        nodeEntities[n] = entity.GetId();
+        if (node.ParentIndex >= 0 &&
+            static_cast<std::size_t>(node.ParentIndex) < nodeEntities.size())
+        {
+            world.SetParent(entity.GetId(), nodeEntities[node.ParentIndex]);
+        }
+    }
+
+    for (uint32_t n = 0; n < imported->Nodes.size(); ++n)
+    {
+        const Resource::ImportedNode& node = imported->Nodes[n];
+        if (node.MeshIndex < 0 ||
+            static_cast<std::size_t>(node.MeshIndex) >= meshSubmeshes.size())
+        {
+            continue;
+        }
+        const uint32_t meshIndex = static_cast<uint32_t>(node.MeshIndex);
+        for (uint32_t s = 0; s < meshSubmeshes[meshIndex].size(); ++s)
+        {
+            const auto& [submeshId, materialId] = meshSubmeshes[meshIndex][s];
+            const std::string& submeshName =
+                imported->Meshes[meshIndex].Submeshes[s].Name;
+            Scene::Entity part = world.CreateEntity(node.Name + "_" + submeshName);
+            Scene::TransformComponent local;
+            local.RefreshLocal();
+            world.AddComponent<Scene::TransformComponent>(part.GetId(), local);
+            world.SetParent(part.GetId(), nodeEntities[n]);
+            Scene::MeshRendererComponent renderer;
+            renderer.MeshAsset = submeshId;
+            renderer.MaterialAsset = materialId;
+            world.AddComponent<Scene::MeshRendererComponent>(part.GetId(), renderer);
+        }
+    }
+
+    AETHER_LOG_INFO("SceneRenderer", "Populated glTF scene '", canonical, "': ",
+        imported->Meshes.size(), " meshes, ", imported->Materials.size(),
+        " materials, ", imported->Nodes.size(), " nodes, ",
+        world.GetEntityCount(), " entities");
+    return true;
+}
+
+bool SceneRenderer::ImportGltfScene(
+    const std::string& relativePath, Scene::World& world, std::string& error)
+{
+    if (!m_initialized || !m_assets)
+    {
+        error = "SceneRenderer is not initialized";
+        return false;
+    }
+    if (!PopulateGltfScene(relativePath, world, *m_assets, error))
+    {
+        return false;
+    }
+    return SyncWorld(world);
 }
 
 bool SceneRenderer::BuildFrame(Scene::World& world, SceneFrameData& out)

@@ -55,6 +55,12 @@ struct ImportedTextureData
     uint32_t Height = 0;
     std::vector<uint8_t> RGBA; // tightly packed RGBA8, top-to-bottom
     std::string SourceFormat;
+    // Embedded glTF textures (GLB / data URI) carry their encoded file bytes
+    // (PNG/JPEG) and an "embedded://<scene>/<index>" logical name so the
+    // texture importer can decode them without an external file on disk.
+    std::string Name;
+    std::string Extension;
+    std::vector<uint8_t> EncodedBytes;
 };
 
 struct ImportedMaterialData

@@ -52,6 +52,8 @@ struct PBRMaterialDesc
     // Optional tangent-space normal map. When null, a 1x1 flat normal texture
     // is bound and normal perturbation is disabled in the shader.
     const Texture2D* NormalTexture = nullptr;
+    // Optional glTF baseColor (albedo) map multiplied with BaseColorFactor.
+    const Texture2D* BaseColorTexture = nullptr;
 };
 
 // A PBR material instance owns its root signature, pipeline state, constant
@@ -71,6 +73,7 @@ public:
     static constexpr uint32_t kCascadeShadowTextureParameter = 8; // t5 descriptor table
     static constexpr uint32_t kPointShadowTextureParameter = 9;   // t6 descriptor table
     static constexpr uint32_t kContactShadowTextureParameter = 10; // t7 descriptor table
+    static constexpr uint32_t kBaseColorTextureParameter = 11;     // t8 descriptor table
 
     bool Initialize(
         RHI::RHIDevice& device,
@@ -86,6 +89,8 @@ public:
     }
     bool HasNormalMap() const { return m_hasNormalMap; }
     const Texture2D* GetNormalTexture() const { return m_normalTexture; }
+    bool HasBaseColorMap() const { return m_baseColorTexture != nullptr; }
+    const Texture2D* GetBaseColorTexture() const { return m_baseColorTexture; }
 
     // Updates the material constant buffer. The caller must ensure the GPU is
     // idle with respect to this material (e.g. during initialization or after
@@ -102,12 +107,14 @@ public:
         RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
         RHI::RHIFormat depthFormat) const;
     RHI::RHIDescriptorHeap& GetNormalSRVHeap() const { return m_normalTexture->GetSRVHeap(); }
+    RHI::RHIDescriptorHeap& GetBaseColorSRVHeap() const { return m_baseColorTexture->GetSRVHeap(); }
 
 private:
     std::unique_ptr<RHI::RHIRootSignature> m_rootSignature;
     std::unique_ptr<RHI::RHIPipelineState> m_pipeline;
     std::unique_ptr<RHI::RHIBuffer> m_constantBuffer;
     const Texture2D* m_normalTexture = nullptr;
+    const Texture2D* m_baseColorTexture = nullptr;
     bool m_hasNormalMap = false;
     std::vector<uint8_t> m_vertexShader;
     std::vector<uint8_t> m_pixelShader;

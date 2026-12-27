@@ -23,6 +23,26 @@ namespace
 
 constexpr float kClearColor[4] = { 0.04f, 0.06f, 0.10f, 1.0f };
 
+enum class SceneMode
+{
+    GltfManor,
+    ProceduralManor,
+    Stage6Demo
+};
+
+SceneMode ParseSceneMode(const std::string& args)
+{
+    if (args.find("--scene=stage6") != std::string::npos)
+    {
+        return SceneMode::Stage6Demo;
+    }
+    if (args.find("--scene=procedural") != std::string::npos)
+    {
+        return SceneMode::ProceduralManor;
+    }
+    return SceneMode::GltfManor;
+}
+
 std::filesystem::path FindProjectRoot()
 {
     const std::vector<std::filesystem::path> candidates = {
@@ -33,7 +53,8 @@ std::filesystem::path FindProjectRoot()
     };
     for (const auto& candidate : candidates)
     {
-        if (std::filesystem::exists(candidate / "Content/Scenes/Stage6Demo.scene.json"))
+        if (std::filesystem::exists(candidate / "Content/Models/ManorEstate.gltf") ||
+            std::filesystem::exists(candidate / "Content/Scenes/Stage6Demo.scene.json"))
         {
             return candidate;
         }
@@ -44,13 +65,15 @@ std::filesystem::path FindProjectRoot()
 class EditorApplication : public Aether::Application
 {
 public:
-    explicit EditorApplication(bool stage6Demo)
+    explicit EditorApplication(SceneMode mode)
         : Application(
-            stage6Demo
+            mode == SceneMode::Stage6Demo
                 ? L"AetherEngine Editor - Stage 6 Data-Driven Scene"
-                : L"AetherEngine Editor - Manor Estate (Stage 7 Modern Rendering)",
+                : (mode == SceneMode::ProceduralManor
+                    ? L"AetherEngine Editor - Procedural Manor Estate"
+                    : L"AetherEngine Editor - Manor Estate (glTF 2.0 + Stage 7)"),
             1280, 720)
-        , m_stage6Demo(stage6Demo)
+        , m_mode(mode)
     {
     }
 
@@ -74,8 +97,9 @@ protected:
         // Large architectural facades suffer from directional shadow-map
         // self-shadowing at this scale; the manor relies on point-light
         // shadows, contact shadows, SSAO and IBL instead.
-        m_renderer.SetCascadeShadowsEnabled(m_stage6Demo);
-        m_renderer.SetShadowsEnabled(m_stage6Demo);
+        const bool stage6 = m_mode == SceneMode::Stage6Demo;
+        m_renderer.SetCascadeShadowsEnabled(stage6);
+        m_renderer.SetShadowsEnabled(stage6);
 
         Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;
@@ -126,7 +150,7 @@ protected:
             return false;
         }
 
-        if (!m_stage6Demo)
+        if (m_mode == SceneMode::ProceduralManor)
         {
             if (!m_manorScene.Initialize(
                     GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_renderer,
@@ -142,9 +166,8 @@ protected:
             m_camera.SetAspect(
                 static_cast<float>(GetRHI().GetWidth()) /
                 static_cast<float>(GetRHI().GetHeight()));
-
             AETHER_LOG_INFO("Editor",
-                "AetherEditor started (Procedural Manor Estate + Stage 7 Deferred / GBuffer / RenderGraph / HDR / Bloom / ACES / SSAO / TAA)");
+                "AetherEditor started (Procedural Manor + Stage 7 Deferred / GBuffer / RenderGraph / HDR / ACES / SSAO / TAA)");
             AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
             return true;
         }
@@ -158,7 +181,9 @@ protected:
         m_assets.SetRootDirectory(root / "Content");
         Aether::Resource::RegisterDefaultImporters(m_assets);
 
-        const std::filesystem::path scenePath = root / "Content/Scenes/Stage6Demo.scene.json";
+        const std::filesystem::path scenePath = root / (m_mode == SceneMode::GltfManor
+            ? "Content/Scenes/ManorEstate.scene.json"
+            : "Content/Scenes/Stage6Demo.scene.json");
         std::string error;
         if (!Aether::Scene::Serialization::SceneSerializer::LoadFromFile(
                 m_world, &m_assets, scenePath, error))
@@ -188,9 +213,12 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
 
         AETHER_LOG_INFO("Editor", "Scene world initialized with ",
-            m_world.GetEntityCount(), " entities (Stage 6 data-driven scene)");
+            m_world.GetEntityCount(), " entities, ", m_assets.GetRecordCount(),
+            " asset records, ", m_sceneRenderer.GetUploadedMeshCount(), " GPU meshes, ",
+            m_sceneRenderer.GetUploadedMaterialCount(), " GPU materials (",
+            m_mode == SceneMode::GltfManor ? "real glTF manor" : "Stage 6 demo", ")");
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 7 Deferred + GBuffer + RenderGraph + HDR + Bloom + ACES + SSAO + TAA; Stage 6 scene/asset pipeline)");
+            "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7 Modern Rendering)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }
@@ -203,7 +231,7 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
         m_camera.ApplyInput(GetInput(), deltaTime);
 
-        if (!m_stage6Demo)
+        if (m_mode == SceneMode::ProceduralManor)
         {
             Aether::Renderer::ManorFrameData frame;
             m_manorScene.BuildFrame(frame);
@@ -237,7 +265,7 @@ protected:
     }
 
 private:
-    bool m_stage6Demo = false;
+    SceneMode m_mode = SceneMode::GltfManor;
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;
     Aether::Renderer::EnvironmentMap m_environmentMap;
@@ -254,7 +282,6 @@ int main()
 {
     AETHER_LOG_INFO("Editor", "AetherEngine v0.1.0");
     const std::string args = GetCommandLineA();
-    const bool stage6Demo = args.find("--scene=stage6") != std::string::npos;
-    EditorApplication app(stage6Demo);
+    EditorApplication app(ParseSceneMode(args));
     return app.Run();
 }

@@ -381,6 +381,28 @@ target_link_libraries(AetherRuntime
         AetherScene
 )
 
+# Reproducible generator for the real glTF manor assets (glTF + GLB).
+add_executable(AetherManorAssetGenerator
+    Tools/ManorAssetGenerator/main.cpp
+)
+target_link_libraries(AetherManorAssetGenerator
+    PRIVATE
+        AetherCore
+        AetherRenderer
+)
+
+# Offline builder for the serialized glTF manor scene file.
+add_executable(AetherManorSceneBuilder
+    Tools/ManorSceneBuilder/main.cpp
+)
+target_link_libraries(AetherManorSceneBuilder
+    PRIVATE
+        AetherCore
+        AetherRenderer
+        AetherResource
+        AetherScene
+)
+
 # -----------------------------------------------------------------------------
 # Unit and integration tests (local pinned GoogleTest source dependency)
 # -----------------------------------------------------------------------------
@@ -402,6 +424,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage6SceneTests.cpp
         Tests/UnitTests/Stage7RenderGraphTests.cpp
         Tests/UnitTests/ManorGeometryTests.cpp
+        Tests/UnitTests/GLTFManorImportTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
@@ -431,6 +454,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage6SceneIntegrationTest.cpp
         Tests/IntegrationTests/Stage7ModernPipelineTest.cpp
         Tests/IntegrationTests/ManorSceneTest.cpp
+        Tests/IntegrationTests/GLTFManorSceneTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

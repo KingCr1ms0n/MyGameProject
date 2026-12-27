@@ -168,7 +168,10 @@ bool Renderer::Initialize(
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 8;
+        // Slots 0..8 hold shared SRVs; slots 9..(9+2*kMaxRenderItems) hold
+        // per-item normal/baseColor descriptors so each draw reads its own
+        // textures when the command list executes.
+        heapDesc.Capacity = 9 + 2 * kMaxRenderItems;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -1018,7 +1021,9 @@ void Renderer::Render(
                 pbr->GetMaterialConstantsBuffer());
 
             // D3D12 allows one shader-visible CBV_SRV_UAV heap at a time, so
-            // all eight PBR SRVs share a per-frame descriptor heap.
+            // all PBR SRVs share a per-frame descriptor heap. Per-item normal
+            // and baseColor maps get dedicated slots to avoid CPU overwrite
+            // races within the same command list.
             auto& textureHeap = *m_pbrTextureHeaps[frameIndex];
             const Texture2D* normalTexture =
                 (pbr->HasNormalMap() && pbr->GetNormalTexture())
@@ -1049,6 +1054,9 @@ void Renderer::Render(
             RHI::RHITexture& contactShadowTexture = contactShadowActive
                 ? m_contactShadow.GetTexture() : m_whiteTexture->GetTexture();
 
+            const Texture2D* baseColorTexture =
+                (pbr->HasBaseColorMap() && pbr->GetBaseColorTexture())
+                    ? pbr->GetBaseColorTexture() : m_whiteTexture.get();
             textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
             textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
@@ -1057,23 +1065,22 @@ void Renderer::Render(
             textureHeap.CreateShaderResourceView(cascadeTexture, 5);
             textureHeap.CreateShaderResourceView(pointShadowTexture, 6);
             textureHeap.CreateShaderResourceView(contactShadowTexture, 7);
+            textureHeap.CreateShaderResourceView(baseColorTexture->GetTexture(), 8);
             commandList.SetDescriptorHeap(textureHeap);
+            for (uint32_t param = PBRMaterial::kNormalTextureParameter;
+                 param <= PBRMaterial::kBaseColorTextureParameter; ++param)
+            {
+                commandList.SetGraphicsRootDescriptorTable(
+                    param, textureHeap, param - PBRMaterial::kNormalTextureParameter);
+            }
+            const uint32_t perItemSlot = 9 + i * 2;
+            textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), perItemSlot);
+            textureHeap.CreateShaderResourceView(
+                baseColorTexture->GetTexture(), perItemSlot + 1);
             commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kNormalTextureParameter, textureHeap, 0);
+                PBRMaterial::kNormalTextureParameter, textureHeap, perItemSlot);
             commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kIrradianceTextureParameter, textureHeap, 1);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kPrefilteredTextureParameter, textureHeap, 2);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kBRDFLUTParameter, textureHeap, 3);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kShadowTextureParameter, textureHeap, 4);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kCascadeShadowTextureParameter, textureHeap, 5);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kPointShadowTextureParameter, textureHeap, 6);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kContactShadowTextureParameter, textureHeap, 7);
+                PBRMaterial::kBaseColorTextureParameter, textureHeap, perItemSlot + 1);
         }
         if (item.Mesh != boundMesh)
         {

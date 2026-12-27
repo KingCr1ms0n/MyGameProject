@@ -148,7 +148,7 @@ bool ModernPipeline::InitializePasses()
     }
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 1;
-    for (uint32_t reg = 0; reg < 8; ++reg)
+    for (uint32_t reg = 0; reg < 9; ++reg)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -159,6 +159,7 @@ bool ModernPipeline::InitializePasses()
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(1, true));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(2));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(3, false, true));
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(4, true));
     m_gbufferRootSignature = m_device->CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc gbufferDesc{};
@@ -645,9 +646,10 @@ void ModernPipeline::DrawDeferredGeometry(
     CreateSRV(textureHeap, 5, *r.m_fallbackCascadeTexture);
     CreateSRV(textureHeap, 6, *r.m_fallbackPointShadowTexture);
     CreateSRV(textureHeap, 7, flatWhite);
+    CreateSRV(textureHeap, 8, flatWhite);
     commandList.SetDescriptorHeap(textureHeap);
     for (uint32_t param = PBRMaterial::kNormalTextureParameter;
-         param <= PBRMaterial::kContactShadowTextureParameter; ++param)
+         param <= PBRMaterial::kBaseColorTextureParameter; ++param)
     {
         commandList.SetGraphicsRootDescriptorTable(
             param, textureHeap, param - PBRMaterial::kNormalTextureParameter);
@@ -661,15 +663,21 @@ void ModernPipeline::DrawDeferredGeometry(
         {
             continue;
         }
-        if (item.PBR && item.PBR->IsInitialized() && item.PBR->HasNormalMap() &&
-            item.PBR->GetNormalTexture())
-        {
-            CreateSRV(textureHeap, 0, item.PBR->GetNormalTexture()->GetTexture());
-        }
-        else
-        {
-            CreateSRV(textureHeap, 0, normalTexture);
-        }
+        const RHI::RHITexture& itemNormal =
+            (item.PBR && item.PBR->IsInitialized() && item.PBR->HasNormalMap() &&
+                item.PBR->GetNormalTexture())
+                ? item.PBR->GetNormalTexture()->GetTexture() : normalTexture;
+        const RHI::RHITexture& itemBaseColor =
+            (item.PBR && item.PBR->IsInitialized() && item.PBR->HasBaseColorMap() &&
+                item.PBR->GetBaseColorTexture())
+                ? item.PBR->GetBaseColorTexture()->GetTexture() : flatWhite;
+        const uint32_t perItemSlot = 9 + i * 2;
+        CreateSRV(textureHeap, perItemSlot, itemNormal);
+        CreateSRV(textureHeap, perItemSlot + 1, itemBaseColor);
+        commandList.SetGraphicsRootDescriptorTable(
+            PBRMaterial::kNormalTextureParameter, textureHeap, perItemSlot);
+        commandList.SetGraphicsRootDescriptorTable(
+            PBRMaterial::kBaseColorTextureParameter, textureHeap, perItemSlot + 1);
         commandList.SetGraphicsRootConstantBuffer(
             PBRMaterial::kMaterialConstantsParameter,
             item.PBR && item.PBR->IsInitialized()

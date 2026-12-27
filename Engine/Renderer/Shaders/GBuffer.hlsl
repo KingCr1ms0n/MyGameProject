@@ -30,7 +30,8 @@ GBufferOutput GBufferPSMain(PSInput input)
 
     GBufferOutput output;
     output.AlbedoMetallic = float4(
-        g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb,
+        SampleBaseColorMap(
+            input.UV, g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb),
         saturate(g_PBRParams.x));
     output.NormalRoughness = float4(
         N, clamp(g_PBRParams.y, 0.045f, 1.0f));
