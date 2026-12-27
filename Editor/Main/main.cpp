@@ -11,6 +11,7 @@
 #include "Core/Logging/Log.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
+#include "RHI/RHIFence.h"
 #include "Renderer/Scene/AnimationSystem.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/ManorScene.h"
@@ -137,13 +138,13 @@ protected:
         stage7Config.TAABlend = 0.88f;
         m_renderer.SetStage7Config(stage7Config);
 
-        auto uploadFence = GetDevice().CreateFence();
+        m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
         skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
         const std::vector<uint16_t> skyPixels =
             Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
-        if (!uploadFence || !m_environmentMap.Initialize(
-                GetDevice(), *GetRHI().GetQueue(), *uploadFence,
+        if (!m_uploadFence || !m_environmentMap.Initialize(
+                GetDevice(), *GetRHI().GetQueue(), *m_uploadFence,
                 128, skyPixels.data(), skyPixels.size(), "EditorEnvironmentMap"))
         {
             AETHER_LOG_ERROR("Editor", "Failed to upload environment map");
@@ -158,7 +159,7 @@ protected:
         if (m_mode == SceneMode::ProceduralManor)
         {
             if (!m_manorScene.Initialize(
-                    GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_renderer,
+                    GetDevice(), *GetRHI().GetQueue(), *m_uploadFence, m_renderer,
                     GetRHI().GetSwapChain()->GetFormat()))
             {
                 AETHER_LOG_ERROR("Editor", "Failed to initialize procedural manor scene");
@@ -199,7 +200,7 @@ protected:
         }
 
         if (!m_sceneRenderer.Initialize(
-                GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_renderer, m_assets,
+                GetDevice(), *GetRHI().GetQueue(), *m_uploadFence, m_renderer, m_assets,
                 GetRHI().GetSwapChain()->GetFormat()) ||
             !m_sceneRenderer.SyncWorld(m_world))
         {
@@ -208,7 +209,7 @@ protected:
         }
 
         if (!m_animations.Initialize(
-                GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_assets, m_sceneRenderer) ||
+                GetDevice(), *GetRHI().GetQueue(), *m_uploadFence, m_assets, m_sceneRenderer) ||
             !m_animations.SyncWorld(m_world))
         {
             AETHER_LOG_ERROR("Editor", "Failed to initialize animation system");
@@ -317,6 +318,9 @@ protected:
     }
 
 private:
+    // Owned for the whole application lifetime: AnimationSystem keeps a raw
+    // pointer for per-frame skinned vertex uploads.
+    std::unique_ptr<Aether::RHI::RHIFence> m_uploadFence;
     SceneMode m_mode = SceneMode::GltfManor;
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;

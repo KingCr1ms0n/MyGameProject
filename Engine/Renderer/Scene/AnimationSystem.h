@@ -75,6 +75,8 @@ private:
     std::shared_ptr<const Animation::AnimationClip> ResolveClip(std::string_view path);
     EntityState& GetOrCreateState(Scene::EntityId id);
 
+    // Caller must keep the device, queue and upload fence alive until Shutdown();
+    // the fence is used for per-frame skinned mesh vertex uploads.
     RHI::RHIDevice* m_device = nullptr;
     RHI::RHICommandQueue* m_queue = nullptr;
     RHI::RHIFence* m_fence = nullptr;
