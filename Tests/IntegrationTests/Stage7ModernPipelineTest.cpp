@@ -347,4 +347,43 @@ TEST(Stage7ModernPipeline, ForwardHDRPathWithPostProcessingAndResize)
     harness.Shutdown();
 }
 
+double MeanLuma(const PixelImage& image)
+{
+    double sum = 0.0;
+    for (uint32_t y = 0; y < image.Height(); ++y)
+    {
+        for (uint32_t x = 0; x < image.Width(); ++x)
+        {
+            const Pixel p = image.At(x, y);
+            sum += 0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B;
+        }
+    }
+    return sum / (static_cast<double>(image.Width()) * image.Height());
+}
+
+TEST(Stage7ModernPipeline, GammaEncodingBrightensACESDisplayOutput)
+{
+    Stage7Harness harness;
+    ASSERT_TRUE(harness.Initialize());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    Stage7Config linear;
+    linear.DeferredEnabled = true;
+    linear.HDREnabled = true;
+    linear.ToneMappingEnabled = true;
+    linear.ToneMappingMode = 1;
+    linear.ColorGradingEnabled = true;
+    linear.Gamma = 1.0f;
+    const PixelImage unencoded = harness.RenderWithConfig(linear);
+
+    Stage7Config srgb = linear;
+    srgb.Gamma = 2.2f; // default: sRGB encode after ACES tone mapping
+    const PixelImage encoded = harness.RenderWithConfig(srgb);
+
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
+    EXPECT_GT(MeanLuma(encoded), MeanLuma(unencoded) * 1.15);
+
+    harness.Shutdown();
+}
+
 } // namespace

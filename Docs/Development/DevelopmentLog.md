@@ -181,3 +181,9 @@
 - 运行 Stage 8 庄园 Demo 时发现 Editor/Runtime 在首帧渲染即触发 `0xC0000005`：局部日志定位到 `AnimationSystem::Tick → Mesh::UpdateVertices` 首次逐帧蒙皮顶点上传。根因是 `Editor/Runtime::OnInit` 中的 `auto uploadFence = GetDevice().CreateFence()` 是局部 `unique_ptr`，OnInit 返回即销毁，而 `AnimationSystem` 持有其裸指针用于每帧 `Mesh::UpdateVertices` 的 fence 同步；集成测试因把 `UploadFence` 作为夹具成员未暴露此问题。
 - 修复：将 `m_uploadFence` 提升为 `EditorApplication`/`RuntimeApplication` 成员（在成员列表中首先声明以确保最后销毁），并在 `AnimationSystem.h` 明确调用方需保证 device/queue/fence 存活至 `Shutdown()`。
 - 验证：Debug/Release `/W4` 零警告；Debug/Release `ctest` 111/111；12 组 Editor/Runtime × Debug/Release × 三种场景模式各持续渲染 1.2 秒后 `WM_CLOSE` 全部 `rc=0`、`alive=True`、0 `[ERROR]`/0 `[WARN]`；Release Demo 窗口正常显示真实 glTF 庄园、动态刚体球体与动画旗帜。
+
+## 2026-12-27 — Demo 视觉调优：sRGB Gamma 编码与高对比庄园纹理
+
+- **灰暗根因**：`Stage7Config::Gamma` 默认 1.0，而 Narkowicz ACES 色调映射输出的是线性显示值，未做 sRGB OETF 编码，导致整体画面明显偏暗偏灰；同时 `SkyIntensity` 偏高、SSAO 0.8 与环境 IBL 压制了方向光的明暗层次。修复为默认 `Gamma = 2.2f`（`ModernPipeline.h`），Editor/Runtime 调整为 `Exposure = 0.88`、`Contrast = 1.14`、`Saturation = 1.18`、`Temperature = 0.12`、`SSAOStrength = 0.65`、`BloomIntensity = 0.25`，天空 `SkyIntensity = 0.85` / `SunIntensity = 8.0`，SunLight 暖色增强至 `7.80`。
+- **纹理不显根因**：`Tools/GenerateManorTextures.py` 原贴图均为近白色低对比遮罩（石墙标准差约 10/255，灰缝仅 2px），在米级 UV 平铺下几乎不可见。重写为真正的 PBR 细节贴图：加宽灰缝/瓦缝至 3px、加深灰缝与窗棂、逐块/逐瓦/逐木板色调扰动、檐口凹槽雕线、窗格天空反射斜光、草丛/碎石/树叶对比，并增强石墙与屋瓦法线凹凸；保留均值约 0.78–0.82 以匹配 `baseColorFactor`。重新生成 12 张 PNG、`ManorEstate.gltf`/`.glb` 与 `ManorEstate.scene.json`（45 实体 / 37 资产记录）。
+- **回归测试**：新增 `Stage7ModernPipeline.GammaEncodingBrightensACESDisplayOutput`，验证 Gamma 2.2 相比 1.0 显著提高显示亮度。Debug/Release `/W4` 零警告、`ctest` 112/112、12 组持续渲染冒烟 12/12 通过；Demo 实际画面石块、屋瓦、檐口与窗格纹理清晰可见，光照与天空层次明显改善。

@@ -122,18 +122,20 @@ protected:
         stage7Config.DeferredEnabled = true;
         stage7Config.HDREnabled = true;
         stage7Config.SSAOEnabled = true;
-        stage7Config.SSAORadius = 0.6f;
-        stage7Config.SSAOStrength = 0.8f;
+        stage7Config.SSAORadius = 0.45f;
+        stage7Config.SSAOStrength = 0.65f;
         stage7Config.BloomEnabled = true;
         stage7Config.BloomThreshold = 0.5f;
-        stage7Config.BloomIntensity = 0.35f;
+        stage7Config.BloomIntensity = 0.25f;
         stage7Config.BloomScale = 0.5f;
         stage7Config.ToneMappingEnabled = true;
         stage7Config.ToneMappingMode = 1; // ACES filmic
-        stage7Config.Exposure = 0.90f;
+        stage7Config.Exposure = 0.88f;
         stage7Config.ColorGradingEnabled = true;
-        stage7Config.Contrast = 1.02f;
-        stage7Config.Saturation = 1.05f;
+        stage7Config.Contrast = 1.14f;
+        stage7Config.Saturation = 1.18f;
+        stage7Config.Temperature = 0.12f;
+        stage7Config.Gamma = 2.2f;
         stage7Config.TAAEnabled = true;
         stage7Config.TAABlend = 0.88f;
         m_renderer.SetStage7Config(stage7Config);
@@ -141,6 +143,8 @@ protected:
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
         skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
+        skyParams.SkyIntensity = 0.85f;
+        skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =
             Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
         if (!m_uploadFence || !m_environmentMap.Initialize(

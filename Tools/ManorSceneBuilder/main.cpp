@@ -112,8 +112,8 @@ int main(int argc, char** argv)
         world, "SunLight", { 0.0f, 0.0f, 0.0f }, { 0.6683f, -0.6109f, 0.0f });
     Scene::LightComponent sunLight;
     sunLight.LightType = Scene::LightComponent::Type::Directional;
-    sunLight.Color = { 0.90f, 0.79f, 0.63f };
-    sunLight.Intensity = 4.94f;
+    sunLight.Color = { 1.00f, 0.86f, 0.66f };
+    sunLight.Intensity = 7.80f;
     sunLight.CastShadow = false;
     world.AddComponent<Scene::LightComponent>(sun.GetId(), sunLight);
 

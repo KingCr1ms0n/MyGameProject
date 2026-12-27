@@ -1681,12 +1681,12 @@
       "light": {
         "castShadow": false,
         "color": [
-          0.899999976,
-          0.790000021,
-          0.629999995
+          1,
+          0.860000014,
+          0.660000026
         ],
         "innerConeAngle": 0.436332315,
-        "intensity": 4.94000006,
+        "intensity": 7.80000019,
         "outerConeAngle": 0.69813168,
         "range": 25,
         "type": "Directional"

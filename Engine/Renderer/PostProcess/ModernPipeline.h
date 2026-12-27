@@ -51,7 +51,8 @@ struct Stage7Config
     float Temperature = 0.0f;
     float Tint = 0.0f;
     float Vignette = 0.0f;
-    float Gamma = 1.0f;
+    // Narkowicz ACES produces linear display values; encode to sRGB by default.
+    float Gamma = 2.2f;
     // Temporal anti-aliasing
     bool TAAEnabled = false;
     float TAABlend = 0.9f;
