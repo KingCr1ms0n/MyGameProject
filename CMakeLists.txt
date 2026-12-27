@@ -216,6 +216,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/PostProcess/FullscreenPass.cpp
     Engine/Renderer/PostProcess/ModernPipeline.cpp
     Engine/Renderer/Geometry/Mesh.cpp
+    Engine/Renderer/Geometry/ManorGeometry.cpp
     Engine/Renderer/Lighting/Light.h
     Engine/Renderer/Material/BasicMaterial.cpp
     Engine/Renderer/Material/PBRMaterial.cpp
@@ -229,6 +230,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Shadow/PointLightShadowMap.cpp
     Engine/Renderer/Shadow/ContactShadow.cpp
     Engine/Renderer/Scene/Camera.cpp
+    Engine/Renderer/Scene/ManorScene.cpp
     Engine/Renderer/Scene/SceneRenderer.cpp
     Engine/Renderer/Renderer.cpp
 )
@@ -399,6 +401,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/SceneTests.cpp
         Tests/UnitTests/Stage6SceneTests.cpp
         Tests/UnitTests/Stage7RenderGraphTests.cpp
+        Tests/UnitTests/ManorGeometryTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
@@ -427,6 +430,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/ContactShadowTest.cpp
         Tests/IntegrationTests/Stage6SceneIntegrationTest.cpp
         Tests/IntegrationTests/Stage7ModernPipelineTest.cpp
+        Tests/IntegrationTests/ManorSceneTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

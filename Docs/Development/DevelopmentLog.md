@@ -148,3 +148,12 @@
   - `Camera::Jitter` 注入投影矩阵 `At(3,0)/At(3,1)` 支持 TAA；`RenderGraph::Execute` 跳过同状态 barrier；优化清屏值匹配使 Debug Layer 0 `[WARN]`。
 - **Editor/Runtime 接入**：两者均启用 Deferred + GBuffer + HDR + SSAO + Bloom + ACES Tone Mapping + Color Grading + TAA，窗口标题与启动日志更新为 Stage 7。
 - **测试与验收**：新增 `Tests/UnitTests/Stage7RenderGraphTests.cpp`（3 项）与 `Tests/IntegrationTests/Stage7ModernPipelineTest.cpp`（5 项 GPU 像素回读 A/B，覆盖延迟 GBuffer 光照、组合效果多帧、ToneMapping/Exposure、Bloom/ColorGrading/SSAO/TAA 各自影响像素、前向 HDR 路径与后处理）；Debug `ctest` 86/86、Release `ctest` 86/86 全部通过，Debug/Release `/W4` 零警告，Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。Stage 7 全部完成。
+
+## 2026-12-27 — 程序化庄园模型渲染（庄园渲染里程碑第 1 步）
+
+- **目标与路线**：确认现阶段无需专门建模 agent（引擎已有 Assimp glTF 2.0 导入、AssetManager、SceneRenderer 与 Stage 7 现代管线，建模产出为 glTF 资产契约）；采用「先 C++ 程序化生成庄园跑通渲染与灯光氛围，再换真实 glTF 资产验证导入链路」两阶段路线。当前完成第 1 步。
+- **几何生成器**：新增 `Engine/Renderer/Geometry/ManorGeometry.h/.cpp`，纯 CPU 无 RHI 依赖；`AppendTriangle` 按 D3D12 `FrontCounterClockwise=FALSE` 自动校验 `(v1-v0)×(v2-v0)` 与外法线一致性，保证所有面正面朝外；提供 `Box`/`Cylinder`/`Cone`/`GableRoof`/`AddWindow` 图元，构建主楼、双翼、山墙屋顶、烟囱、四柱门廊与三角山花、双层窗格、入口台阶、露台栏杆、绿篱、柏树与发光灯笼，按 9 个 `ManorMaterialSlot` 合并为 9 组 `MeshData`（19,920 顶点 / 6,640 三角形）。
+- **几何 bug 修复**：`Builder::Finish` 初版未把 `m_parts` 移入输出导致空几何；圆锥侧面法线斜率写反（应为 `(sinθ*h, r, cosθ*h)`）；山墙屋顶坡面法线斜率写反（应为 `(0, hz, -ridgeHeight)` / `(-ridgeHeight, hx, 0)`）；单元测试对所有三角形做正面绕序与单位法线校验后全部定位并修复。屋顶檐口增加封檐板消除低视角透天缝隙。
+- **GPU 场景与缓存**：新增 `Engine/Renderer/Scene/ManorScene.h/.cpp`，按材质槽上传 `Mesh`、创建 `PBRMaterial` 与 `BuildFrame`（9 个 `RenderItem` + 1 平行光 + 2 灯笼点光 + 1 门廊补光聚光）；`ShaderCompiler::CompileFile` 增加按 `file|entry|target` 的字节码缓存，避免 9 个材质重复 DXC 编译。
+- **Editor/Runtime 接入**：默认加载程序化庄园并调整天空 IBL 太阳方向与主光一致；新增 `--scene=stage6` 回退到 Stage 6 数据驱动场景。实机截图核对后发现平行光阴影贴图（单图与 CSM 均如此）在大尺度建筑正面造成过度自阴影，加大 NormalBias/DepthBias 与提高 CSM 分辨率均无效；此时庄园模式关闭平行光阴影贴图，保留点光阴影、接触阴影、SSAO、IBL 与 Stage 7 HDR/Deferred/Bloom/ACES/TAA 链路，并将「大尺度建筑立面平行光阴影自阴影」记为引擎侧后续排查项。
+- **测试与验收**：新增 `Tests/UnitTests/ManorGeometryTests.cpp`（3 项）与 `Tests/IntegrationTests/ManorSceneTest.cpp`（2 项 GPU 像素回读）；Debug/Release `ctest` 91/91 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release 实机验证（含 Resize、`WM_CLOSE`）日志 0 `[ERROR]`/0 `[WARN]`。文档同步：`README.md`。

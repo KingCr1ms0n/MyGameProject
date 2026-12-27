@@ -1,3 +1,5 @@
+#include <windows.h>
+
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -8,6 +10,7 @@
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/Scene/Camera.h"
+#include "Renderer/Scene/ManorScene.h"
 #include "Renderer/Scene/SceneRenderer.h"
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Resource/Asset/AssetManager.h"
@@ -41,8 +44,13 @@ std::filesystem::path FindProjectRoot()
 class EditorApplication : public Aether::Application
 {
 public:
-    EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 7 Modern Rendering", 1280, 720)
+    explicit EditorApplication(bool stage6Demo)
+        : Application(
+            stage6Demo
+                ? L"AetherEngine Editor - Stage 6 Data-Driven Scene"
+                : L"AetherEngine Editor - Manor Estate (Stage 7 Modern Rendering)",
+            1280, 720)
+        , m_stage6Demo(stage6Demo)
     {
     }
 
@@ -63,7 +71,11 @@ protected:
         cascadeConfig.Resolution = 1024;
         cascadeConfig.MaxDistance = 24.0f;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
-        m_renderer.SetCascadeShadowsEnabled(true);
+        // Large architectural facades suffer from directional shadow-map
+        // self-shadowing at this scale; the manor relies on point-light
+        // shadows, contact shadows, SSAO and IBL instead.
+        m_renderer.SetCascadeShadowsEnabled(m_stage6Demo);
+        m_renderer.SetShadowsEnabled(m_stage6Demo);
 
         Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;
@@ -88,7 +100,7 @@ protected:
         stage7Config.BloomScale = 0.5f;
         stage7Config.ToneMappingEnabled = true;
         stage7Config.ToneMappingMode = 1; // ACES filmic
-        stage7Config.Exposure = 1.0f;
+        stage7Config.Exposure = 0.90f;
         stage7Config.ColorGradingEnabled = true;
         stage7Config.Contrast = 1.02f;
         stage7Config.Saturation = 1.05f;
@@ -98,7 +110,7 @@ protected:
 
         auto uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
-        skyParams.SunDirection = { 0.35f, 0.45f, 0.82f };
+        skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
         const std::vector<uint16_t> skyPixels =
             Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
         if (!uploadFence || !m_environmentMap.Initialize(
@@ -112,6 +124,29 @@ protected:
         {
             AETHER_LOG_ERROR("Editor", "Failed to generate IBL maps");
             return false;
+        }
+
+        if (!m_stage6Demo)
+        {
+            if (!m_manorScene.Initialize(
+                    GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_renderer,
+                    GetRHI().GetSwapChain()->GetFormat()))
+            {
+                AETHER_LOG_ERROR("Editor", "Failed to initialize procedural manor scene");
+                return false;
+            }
+            Aether::Renderer::ManorFrameData frame;
+            m_manorScene.BuildFrame(frame);
+            m_camera.Position = frame.SuggestedCameraPosition;
+            m_camera.LookAt(frame.SuggestedCameraTarget);
+            m_camera.SetAspect(
+                static_cast<float>(GetRHI().GetWidth()) /
+                static_cast<float>(GetRHI().GetHeight()));
+
+            AETHER_LOG_INFO("Editor",
+                "AetherEditor started (Procedural Manor Estate + Stage 7 Deferred / GBuffer / RenderGraph / HDR / Bloom / ACES / SSAO / TAA)");
+            AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
+            return true;
         }
 
         const std::filesystem::path root = FindProjectRoot();
@@ -168,6 +203,16 @@ protected:
             static_cast<float>(GetRHI().GetHeight()));
         m_camera.ApplyInput(GetInput(), deltaTime);
 
+        if (!m_stage6Demo)
+        {
+            Aether::Renderer::ManorFrameData frame;
+            m_manorScene.BuildFrame(frame);
+            m_renderer.RenderFrame(
+                m_camera, frame.Items, kClearColor,
+                frame.LightDirection, frame.LightColor, frame.AmbientLight, frame.LocalLights);
+            return;
+        }
+
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
         m_renderer.RenderFrame(
@@ -180,6 +225,7 @@ protected:
         // Renderer::Shutdown waits for the GPU before scene materials release
         // their constant buffers (critical after a swapchain resize).
         m_renderer.Shutdown();
+        m_manorScene.Shutdown();
         m_sceneRenderer.Shutdown();
         m_environmentMap.Shutdown();
         AETHER_LOG_INFO("Editor", "Shutdown step 2: scene world and assets");
@@ -191,9 +237,11 @@ protected:
     }
 
 private:
+    bool m_stage6Demo = false;
     Aether::Renderer::Renderer m_renderer;
     Aether::Renderer::Camera m_camera;
     Aether::Renderer::EnvironmentMap m_environmentMap;
+    Aether::Renderer::ManorScene m_manorScene;
     Aether::Renderer::SceneRenderer m_sceneRenderer;
     Aether::Resource::AssetManager m_assets;
     Aether::Scene::World m_world;
@@ -205,6 +253,8 @@ private:
 int main()
 {
     AETHER_LOG_INFO("Editor", "AetherEngine v0.1.0");
-    EditorApplication app;
+    const std::string args = GetCommandLineA();
+    const bool stage6Demo = args.find("--scene=stage6") != std::string::npos;
+    EditorApplication app(stage6Demo);
     return app.Run();
 }

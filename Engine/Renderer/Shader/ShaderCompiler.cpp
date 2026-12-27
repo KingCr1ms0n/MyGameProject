@@ -5,6 +5,7 @@
 #include <iterator>
 #include <mutex>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <windows.h>
@@ -26,6 +27,9 @@ struct ShaderCompiler::Impl
     Microsoft::WRL::ComPtr<IDxcUtils> utils;
     Microsoft::WRL::ComPtr<IDxcCompiler3> compiler;
     mutable std::mutex mutex;
+    // Multiple PBR materials share the same shader entry points; caching by
+    // file + entry + target avoids repeating expensive DXC compiles.
+    mutable std::unordered_map<std::string, ShaderCompileResult> fileCache;
 };
 
 namespace
@@ -290,13 +294,29 @@ ShaderCompileResult ShaderCompiler::CompileFile(
     std::string_view entryPoint,
     std::string_view targetProfile) const
 {
+    const std::string key = filePath + "|" + std::string(entryPoint) + "|" +
+                            std::string(targetProfile);
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+        const auto cached = m_impl->fileCache.find(key);
+        if (cached != m_impl->fileCache.end())
+        {
+            return cached->second;
+        }
+    }
     std::unordered_set<std::string> visited;
     const std::string source = ExpandIncludes(filePath, visited);
     if (source.empty())
     {
         return { {}, "Failed to open or expand shader file: " + filePath, false };
     }
-    return CompileSource(source, entryPoint, targetProfile, filePath);
+    ShaderCompileResult result = CompileSource(source, entryPoint, targetProfile, filePath);
+    if (result.Success)
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+        m_impl->fileCache[key] = result;
+    }
+    return result;
 }
 
 } // namespace Aether::Renderer
