@@ -4,9 +4,11 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 
 #include "Core/Logging/Log.h"
 
@@ -43,6 +45,21 @@ Math::Matrix4x4 FromAiMatrix(const aiMatrix4x4& m) noexcept
         m.a3, m.b3, m.c3, m.d3,
         m.a4, m.b4, m.c4, m.d4
     });
+}
+
+Math::Vector4 FromAiQuaternion(const aiQuaternion& q) noexcept
+{
+    return { q.x, q.y, q.z, q.w };
+}
+
+uint32_t ComputeNodeDepth(const aiNode& node) noexcept
+{
+    uint32_t depth = 0;
+    for (const aiNode* parent = node.mParent; parent != nullptr; parent = parent->mParent)
+    {
+        ++depth;
+    }
+    return depth;
 }
 
 std::string ResolveTexturePath(
@@ -164,6 +181,184 @@ void ConvertMaterial(
         ResolveTexturePath(source, aiTextureType_METALNESS, sceneName);
 }
 
+void ConvertSkinsAndAnimations(
+    const aiScene* scene,
+    ImportedSceneData& result,
+    const std::unordered_map<std::string, const aiNode*>& nodeByName)
+{
+    for (uint32_t m = 0; m < scene->mNumMeshes; ++m)
+    {
+        const aiMesh* mesh = scene->mMeshes[m];
+        if (!mesh->HasBones() || mesh->mNumBones == 0)
+        {
+            continue;
+        }
+        const int32_t skeletonIndex = static_cast<int32_t>(result.Skeletons.size());
+        ImportedSkeletonData skeleton;
+        skeleton.Name = result.Name + "_Skeleton" + std::to_string(skeletonIndex);
+
+        std::unordered_map<std::string, const aiBone*> boneByName;
+        for (uint32_t b = 0; b < mesh->mNumBones; ++b)
+        {
+            const aiBone* bone = mesh->mBones[b];
+            boneByName.emplace(bone->mName.C_Str(), bone);
+        }
+        // Order bones parent-first so downstream matrix composition is direct.
+        std::vector<const aiBone*> ordered;
+        ordered.reserve(boneByName.size());
+        for (const auto& [name, bone] : boneByName)
+        {
+            (void)name;
+            ordered.push_back(bone);
+        }
+        std::unordered_map<std::string, int32_t> boneIndexByName;
+        for (uint32_t i = 0; i < ordered.size(); ++i)
+        {
+            boneIndexByName.emplace(ordered[i]->mName.C_Str(), static_cast<int32_t>(i));
+        }
+        std::sort(ordered.begin(), ordered.end(), [&](const aiBone* a, const aiBone* b)
+        {
+            const auto* nodeA = nodeByName.find(a->mName.C_Str()) == nodeByName.end()
+                ? nullptr : nodeByName.at(a->mName.C_Str());
+            const auto* nodeB = nodeByName.find(b->mName.C_Str()) == nodeByName.end()
+                ? nullptr : nodeByName.at(b->mName.C_Str());
+            const int32_t depthA = nodeA ? static_cast<int32_t>(ComputeNodeDepth(*nodeA)) : 0;
+            const int32_t depthB = nodeB ? static_cast<int32_t>(ComputeNodeDepth(*nodeB)) : 0;
+            return depthA < depthB;
+        });
+        boneIndexByName.clear();
+        for (uint32_t i = 0; i < ordered.size(); ++i)
+        {
+            boneIndexByName.emplace(ordered[i]->mName.C_Str(), static_cast<int32_t>(i));
+        }
+
+        skeleton.BoneNames.reserve(ordered.size());
+        skeleton.BoneParentIndices.reserve(ordered.size());
+        skeleton.InverseBindPoses.reserve(ordered.size());
+        skeleton.RestTranslations.reserve(ordered.size());
+        skeleton.RestRotations.reserve(ordered.size());
+        skeleton.RestScales.reserve(ordered.size());
+        for (const aiBone* bone : ordered)
+        {
+            const std::string name = bone->mName.C_Str();
+            skeleton.BoneNames.push_back(name);
+            skeleton.InverseBindPoses.push_back(FromAiMatrix(bone->mOffsetMatrix));
+
+            int32_t parentIndex = -1;
+            skeleton.RestTranslations.push_back({});
+            skeleton.RestRotations.push_back({ 0.0f, 0.0f, 0.0f, 1.0f });
+            skeleton.RestScales.push_back(Math::Vector3::One());
+            const auto nodeIt = nodeByName.find(name);
+            if (nodeIt != nodeByName.end())
+            {
+                const aiNode* node = nodeIt->second;
+                if (node->mParent)
+                {
+                    const auto parentIt = boneIndexByName.find(node->mParent->mName.C_Str());
+                    if (parentIt != boneIndexByName.end())
+                    {
+                        parentIndex = parentIt->second;
+                    }
+                }
+                aiVector3D scaling, translation;
+                aiQuaternion rotation;
+                node->mTransformation.Decompose(scaling, rotation, translation);
+                skeleton.RestTranslations.back() = FromAi(translation);
+                skeleton.RestRotations.back() = FromAiQuaternion(rotation);
+                skeleton.RestScales.back() = FromAi(scaling);
+            }
+            skeleton.BoneParentIndices.push_back(parentIndex);
+        }
+
+        ImportedMeshSkin skin;
+        skin.MeshIndex = static_cast<int32_t>(m);
+        skin.SkeletonIndex = skeletonIndex;
+        skin.VertexWeights.resize(mesh->mNumVertices);
+        for (uint32_t b = 0; b < mesh->mNumBones; ++b)
+        {
+            const aiBone* bone = mesh->mBones[b];
+            const int32_t joint = boneIndexByName[bone->mName.C_Str()];
+            for (uint32_t w = 0; w < bone->mNumWeights; ++w)
+            {
+                const aiVertexWeight& weight = bone->mWeights[w];
+                if (weight.mVertexId >= skin.VertexWeights.size() || weight.mWeight <= 0.0f)
+                {
+                    continue;
+                }
+                ImportedSkinWeight& dest = skin.VertexWeights[weight.mVertexId];
+                for (uint32_t slot = 0; slot < 4; ++slot)
+                {
+                    if (dest.Weights[slot] <= 0.0f)
+                    {
+                        dest.JointIndices[slot] = static_cast<uint32_t>(joint);
+                        dest.Weights[slot] = weight.mWeight;
+                        break;
+                    }
+                }
+            }
+        }
+        for (ImportedSkinWeight& dest : skin.VertexWeights)
+        {
+            float total = 0.0f;
+            for (float w : dest.Weights) total += w;
+            if (total > 1e-6f)
+            {
+                for (float& w : dest.Weights) w /= total;
+            }
+            else
+            {
+                dest.Weights[0] = 1.0f;
+            }
+        }
+        result.Skeletons.push_back(std::move(skeleton));
+        result.MeshSkins.push_back(std::move(skin));
+    }
+
+    for (uint32_t a = 0; a < scene->mNumAnimations; ++a)
+    {
+        const aiAnimation* animation = scene->mAnimations[a];
+        if (!animation) continue;
+        const float ticksPerSecond = animation->mTicksPerSecond > 0.0
+            ? static_cast<float>(animation->mTicksPerSecond) : 25.0f;
+        ImportedAnimationClip clip;
+        clip.Name = animation->mName.C_Str();
+        clip.TicksPerSecond = ticksPerSecond;
+        clip.Duration = static_cast<float>(animation->mDuration) / ticksPerSecond;
+        clip.Tracks.reserve(animation->mNumChannels);
+        for (uint32_t c = 0; c < animation->mNumChannels; ++c)
+        {
+            const aiNodeAnim* channel = animation->mChannels[c];
+            if (!channel) continue;
+            ImportedAnimationTrack track;
+            track.NodeName = channel->mNodeName.C_Str();
+            for (uint32_t k = 0; k < channel->mNumPositionKeys; ++k)
+            {
+                const aiVectorKey& key = channel->mPositionKeys[k];
+                track.Translations.push_back({
+                    static_cast<float>(key.mTime) / ticksPerSecond, FromAi(key.mValue)
+                });
+            }
+            for (uint32_t k = 0; k < channel->mNumRotationKeys; ++k)
+            {
+                const aiQuatKey& key = channel->mRotationKeys[k];
+                track.Rotations.push_back({
+                    static_cast<float>(key.mTime) / ticksPerSecond,
+                    FromAiQuaternion(key.mValue)
+                });
+            }
+            for (uint32_t k = 0; k < channel->mNumScalingKeys; ++k)
+            {
+                const aiVectorKey& key = channel->mScalingKeys[k];
+                track.Scales.push_back({
+                    static_cast<float>(key.mTime) / ticksPerSecond, FromAi(key.mValue)
+                });
+            }
+            clip.Tracks.push_back(std::move(track));
+        }
+        result.Animations.push_back(std::move(clip));
+    }
+}
+
 std::shared_ptr<ImportedSceneData> ConvertScene(const aiScene* scene)
 {
     if (!scene || !scene->mRootNode)
@@ -258,6 +453,20 @@ std::shared_ptr<ImportedSceneData> ConvertScene(const aiScene* scene)
             work.push_back({ item.Node->mChildren[c], nodeIndex });
         }
     }
+
+    std::unordered_map<std::string, const aiNode*> nodeByName;
+    std::vector<const aiNode*> nodes = { scene->mRootNode };
+    while (!nodes.empty())
+    {
+        const aiNode* node = nodes.back();
+        nodes.pop_back();
+        nodeByName.emplace(node->mName.C_Str(), node);
+        for (uint32_t c = 0; c < node->mNumChildren; ++c)
+        {
+            nodes.push_back(node->mChildren[c]);
+        }
+    }
+    ConvertSkinsAndAnimations(scene, *result, nodeByName);
     return result;
 }
 

@@ -130,6 +130,62 @@ bool Mesh::Initialize(
     }
     m_vertexCount = static_cast<uint32_t>(data.Vertices.size());
     m_indexCount = static_cast<uint32_t>(data.Indices.size());
+    m_cpuVertices = data.Vertices;
+    m_cpuIndices = data.Indices;
+    return true;
+}
+
+bool Mesh::UpdateVertices(
+    RHI::RHIDevice& device,
+    RHI::RHICommandQueue& queue,
+    RHI::RHIFence& fence,
+    const std::vector<Vertex>& vertices)
+{
+    if (!m_vertexBuffer || vertices.size() != m_vertexCount || vertices.empty())
+    {
+        return false;
+    }
+    const uint64_t vertexBytes = sizeof(Vertex) * vertices.size();
+    RHI::RHIBufferDesc uploadDesc{};
+    uploadDesc.SizeInBytes = vertexBytes;
+    uploadDesc.Usage = RHI::RHIBufferUsage::CopySource;
+    uploadDesc.CPUAccessible = true;
+    auto upload = device.CreateBuffer(uploadDesc);
+    if (!upload)
+    {
+        return false;
+    }
+    void* mapped = upload->Map();
+    if (!mapped)
+    {
+        return false;
+    }
+    std::memcpy(mapped, vertices.data(), vertexBytes);
+    upload->Unmap();
+    m_cpuVertices = vertices;
+
+    auto uploadList = device.CreateCommandList(RHI::RHICommandQueueType::Direct);
+    if (!uploadList || !uploadList->Reset())
+    {
+        return false;
+    }
+    uploadList->TransitionBarrier(
+        *m_vertexBuffer, RHI::RHIResourceState::Common, RHI::RHIResourceState::CopyDest);
+    uploadList->CopyBuffer(*m_vertexBuffer, 0, *upload, 0, vertexBytes);
+    uploadList->TransitionBarrier(
+        *m_vertexBuffer, RHI::RHIResourceState::CopyDest, RHI::RHIResourceState::Common);
+    if (!uploadList->Close())
+    {
+        return false;
+    }
+    queue.Execute(*uploadList);
+    const uint64_t fenceValue = fence.GetCompletedValue() + 1;
+    queue.Signal(fence, fenceValue);
+    if (!fence.Wait(fenceValue))
+    {
+        AETHER_LOG_ERROR("Renderer", "Skinned mesh vertex upload fence wait failed");
+        return false;
+    }
     return true;
 }
 

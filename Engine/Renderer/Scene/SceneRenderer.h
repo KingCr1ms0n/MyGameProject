@@ -67,6 +67,11 @@ public:
 
     std::size_t GetUploadedMeshCount() const noexcept { return m_importedMeshes.size(); }
     std::size_t GetUploadedMaterialCount() const noexcept { return m_materials.size(); }
+    Mesh* GetUploadedMesh(Resource::AssetId id) const noexcept
+    {
+        const auto it = m_importedMeshes.find(id);
+        return it == m_importedMeshes.end() ? nullptr : it->second.get();
+    }
 
 private:
     const Mesh* ResolveMesh(Resource::AssetId id);

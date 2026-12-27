@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -89,6 +90,59 @@ struct ImportedNode
     std::vector<uint32_t> MaterialIndices; // per submesh override
 };
 
+// Stage 8: skeletal animation and skinning data produced by the glTF importer.
+struct ImportedSkinWeight
+{
+    std::array<uint32_t, 4> JointIndices{ 0, 0, 0, 0 };
+    std::array<float, 4> Weights{ 1.0f, 0.0f, 0.0f, 0.0f };
+};
+
+struct ImportedSkeletonData
+{
+    std::string Name;
+    std::vector<std::string> BoneNames;
+    std::vector<int32_t> BoneParentIndices;
+    std::vector<Math::Matrix4x4> InverseBindPoses;
+    std::vector<Math::Vector3> RestTranslations;
+    std::vector<Math::Vector4> RestRotations = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+    std::vector<Math::Vector3> RestScales = { Math::Vector3::One() };
+};
+
+struct ImportedMeshSkin
+{
+    int32_t MeshIndex = -1;
+    int32_t SkeletonIndex = -1;
+    std::vector<ImportedSkinWeight> VertexWeights;
+};
+
+struct ImportedVectorKey
+{
+    float Time = 0.0f;
+    Math::Vector3 Value{};
+};
+
+struct ImportedQuaternionKey
+{
+    float Time = 0.0f;
+    Math::Vector4 Value = { 0.0f, 0.0f, 0.0f, 1.0f };
+};
+
+struct ImportedAnimationTrack
+{
+    std::string NodeName;
+    std::vector<ImportedVectorKey> Translations;
+    std::vector<ImportedQuaternionKey> Rotations;
+    std::vector<ImportedVectorKey> Scales;
+};
+
+struct ImportedAnimationClip
+{
+    std::string Name;
+    float Duration = 0.0f;
+    float TicksPerSecond = 1.0f;
+    std::vector<ImportedAnimationTrack> Tracks;
+};
+
 struct ImportedSceneData
 {
     std::string Name;
@@ -96,6 +150,9 @@ struct ImportedSceneData
     std::vector<ImportedTextureData> Textures;
     std::vector<ImportedMaterialData> Materials;
     std::vector<ImportedNode> Nodes;
+    std::vector<ImportedSkeletonData> Skeletons;
+    std::vector<ImportedMeshSkin> MeshSkins;
+    std::vector<ImportedAnimationClip> Animations;
 };
 
 } // namespace Aether::Resource

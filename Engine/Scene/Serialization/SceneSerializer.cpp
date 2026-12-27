@@ -7,9 +7,13 @@
 #include <vector>
 
 #include "Resource/Material/MaterialResource.h"
+#include "Scene/Component/AnimationComponent.h"
+#include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/AudioSourceComponent.h"
 #include "Scene/Component/CameraComponent.h"
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
+#include "Scene/Component/PhysicsComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/Json.h"
 
@@ -231,6 +235,67 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             l["castShadow"] = Json(light->CastShadow);
             entry["light"] = std::move(l);
         }
+        if (const auto* physics = world.GetComponent<PhysicsComponent>(id))
+        {
+            Json p = Json::Object();
+            p["shape"] = Json(physics->Shape == PhysicsComponent::ShapeType::Sphere ? "Sphere"
+                : (physics->Shape == PhysicsComponent::ShapeType::Capsule ? "Capsule"
+                : (physics->Shape == PhysicsComponent::ShapeType::Mesh ? "Mesh" : "Box")));
+            p["motion"] = Json(physics->Motion == PhysicsComponent::MotionType::Dynamic ? "Dynamic"
+                : (physics->Motion == PhysicsComponent::MotionType::Kinematic ? "Kinematic" : "Static"));
+            p["halfExtents"] = Vec3Json(physics->HalfExtents);
+            p["radius"] = Json(static_cast<double>(physics->Radius));
+            p["halfHeight"] = Json(static_cast<double>(physics->HalfHeight));
+            p["mass"] = Json(static_cast<double>(physics->Mass));
+            p["friction"] = Json(static_cast<double>(physics->Friction));
+            p["restitution"] = Json(static_cast<double>(physics->Restitution));
+            p["isSensor"] = Json(physics->IsSensor);
+            p["enabled"] = Json(physics->Enabled);
+            p["layer"] = Json(static_cast<double>(physics->Layer));
+            entry["physics"] = std::move(p);
+        }
+        if (const auto* listener = world.GetComponent<AudioListenerComponent>(id))
+        {
+            Json a = Json::Object();
+            a["active"] = Json(listener->Active);
+            entry["audioListener"] = std::move(a);
+        }
+        if (const auto* audio = world.GetComponent<AudioSourceComponent>(id))
+        {
+            Json a = Json::Object();
+            a["audioPath"] = Json(audio->AudioPath);
+            a["volume"] = Json(static_cast<double>(audio->Volume));
+            a["minDistance"] = Json(static_cast<double>(audio->MinDistance));
+            a["maxDistance"] = Json(static_cast<double>(audio->MaxDistance));
+            a["rolloff"] = Json(static_cast<double>(audio->Rolloff));
+            a["loop"] = Json(audio->Loop);
+            a["autoPlay"] = Json(audio->AutoPlay);
+            a["spatialization"] = Json(audio->Spatialization);
+            a["attenuationModel"] = Json(static_cast<double>(audio->AttenuationModel));
+            a["localOffset"] = Vec3Json(audio->LocalOffset);
+            a["direction"] = Vec3Json(audio->Direction);
+            a["innerConeAngle"] = Json(static_cast<double>(audio->InnerConeAngle));
+            a["outerConeAngle"] = Json(static_cast<double>(audio->OuterConeAngle));
+            a["enabled"] = Json(audio->Enabled);
+            entry["audioSource"] = std::move(a);
+        }
+        if (const auto* animation = world.GetComponent<AnimationComponent>(id))
+        {
+            Json a = Json::Object();
+            a["skeletonPath"] = Json(animation->SkeletonPath);
+            Json clips = Json::Array();
+            for (const auto& clip : animation->ClipPaths)
+            {
+                clips.PushBack(Json(clip));
+            }
+            a["clips"] = std::move(clips);
+            a["initialClip"] = Json(static_cast<double>(animation->InitialClip));
+            a["speed"] = Json(static_cast<double>(animation->Speed));
+            a["loop"] = Json(animation->Loop);
+            a["autoPlay"] = Json(animation->AutoPlay);
+            a["enabled"] = Json(animation->Enabled);
+            entry["animation"] = std::move(a);
+        }
         entityArray.PushBack(std::move(entry));
     }
     root["entities"] = std::move(entityArray);
@@ -367,6 +432,73 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
             light.OuterConeAngle = node->Find("outerConeAngle")
                 ? node->Find("outerConeAngle")->AsFloat() : light.OuterConeAngle;
             light.CastShadow = node->Find("castShadow") ? node->Find("castShadow")->AsBool() : light.CastShadow;
+        }
+        if (const Json* node = item.Find("physics"))
+        {
+            auto& physics = world.AddComponent<PhysicsComponent>(id);
+            const std::string shape = node->Find("shape") ? node->Find("shape")->AsString() : "Box";
+            physics.Shape = shape == "Sphere" ? PhysicsComponent::ShapeType::Sphere
+                : (shape == "Capsule" ? PhysicsComponent::ShapeType::Capsule
+                : (shape == "Mesh" ? PhysicsComponent::ShapeType::Mesh
+                : PhysicsComponent::ShapeType::Box));
+            const std::string motion = node->Find("motion") ? node->Find("motion")->AsString() : "Static";
+            physics.Motion = motion == "Dynamic" ? PhysicsComponent::MotionType::Dynamic
+                : (motion == "Kinematic" ? PhysicsComponent::MotionType::Kinematic
+                : PhysicsComponent::MotionType::Static);
+            physics.HalfExtents = ReadVec3(node->Find("halfExtents"), physics.HalfExtents);
+            physics.Radius = node->Find("radius") ? node->Find("radius")->AsFloat() : physics.Radius;
+            physics.HalfHeight = node->Find("halfHeight") ? node->Find("halfHeight")->AsFloat() : physics.HalfHeight;
+            physics.Mass = node->Find("mass") ? node->Find("mass")->AsFloat() : physics.Mass;
+            physics.Friction = node->Find("friction") ? node->Find("friction")->AsFloat() : physics.Friction;
+            physics.Restitution = node->Find("restitution") ? node->Find("restitution")->AsFloat() : physics.Restitution;
+            physics.IsSensor = node->Find("isSensor") ? node->Find("isSensor")->AsBool() : physics.IsSensor;
+            physics.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : physics.Enabled;
+            physics.Layer = node->Find("layer") ? static_cast<uint32_t>(node->Find("layer")->AsInt(0)) : physics.Layer;
+        }
+        if (const Json* node = item.Find("audioListener"))
+        {
+            auto& listener = world.AddComponent<AudioListenerComponent>(id);
+            listener.Active = node->Find("active") ? node->Find("active")->AsBool() : listener.Active;
+        }
+        if (const Json* node = item.Find("audioSource"))
+        {
+            auto& audio = world.AddComponent<AudioSourceComponent>(id);
+            audio.AudioPath = node->Find("audioPath") ? node->Find("audioPath")->AsString() : "";
+            audio.Volume = node->Find("volume") ? node->Find("volume")->AsFloat() : audio.Volume;
+            audio.MinDistance = node->Find("minDistance") ? node->Find("minDistance")->AsFloat() : audio.MinDistance;
+            audio.MaxDistance = node->Find("maxDistance") ? node->Find("maxDistance")->AsFloat() : audio.MaxDistance;
+            audio.Rolloff = node->Find("rolloff") ? node->Find("rolloff")->AsFloat() : audio.Rolloff;
+            audio.Loop = node->Find("loop") ? node->Find("loop")->AsBool() : audio.Loop;
+            audio.AutoPlay = node->Find("autoPlay") ? node->Find("autoPlay")->AsBool() : audio.AutoPlay;
+            audio.Spatialization = node->Find("spatialization") ? node->Find("spatialization")->AsBool() : audio.Spatialization;
+            audio.AttenuationModel = node->Find("attenuationModel")
+                ? node->Find("attenuationModel")->AsInt(1) : audio.AttenuationModel;
+            audio.LocalOffset = ReadVec3(node->Find("localOffset"), audio.LocalOffset);
+            audio.Direction = ReadVec3(node->Find("direction"), audio.Direction);
+            audio.InnerConeAngle = node->Find("innerConeAngle") ? node->Find("innerConeAngle")->AsFloat() : audio.InnerConeAngle;
+            audio.OuterConeAngle = node->Find("outerConeAngle") ? node->Find("outerConeAngle")->AsFloat() : audio.OuterConeAngle;
+            audio.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : audio.Enabled;
+        }
+        if (const Json* node = item.Find("animation"))
+        {
+            auto& animation = world.AddComponent<AnimationComponent>(id);
+            animation.SkeletonPath = node->Find("skeletonPath") ? node->Find("skeletonPath")->AsString() : "";
+            if (const Json* clips = node->Find("clips"))
+            {
+                if (clips->IsArray())
+                {
+                    for (const Json& clip : clips->GetArray())
+                    {
+                        if (clip.IsString()) animation.ClipPaths.push_back(clip.AsString());
+                    }
+                }
+            }
+            animation.InitialClip = node->Find("initialClip")
+                ? static_cast<uint32_t>(node->Find("initialClip")->AsInt(0)) : animation.InitialClip;
+            animation.Speed = node->Find("speed") ? node->Find("speed")->AsFloat() : animation.Speed;
+            animation.Loop = node->Find("loop") ? node->Find("loop")->AsBool() : animation.Loop;
+            animation.AutoPlay = node->Find("autoPlay") ? node->Find("autoPlay")->AsBool() : animation.AutoPlay;
+            animation.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : animation.Enabled;
         }
     }
 

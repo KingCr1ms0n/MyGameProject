@@ -3,14 +3,20 @@
 //
 // Run from the project root: AetherManorSceneBuilder <project-root>
 
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <string>
 
 #include "Renderer/Scene/SceneRenderer.h"
 #include "Resource/Import/DefaultImporters.h"
+#include "Scene/Component/AnimationComponent.h"
+#include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/AudioSourceComponent.h"
 #include "Scene/Component/CameraComponent.h"
 #include "Scene/Component/LightComponent.h"
+#include "Scene/Component/MeshRendererComponent.h"
+#include "Scene/Component/PhysicsComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
@@ -52,9 +58,54 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    // Stage 8: append the rigged/skinned wind-animated banner glTF to the
+    // same data-driven world so animation, rendering and serialization share
+    // one asset namespace.
+    if (!Renderer::SceneRenderer::PopulateGltfScene(
+            "models/animatedbanner.gltf", world, assets, error))
+    {
+        std::cerr << "Failed to populate animated banner scene: " << error << "\n";
+        return 1;
+    }
+    Scene::Entity bannerAnchor = AddEntity(
+        world, "BannerAnchor", { 6.5f, 0.0f, -8.5f }, { 0.0f, 0.25f, 0.0f });
+    for (const auto& entity : world.GetEntities())
+    {
+        const std::string& name = entity.GetName();
+        if (name.rfind("Banner", 0) != 0 || entity.GetId() == bannerAnchor.GetId())
+        {
+            continue;
+        }
+        const auto* transform = world.GetComponent<Scene::TransformComponent>(entity.GetId());
+        if (!transform || !transform->Parent.IsValid())
+        {
+            world.SetParent(entity.GetId(), bannerAnchor.GetId());
+        }
+    }
+    world.ForEachComponent<Scene::MeshRendererComponent>(
+        [&](Scene::EntityId id, const Scene::MeshRendererComponent& mesh)
+    {
+        const auto* record = assets.Find(mesh.MeshAsset);
+        if (record && record->SourcePath.rfind("models/animatedbanner.gltf", 0) == 0)
+        {
+            Scene::AnimationComponent animation;
+            animation.SkeletonPath = "models/animatedbanner.gltf#skeleton.0";
+            animation.ClipPaths = {
+                "models/animatedbanner.gltf#clip.0",
+                "models/animatedbanner.gltf#clip.1"
+            };
+            animation.InitialClip = 1; // Breeze by default
+            animation.Speed = 1.0f;
+            animation.Loop = true;
+            animation.AutoPlay = true;
+            world.AddComponent<Scene::AnimationComponent>(id, std::move(animation));
+        }
+    });
+
     Scene::Entity camera = AddEntity(
         world, "MainCamera", { 0.0f, 3.6f, -18.0f }, { -0.021f, 0.0f, 0.0f });
     world.AddComponent<Scene::CameraComponent>(camera.GetId());
+    world.AddComponent<Scene::AudioListenerComponent>(camera.GetId());
 
     // Warm afternoon sun matching the procedural manor's light direction.
     Scene::Entity sun = AddEntity(
@@ -91,6 +142,68 @@ int main(int argc, char** argv)
     spot.OuterConeAngle = Math::DegreesToRadians(44.0f);
     spot.CastShadow = false;
     world.AddComponent<Scene::LightComponent>(accent.GetId(), spot);
+
+    // --- Stage 8 physics: static ground / manor shell, sensor and rigid bodies ---
+    auto addStaticCollider = [&](const char* name, const Math::Vector3& position,
+                                 const Math::Vector3& halfExtents, bool sensor = false)
+    {
+        Scene::Entity entity = AddEntity(world, name, position, { 0.0f, 0.0f, 0.0f });
+        Scene::PhysicsComponent physics;
+        physics.Shape = Scene::PhysicsComponent::ShapeType::Box;
+        physics.Motion = Scene::PhysicsComponent::MotionType::Static;
+        physics.HalfExtents = halfExtents;
+        physics.IsSensor = sensor;
+        physics.Layer = sensor ? 2u : 0u;
+        world.AddComponent<Scene::PhysicsComponent>(entity.GetId(), physics);
+        return entity;
+    };
+    addStaticCollider("ManorGroundCollider", { 0.0f, -0.1f, 0.0f }, { 45.0f, 0.1f, 45.0f });
+    addStaticCollider("ManorMainHallCollider", { 0.0f, 5.0f, -0.5f }, { 11.5f, 5.0f, 6.0f });
+    addStaticCollider("EntranceTrigger", { 0.0f, 1.5f, -7.0f }, { 2.0f, 1.5f, 0.5f }, true);
+
+    const auto sphereId = Resource::AssetId::FromPath(
+        Resource::AssetType::Mesh, "builtin://sphere");
+    assets.RegisterSource(Resource::AssetType::Mesh, "builtin://sphere");
+    for (int i = -1; i <= 1; ++i)
+    {
+        Scene::Entity barrel = AddEntity(
+            world, ("CourtyardBarrel_" + std::to_string(i + 1)).c_str(),
+            { 1.4f * i, 1.2f + 0.4f * std::abs(i), -10.2f }, { 0.0f, 0.0f, 0.0f });
+        Scene::MeshRendererComponent mesh;
+        mesh.MeshAsset = sphereId;
+        world.AddComponent<Scene::MeshRendererComponent>(barrel.GetId(), mesh);
+
+        Scene::PhysicsComponent physics;
+        physics.Shape = Scene::PhysicsComponent::ShapeType::Sphere;
+        physics.Motion = Scene::PhysicsComponent::MotionType::Dynamic;
+        physics.Radius = 0.45f;
+        physics.Mass = 5.0f;
+        physics.Friction = 0.6f;
+        physics.Restitution = 0.25f;
+        physics.Layer = 1u;
+        world.AddComponent<Scene::PhysicsComponent>(barrel.GetId(), physics);
+    }
+
+    // --- Stage 8 spatial audio emitters ---
+    auto addAudio = [&](const char* name, const Math::Vector3& position,
+                        const char* file, float volume, float minDist, float maxDist)
+    {
+        Scene::Entity entity = AddEntity(world, name, position, { 0.0f, 0.0f, 0.0f });
+        Scene::AudioSourceComponent audio;
+        audio.AudioPath = file;
+        audio.Volume = volume;
+        audio.MinDistance = minDist;
+        audio.MaxDistance = maxDist;
+        audio.Rolloff = 1.2f;
+        audio.Loop = true;
+        audio.AutoPlay = true;
+        audio.Spatialization = true;
+        world.AddComponent<Scene::AudioSourceComponent>(entity.GetId(), audio);
+    };
+    addAudio("AmbientWind", { 0.0f, 3.0f, -12.0f }, "audio/manorwind.wav", 0.22f, 6.0f, 45.0f);
+    addAudio("FountainWater", { 0.0f, 0.5f, -10.0f }, "audio/manorfountain.wav", 0.55f, 1.5f, 18.0f);
+    addAudio("GardenBirds", { -8.0f, 4.0f, -9.0f }, "audio/manorbirds.wav", 0.35f, 2.0f, 22.0f);
+    addAudio("ManorBell", { 0.0f, 9.0f, -3.0f }, "audio/manorbell.wav", 0.30f, 3.0f, 30.0f);
 
     const std::filesystem::path scenePath = root / "Content/Scenes/ManorEstate.scene.json";
     std::filesystem::create_directories(scenePath.parent_path());

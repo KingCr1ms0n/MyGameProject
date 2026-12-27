@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 7 已完成（Deferred Rendering / GBuffer、Render Graph 与自动 Resource Barrier、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）；庄园渲染里程碑第 1 步（程序化几何）与第 2 步（真实 glTF 2.0 / GLB 资产导入）均已完成。** Stage 0–7 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 8 及之后为 Planned。
+**当前阶段：Stage 0–8 已完成。** Stage 7（Deferred Rendering / GBuffer、Render Graph、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）与 Stage 8（骨骼蒙皮动画与混合、Jolt 物理碰撞/刚体/事件、miniaudio 3D 空间音频）均已接入；真实 glTF 2.0 庄园场景在 `Content/Scenes/ManorEstate.scene.json` 中完整包含动画旗帜、静态碰撞体、传感器、动态刚体与空间音源，Editor/Runtime 默认完整渲染。游戏内容开发在引擎完成后的独立阶段进行，Stage 9 及之后为 Planned。
 
 ## 开发环境
 
@@ -37,8 +37,10 @@ ctest --preset vs2026-debug
 | Assimp | 5.4.3 | BSD-3-Clause | glTF 2.0 导入（仅启用 GLTF importer，静态库） | AetherResource |
 | DirectXTex | sept2023 | MIT | PNG/JPEG/DDS/TGA 图像解码与 RGBA8 转换 | AetherResource |
 | DXC (`dxcompiler.dll`) | Windows SDK 10.0.26100 | MIT | 运行时 HLSL 编译 | AetherRenderer |
+| miniaudio | master pinned source | Public Domain / MIT-0 | 3D 空间音频引擎与 WAV 解码 | AetherAudio |
+| Jolt Physics | 5.3.0 | MIT | 刚体动力学、碰撞检测、射线与传感器事件 | AetherPhysics |
 
-GoogleTest / Assimp / DirectXTex 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
+GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
 
 ## 当前状态
 
@@ -66,7 +68,12 @@ GoogleTest / Assimp / DirectXTex 均以明确版本的源码形式置于 `ThirdP
 - **程序化庄园验收**：新增 3 项几何单元测试（全三角形正面绕序/单位法线/切线、材质槽与包围盒）与 2 项 GPU 集成测试（延迟 HDR 多帧、前向与前向 HDR 路径）；Debug/Release `ctest` 91/91 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
 - **已实现（真实 glTF 庄园资产导入，庄园渲染里程碑第 2 步）**：`GLTFImporter` 支持 GLB / data URI 内嵌纹理（`aiTexture` → `ImportedSceneData::Textures` 编码字节与 `embedded://` 逻辑路径）；PBR 管线新增 t8 `BaseColorMap` 与 s4 wrap sampler，与 `BaseColorFactor` 相乘，forward 与 GBuffer 两条路径一致，并按渲染项分配独立描述符避免同命令列表覆写竞态；`SceneRenderer::PopulateGltfScene` 纯 CPU 通过 `AssetManager` 导入 glTF 节点层级、submesh 与材质资源（含外置/内嵌贴图路径归一），`ImportGltfScene` 同步 GPU 资源，`ResolveMesh` 按需加载 `path#mesh.submesh` 子网格；`SceneRenderer::ResolveTexture` 延迟解码内嵌纹理并缓存。可复现工具 `Tools/GenerateManorTextures.py`（12 张 PBR PNG）、`Tools/ManorAssetGenerator`（导出 `Content/Models/ManorEstate.gltf` 与 `ManorEstate.glb`，右手系转换 + 绕序翻转）与 `Tools/ManorSceneBuilder`（生成 `Content/Scenes/ManorEstate.scene.json`）。Editor/Runtime 默认走 `AssetManager → SceneSerializer → SceneRenderer` 渲染真实 glTF 庄园，支持 `--scene=procedural`、`--scene=stage6` 回退。
 - **真实 glTF 庄园验收**：新增 2 项 glTF 导入单元测试（外置 glTF 网格/材质/层级与 GLB 内嵌 PNG 提取解码）与 3 项 GPU 集成测试（真实 glTF 场景像素、场景序列化往返 0 像素差异、BaseColor 贴图 A/B、GLB 内嵌贴图场景渲染）；Debug/Release `ctest` 96/96 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
-- **Planned**：Stage 8 及之后（骨骼动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）；引擎侧后续排查项为大尺度建筑立面平行光阴影自阴影。
+- **已实现（Stage 8 · Animation）**：独立 `AetherAnimation` 模块提供 `Bone`、`Skeleton`（逆绑定矩阵/全局姿态/蒙皮矩阵）、`AnimationClip`（TRS 关键帧二分采样与 Slerp）、`AnimationController`（播放控制、cross-fade 交叉淡化与循环）、`Skinning.h` 线性混合蒙皮（JOINTS_0/WEIGHTS_0 四权重，变形位置/法线/切线）；`GLTFImporter` 导入 glTF `aiBone`/`aiVertexWeight`/`aiAnimationChannel` 到 `ImportedSceneData`；`AnimationSystem` 通过 `AnimationComponent` 的 `#skeleton.N` / `#clip.N` 数据驱动路径注册控制器，CPU 蒙皮后经 `Mesh::UpdateVertices` 单调 fence 上传 GPU；`Tools/GenerateAnimatedBanner.py` 生成真实骨骼蒙皮旗帜 `Content/Models/AnimatedBanner.gltf`（2 骨骼、2 片段）。
+- **已实现（Stage 8 · Audio）**：独立 `AetherAudio` 模块基于 miniaudio 单头文件实现 `AudioDevice`（`ma_engine`、Listener、主音量、无输出设备时 null backend 回退）、`AudioSource`（WAV 加载、3D 空间化、距离衰减模型、cone、循环）与 `AudioSystem`（从 `Scene::World` 同步 Listener 与各发射器世界变换，按 Content 根解析相对音频路径并缓存失败路径避免逐帧刷屏）；`AudioListenerComponent` / `AudioSourceComponent` 支持序列化；`Tools/GenerateManorAudio.py` 生成 `ManorWind` / `ManorFountain` / `ManorBirds` / `ManorBell` 4 段程序化 WAV。
+- **已实现（Stage 8 · Physics）**：独立 `AetherPhysics` 模块基于 Jolt Physics 5.3.0（MIT），PIMPL 隔离 Jolt 头文件；`PhysicsWorld` 支持 Box/Sphere/Capsule/Mesh 形状、Static/Dynamic/Kinematic、Sensor、摩擦力/弹性/质量覆盖、ContactListener/BodyActivationListener 事件队列、`RayCast`、`ApplyImpulse`；引擎左手系与 Jolt 右手系通过 Z 轴镜像转换；`PhysicsComponent` 支持序列化；Jolt Trace/Assert 重定向到引擎日志。
+- **已实现（Stage 8 · 庄园整合）**：`Content/Scenes/ManorEstate.scene.json` 扩展为 45 实体 / 40 资产记录，在真实 glTF 庄园基础上挂接骨骼蒙皮旗帜动画、地面/主楼静态碰撞体、入口 Trigger Sensor、3 个庭院动态刚体球体、4 个 3D 空间音源与相机驱动的 AudioListener；Editor/Runtime 在 `OnInit` 初始化三套系统，逐帧 `PhysicsWorld::Step → AnimationSystem::Tick → AudioSystem::SyncWorld → SceneRenderer::BuildFrame → Renderer::RenderFrame`，关闭时按相反顺序释放。
+- **Stage 8 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 111/111、Release `ctest` 111/111 全部通过（新增 3 项 Jolt 单元测试、Stage 8 动画 GPU 集成测试与完整庄园三系统联动 GPU 集成测试）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release × 三种场景模式启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+- **Planned**：Stage 9 及之后（脚本系统、Editor UI、Runtime 游戏加载）；引擎侧后续排查项为大尺度建筑立面平行光阴影自阴影。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

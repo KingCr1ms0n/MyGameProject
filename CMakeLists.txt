@@ -140,6 +140,24 @@ target_link_libraries(AetherApplication
 )
 
 # -----------------------------------------------------------------------------
+# AetherAnimation: Stage 8 skeleton, animation clips, blending and skinning
+# -----------------------------------------------------------------------------
+add_library(AetherAnimation STATIC
+    Engine/Animation/Bone.cpp
+    Engine/Animation/Skeleton.cpp
+    Engine/Animation/AnimationClip.cpp
+    Engine/Animation/AnimationController.cpp
+)
+
+target_include_directories(AetherAnimation
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherAnimation
+    PUBLIC AetherCore
+)
+
+# -----------------------------------------------------------------------------
 # AetherRenderer: Stage 4 basic forward renderer (DXC shader compiler)
 # -----------------------------------------------------------------------------
 set(AETHER_BASIC_SHADER_SRC
@@ -232,6 +250,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Scene/Camera.cpp
     Engine/Renderer/Scene/ManorScene.cpp
     Engine/Renderer/Scene/SceneRenderer.cpp
+    Engine/Renderer/Scene/AnimationSystem.cpp
     Engine/Renderer/Renderer.cpp
 )
 
@@ -248,6 +267,7 @@ target_link_libraries(AetherRenderer
         AetherRHI
         AetherResource
         AetherScene
+        AetherAnimation
 )
 
 target_compile_definitions(AetherRenderer
@@ -309,6 +329,21 @@ add_subdirectory(ThirdParty/DirectXTex-sept2023)
 set(CMAKE_CXX_FLAGS "${AETHER_SAVED_CXX_FLAGS}")
 unset(AETHER_SAVED_CXX_FLAGS)
 
+# Jolt Physics 5.3.0 (MIT): static library, samples/tools/tests disabled.
+set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
+set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
+set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
+set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
+set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
+set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
+add_subdirectory(ThirdParty/JoltPhysics-5.3.0/Build)
+
 # -----------------------------------------------------------------------------
 # AetherResource: Asset ID / Manager, glTF + texture import, material resource
 # -----------------------------------------------------------------------------
@@ -357,6 +392,52 @@ target_link_libraries(AetherScene
 )
 
 # -----------------------------------------------------------------------------
+# AetherAudio: Stage 8 miniaudio integration and 3D spatial audio
+# -----------------------------------------------------------------------------
+add_library(AetherAudio STATIC
+    Engine/Audio/AudioDevice.cpp
+    Engine/Audio/AudioSource.cpp
+    Engine/Audio/AudioSystem.cpp
+)
+
+target_include_directories(AetherAudio
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/miniaudio-master
+)
+
+# Third-party single-header implementation: suppress its warnings without
+# relaxing the engine's /W4 standard.
+set_source_files_properties(Engine/Audio/AudioDevice.cpp
+    PROPERTIES COMPILE_OPTIONS "/W0")
+
+target_link_libraries(AetherAudio
+    PUBLIC
+        AetherCore
+        AetherScene
+)
+
+# -----------------------------------------------------------------------------
+# AetherPhysics: Stage 8 Jolt Physics integration, collision, rigid bodies, events
+# -----------------------------------------------------------------------------
+add_library(AetherPhysics STATIC
+    Engine/Physics/PhysicsWorld.cpp
+)
+
+target_include_directories(AetherPhysics
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherPhysics
+    PUBLIC
+        AetherCore
+        AetherScene
+    PRIVATE
+        Jolt
+)
+
+# -----------------------------------------------------------------------------
 # Applications (console subsystem during Stage 0-4 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
@@ -368,6 +449,8 @@ target_link_libraries(AetherEditor
         AetherApplication
         AetherRenderer
         AetherScene
+        AetherAudio
+        AetherPhysics
 )
 
 add_executable(AetherRuntime
@@ -379,6 +462,8 @@ target_link_libraries(AetherRuntime
         AetherApplication
         AetherRenderer
         AetherScene
+        AetherAudio
+        AetherPhysics
 )
 
 # Reproducible generator for the real glTF manor assets (glTF + GLB).
@@ -425,6 +510,15 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage7RenderGraphTests.cpp
         Tests/UnitTests/ManorGeometryTests.cpp
         Tests/UnitTests/GLTFManorImportTests.cpp
+        Tests/UnitTests/Stage8AnimationTests.cpp
+        Tests/UnitTests/Stage8AnimationImportTests.cpp
+        Tests/UnitTests/Stage8AudioTests.cpp
+        Tests/UnitTests/Stage8PhysicsTests.cpp
+    )
+
+    target_compile_definitions(AetherUnitTests
+        PRIVATE
+            AETHER_TEST_TEMP_DIR="${CMAKE_BINARY_DIR}/Temp"
     )
 
     target_link_libraries(AetherUnitTests
@@ -435,6 +529,9 @@ if(AETHER_BUILD_TESTS)
             AetherRenderer
             AetherResource
             AetherScene
+            AetherAnimation
+            AetherAudio
+            AetherPhysics
             GTest::gtest_main
     )
 
@@ -455,6 +552,8 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage7ModernPipelineTest.cpp
         Tests/IntegrationTests/ManorSceneTest.cpp
         Tests/IntegrationTests/GLTFManorSceneTest.cpp
+        Tests/IntegrationTests/Stage8AnimationRenderTest.cpp
+        Tests/IntegrationTests/Stage8ManorFullSceneTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
@@ -465,6 +564,9 @@ if(AETHER_BUILD_TESTS)
             AetherRenderer
             AetherResource
             AetherScene
+            AetherAnimation
+            AetherAudio
+            AetherPhysics
             GTest::gtest_main
     )
 

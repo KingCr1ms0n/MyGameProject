@@ -27,10 +27,54 @@
       "type": "Material"
     },
     {
+      "id": "Mesh:1ce109f0a0b34f3a",
+      "origin": "Source",
+      "path": "models/animatedbanner.gltf#1.0",
+      "type": "Mesh"
+    },
+    {
       "id": "Texture:1ef4198df2ad5afa",
       "origin": "Source",
       "path": "textures/manorfoliage_basecolor.png",
       "type": "Texture"
+    },
+    {
+      "id": "Mesh:257d2cf0a5902e01",
+      "origin": "Source",
+      "path": "models/animatedbanner.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "id": "Mesh:2ba7303aeb8fdb9c",
+      "origin": "Imported",
+      "path": "models/animatedbanner.gltf",
+      "type": "Mesh"
+    },
+    {
+      "id": "Material:2d8c134cf53d02cc",
+      "material": {
+        "baseColor": [
+          0.219999999,
+          0.140000001,
+          0.0799999982,
+          1
+        ],
+        "baseColorTexture": "",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.0500000007,
+        "metallicRoughnessTexture": "",
+        "name": "BannerPoleWood",
+        "normalTexture": "",
+        "roughness": 0.699999988
+      },
+      "origin": "Runtime",
+      "path": "materials/animatedbanner_0.json",
+      "type": "Material"
     },
     {
       "id": "Material:2e65a28e49fc3f2f",
@@ -91,6 +135,32 @@
       "type": "Material"
     },
     {
+      "id": "Material:45b95c46247965b2",
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 1,
+        "metallicRoughnessTexture": "",
+        "name": "Material2",
+        "normalTexture": "",
+        "roughness": 1
+      },
+      "origin": "Runtime",
+      "path": "materials/animatedbanner_2.json",
+      "type": "Material"
+    },
+    {
       "id": "Material:4e54b51331330288",
       "material": {
         "baseColor": [
@@ -146,6 +216,32 @@
       },
       "origin": "Runtime",
       "path": "materials/manorestate_5.json",
+      "type": "Material"
+    },
+    {
+      "id": "Material:651da0d7211028cd",
+      "material": {
+        "baseColor": [
+          0.620000005,
+          0.100000001,
+          0.0799999982,
+          1
+        ],
+        "baseColorTexture": "",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "BannerClothRed",
+        "normalTexture": "",
+        "roughness": 0.850000024
+      },
+      "origin": "Runtime",
+      "path": "materials/animatedbanner_1.json",
       "type": "Material"
     },
     {
@@ -290,6 +386,12 @@
       "id": "Mesh:a6c599b629b33bea",
       "origin": "Source",
       "path": "models/manorestate.gltf#7.0",
+      "type": "Mesh"
+    },
+    {
+      "id": "Mesh:adc9d237e4db71ff",
+      "origin": "Source",
+      "path": "builtin://sphere",
       "type": "Mesh"
     },
     {
@@ -1175,6 +1277,373 @@
       }
     },
     {
+      "generation": 1,
+      "name": "ROOT",
+      "slotIndex": 21,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          0,
+          0,
+          -0,
+          1
+        ],
+        "parent": -1,
+        "position": [
+          0,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerRig",
+      "slotIndex": 22,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          0,
+          0,
+          -0,
+          1
+        ],
+        "parent": 21,
+        "position": [
+          0,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerRoot",
+      "slotIndex": 23,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          0,
+          0,
+          -0,
+          1
+        ],
+        "parent": 22,
+        "position": [
+          0,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerTip",
+      "slotIndex": 24,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          1,
+          0,
+          -0,
+          1
+        ],
+        "parent": 23,
+        "position": [
+          1,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerPole",
+      "slotIndex": 25,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          0,
+          0,
+          -0,
+          1
+        ],
+        "parent": 21,
+        "position": [
+          0,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerCloth",
+      "slotIndex": 26,
+      "transform": {
+        "customMatrix": [
+          1,
+          0,
+          -0,
+          0,
+          0,
+          1,
+          -0,
+          0,
+          -0,
+          -0,
+          1,
+          -0,
+          0,
+          0,
+          -0,
+          1
+        ],
+        "parent": 21,
+        "position": [
+          0,
+          0,
+          -0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": true
+      }
+    },
+    {
+      "animation": {
+        "autoPlay": true,
+        "clips": [
+          "models/animatedbanner.gltf#clip.0",
+          "models/animatedbanner.gltf#clip.1"
+        ],
+        "enabled": true,
+        "initialClip": 1,
+        "loop": true,
+        "skeletonPath": "models/animatedbanner.gltf#skeleton.0",
+        "speed": 1
+      },
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/animatedbanner_0.json",
+        "mesh": "models/animatedbanner.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "BannerPole_PoleMesh",
+      "slotIndex": 27,
+      "transform": {
+        "parent": 25,
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "animation": {
+        "autoPlay": true,
+        "clips": [
+          "models/animatedbanner.gltf#clip.0",
+          "models/animatedbanner.gltf#clip.1"
+        ],
+        "enabled": true,
+        "initialClip": 1,
+        "loop": true,
+        "skeletonPath": "models/animatedbanner.gltf#skeleton.0",
+        "speed": 1
+      },
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/animatedbanner_1.json",
+        "mesh": "models/animatedbanner.gltf#1.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "BannerCloth_ClothMesh",
+      "slotIndex": 28,
+      "transform": {
+        "parent": 26,
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "BannerAnchor",
+      "slotIndex": 29,
+      "transform": {
+        "parent": -1,
+        "position": [
+          6.5,
+          0,
+          -8.5
+        ],
+        "rotation": [
+          0,
+          0.25,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "audioListener": {
+        "active": true
+      },
       "camera": {
         "active": true,
         "aspect": 1.77777779,
@@ -1186,7 +1655,7 @@
       },
       "generation": 1,
       "name": "MainCamera",
-      "slotIndex": 21,
+      "slotIndex": 30,
       "transform": {
         "parent": -1,
         "position": [
@@ -1223,7 +1692,7 @@
         "type": "Directional"
       },
       "name": "SunLight",
-      "slotIndex": 22,
+      "slotIndex": 31,
       "transform": {
         "parent": -1,
         "position": [
@@ -1260,7 +1729,7 @@
         "type": "Point"
       },
       "name": "LanternLightLeft",
-      "slotIndex": 23,
+      "slotIndex": 32,
       "transform": {
         "parent": -1,
         "position": [
@@ -1297,7 +1766,7 @@
         "type": "Point"
       },
       "name": "LanternLightRight",
-      "slotIndex": 24,
+      "slotIndex": 33,
       "transform": {
         "parent": -1,
         "position": [
@@ -1334,7 +1803,7 @@
         "type": "Spot"
       },
       "name": "FacadeAccentSpot",
-      "slotIndex": 25,
+      "slotIndex": 34,
       "transform": {
         "parent": -1,
         "position": [
@@ -1345,6 +1814,468 @@
         "rotation": [
           0.381900012,
           0.863600016,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "ManorGroundCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.5,
+        "halfExtents": [
+          45,
+          0.100000001,
+          45
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 35,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          -0.100000001,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "ManorMainHallCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.5,
+        "halfExtents": [
+          11.5,
+          5,
+          6
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 36,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          5,
+          -0.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "EntranceTrigger",
+      "physics": {
+        "enabled": true,
+        "friction": 0.5,
+        "halfExtents": [
+          2,
+          1.5,
+          0.5
+        ],
+        "halfHeight": 0.5,
+        "isSensor": true,
+        "layer": 2,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 37,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          1.5,
+          -7
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "",
+        "mesh": "builtin://sphere",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "CourtyardBarrel_0",
+      "physics": {
+        "enabled": true,
+        "friction": 0.600000024,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 1,
+        "mass": 5,
+        "motion": "Dynamic",
+        "radius": 0.449999988,
+        "restitution": 0.25,
+        "shape": "Sphere"
+      },
+      "slotIndex": 38,
+      "transform": {
+        "parent": -1,
+        "position": [
+          -1.39999998,
+          1.60000002,
+          -10.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "",
+        "mesh": "builtin://sphere",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "CourtyardBarrel_1",
+      "physics": {
+        "enabled": true,
+        "friction": 0.600000024,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 1,
+        "mass": 5,
+        "motion": "Dynamic",
+        "radius": 0.449999988,
+        "restitution": 0.25,
+        "shape": "Sphere"
+      },
+      "slotIndex": 39,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          1.20000005,
+          -10.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "",
+        "mesh": "builtin://sphere",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "CourtyardBarrel_2",
+      "physics": {
+        "enabled": true,
+        "friction": 0.600000024,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 1,
+        "mass": 5,
+        "motion": "Dynamic",
+        "radius": 0.449999988,
+        "restitution": 0.25,
+        "shape": "Sphere"
+      },
+      "slotIndex": 40,
+      "transform": {
+        "parent": -1,
+        "position": [
+          1.39999998,
+          1.60000002,
+          -10.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "audioSource": {
+        "attenuationModel": 1,
+        "audioPath": "audio/manorwind.wav",
+        "autoPlay": true,
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "enabled": true,
+        "innerConeAngle": 360,
+        "localOffset": [
+          0,
+          0,
+          0
+        ],
+        "loop": true,
+        "maxDistance": 45,
+        "minDistance": 6,
+        "outerConeAngle": 360,
+        "rolloff": 1.20000005,
+        "spatialization": true,
+        "volume": 0.219999999
+      },
+      "generation": 1,
+      "name": "AmbientWind",
+      "slotIndex": 41,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          3,
+          -12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "audioSource": {
+        "attenuationModel": 1,
+        "audioPath": "audio/manorfountain.wav",
+        "autoPlay": true,
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "enabled": true,
+        "innerConeAngle": 360,
+        "localOffset": [
+          0,
+          0,
+          0
+        ],
+        "loop": true,
+        "maxDistance": 18,
+        "minDistance": 1.5,
+        "outerConeAngle": 360,
+        "rolloff": 1.20000005,
+        "spatialization": true,
+        "volume": 0.550000012
+      },
+      "generation": 1,
+      "name": "FountainWater",
+      "slotIndex": 42,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          0.5,
+          -10
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "audioSource": {
+        "attenuationModel": 1,
+        "audioPath": "audio/manorbirds.wav",
+        "autoPlay": true,
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "enabled": true,
+        "innerConeAngle": 360,
+        "localOffset": [
+          0,
+          0,
+          0
+        ],
+        "loop": true,
+        "maxDistance": 22,
+        "minDistance": 2,
+        "outerConeAngle": 360,
+        "rolloff": 1.20000005,
+        "spatialization": true,
+        "volume": 0.349999994
+      },
+      "generation": 1,
+      "name": "GardenBirds",
+      "slotIndex": 43,
+      "transform": {
+        "parent": -1,
+        "position": [
+          -8,
+          4,
+          -9
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "audioSource": {
+        "attenuationModel": 1,
+        "audioPath": "audio/manorbell.wav",
+        "autoPlay": true,
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "enabled": true,
+        "innerConeAngle": 360,
+        "localOffset": [
+          0,
+          0,
+          0
+        ],
+        "loop": true,
+        "maxDistance": 30,
+        "minDistance": 3,
+        "outerConeAngle": 360,
+        "rolloff": 1.20000005,
+        "spatialization": true,
+        "volume": 0.300000012
+      },
+      "generation": 1,
+      "name": "ManorBell",
+      "slotIndex": 44,
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          9,
+          -3
+        ],
+        "rotation": [
+          0,
+          0,
           0
         ],
         "scale": [

@@ -6,15 +6,20 @@
 #include <string>
 #include <vector>
 
+#include "Audio/AudioSystem.h"
 #include "Core/Application/Application.h"
 #include "Core/Logging/Log.h"
+#include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/Scene/AnimationSystem.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/ManorScene.h"
 #include "Renderer/Scene/SceneRenderer.h"
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Resource/Asset/AssetManager.h"
 #include "Resource/Import/DefaultImporters.h"
+#include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
 
@@ -71,7 +76,7 @@ public:
                 ? L"AetherEngine Runtime - Stage 6 Data-Driven Scene"
                 : (mode == SceneMode::ProceduralManor
                     ? L"AetherEngine Runtime - Procedural Manor Estate"
-                    : L"AetherEngine Runtime - Manor Estate (glTF 2.0 + Stage 7)"),
+                    : L"AetherEngine Runtime - Manor Estate (glTF 2.0 + Stage 8)"),
             1280, 720)
         , m_mode(mode)
     {
@@ -178,6 +183,7 @@ protected:
             return false;
         }
         m_assets.SetRootDirectory(root / "Content");
+        m_audio.SetContentRoot(root / "Content");
         Aether::Resource::RegisterDefaultImporters(m_assets);
 
         const std::filesystem::path scenePath = root / (m_mode == SceneMode::GltfManor
@@ -200,6 +206,29 @@ protected:
             return false;
         }
 
+        if (!m_animations.Initialize(
+                GetDevice(), *GetRHI().GetQueue(), *uploadFence, m_assets, m_sceneRenderer) ||
+            !m_animations.SyncWorld(m_world))
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to initialize animation system");
+            return false;
+        }
+        if (!m_audio.Initialize())
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to initialize audio system");
+            return false;
+        }
+        if (!m_physics.Initialize() || !m_physics.SyncWorld(m_world))
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to initialize physics system");
+            return false;
+        }
+        AETHER_LOG_INFO("Runtime", "Stage 8 systems initialized: ",
+            m_animations.GetControllerCount(), " animation controllers, ",
+            m_animations.GetSkinnedMeshCount(), " skinned meshes, ",
+            m_physics.GetBodyCount(), " physics bodies, ",
+            m_audio.GetSourceCount(), " audio sources");
+
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
         if (frame.HasActiveCamera)
@@ -210,6 +239,7 @@ protected:
         m_camera.SetAspect(
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
+        UpdateStage8Systems(0.0f);
 
         AETHER_LOG_INFO("Runtime", "Scene world initialized with ",
             m_world.GetEntityCount(), " entities, ", m_assets.GetRecordCount(),
@@ -239,6 +269,7 @@ protected:
             return;
         }
 
+        UpdateStage8Systems(deltaTime);
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
         m_renderer.RenderFrame(
@@ -246,8 +277,29 @@ protected:
             frame.LightDirection, frame.LightColor, frame.AmbientLight, frame.LocalLights);
     }
 
+    void UpdateStage8Systems(float deltaTime)
+    {
+        m_world.ForEachComponent<Aether::Scene::AudioListenerComponent>(
+            [this](Aether::Scene::EntityId id, const Aether::Scene::AudioListenerComponent& listener)
+        {
+            if (!listener.Active) return;
+            auto* transform = m_world.GetComponent<Aether::Scene::TransformComponent>(id);
+            if (!transform) return;
+            transform->UseCustomLocalMatrix = false;
+            transform->Position = m_camera.Position;
+            transform->Rotation = { m_camera.Pitch, m_camera.Yaw, 0.0f };
+            transform->RefreshLocal();
+        });
+        m_physics.Step(deltaTime, m_world);
+        m_animations.Tick(deltaTime, m_world);
+        m_audio.SyncWorld(m_world, m_camera.Position, m_camera.GetForwardVector());
+    }
+
     void OnShutdown() override
     {
+        m_audio.Shutdown();
+        m_animations.Shutdown();
+        m_physics.Shutdown();
         // Renderer::Shutdown waits for the GPU before scene materials release
         // their constant buffers (critical after a swapchain resize).
         m_renderer.Shutdown();
@@ -267,6 +319,9 @@ private:
     Aether::Renderer::EnvironmentMap m_environmentMap;
     Aether::Renderer::ManorScene m_manorScene;
     Aether::Renderer::SceneRenderer m_sceneRenderer;
+    Aether::Renderer::AnimationSystem m_animations;
+    Aether::Audio::AudioSystem m_audio;
+    Aether::Physics::PhysicsWorld m_physics;
     Aether::Resource::AssetManager m_assets;
     Aether::Scene::World m_world;
     float m_elapsed = 0.0f;

@@ -7,13 +7,15 @@
 ```text
 AetherEditor / AetherRuntime
         |
-   +----+----+------------------------+
-   |         |                        |
+   +----+----+------------------------+-------------------+
+   |         |                        |                   |
    |         |                  AetherScene --------> AetherResource --------> AetherCore
    |         |                     |                        |
    |         |                     |                        +--> ThirdParty/assimp-5.4.3 (glTF only)
    |         |                     |                        +--> ThirdParty/DirectXTex-sept2023
    |         |                     +----> AetherCore
+   |         |                     +----> AetherPhysics --(PRIVATE)--> ThirdParty/JoltPhysics-5.3.0
+   |         |                     +----> AetherAudio ----(PRIVATE)--> ThirdParty/miniaudio-master
    |         |
 AetherRenderer  AetherApplication (Application lifecycle)
    |    |   |         |
@@ -25,6 +27,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
    |    |        |
    |    |        +--(PRIVATE link)--> AetherRHID3D12 --> AetherRHIInterface
    |    +--------> AetherRHI (backend-neutral interfaces only)
+   |    +--------> AetherAnimation
    +-------------> AetherResource / AetherScene
 ```
 
@@ -35,6 +38,8 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - `AetherApplication` 只按后端枚举选择设备，不引用任何具体 DX12 实现类。
 - `AetherResource` 仅依赖 `AetherCore` 与明确版本的静态第三方导入库（Assimp 5.4.3 仅 GLTF importer、DirectXTex sept2023），不依赖 RHI/Renderer；GPU 资源（上传/PSO/常量缓冲）由 `AetherRenderer::SceneRenderer` 负责创建。
 - `AetherScene` 依赖 `AetherCore` 与 `AetherResource`（组件持有 `AssetId`，序列化引用资产路径），不依赖 RHI/Renderer。
+- `AetherAnimation` 仅依赖 `AetherCore`；`AetherRenderer` 链接它以提供 `AnimationSystem`（CPU 蒙皮 + GPU 顶点缓冲上传）。
+- `AetherPhysics` 依赖 `AetherCore` / `AetherScene` 并以 PRIVATE 方式链接 `Jolt` 静态库，PIMPL 隔离全部 Jolt 头文件；`AetherAudio` 依赖 `AetherCore` / `AetherScene` 并以 PRIVATE 方式包含 miniaudio 单头文件实现。两者均不反向依赖 Renderer。
 
 ## 模块状态
 
@@ -46,12 +51,15 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
 | AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 5–7） | 加载 `Content/Scenes/Stage6Demo.scene.json` 数据驱动场景并启用 Stage 7 现代管线渲染，编辑器 UI 为 Planned |
-| AetherRuntime | 已实现（Stage 5–7） | 加载同一数据驱动场景并启用 Stage 7 现代管线渲染，游戏逻辑加载为 Planned |
-| AetherRenderer | 已实现（Stage 4–7） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO |
-| AetherScene | 已实现（Stage 6） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light Component、轻量 JSON 与 `SceneSerializer` |
-| AetherResource | 已实现（Stage 6） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0 与纹理导入器、`MaterialResource` |
-| AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
+| AetherEditor | 已实现（Stage 5–8） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频，编辑器 UI 为 Planned |
+| AetherRuntime | 已实现（Stage 5–8） | 加载同一完整庄园场景并逐帧模拟三套系统，游戏逻辑加载为 Planned |
+| AetherRenderer | 已实现（Stage 4–8） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合 |
+| AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
+| AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
+| AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
+| AetherPhysics | 已实现（Stage 8） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast 与冲量 |
+| AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
+| Scripting | Planned | Stage 10 |
 | Editor UI | Planned | Stage 9 |
 
 ## 坐标与数学约定（Stage 4 已定稿）
@@ -126,3 +134,12 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - `SceneRenderer::ResolveMesh` 按需解析 `#mesh.submesh` 路径，通过 `UploadImportedSubmesh` 裁切索引范围为该 submesh 上传 GPU `Mesh`；`ResolveTexture` 统一加载 BaseColor/Normal 贴图，遇到 `embedded://` 路径时由 `ResolveEmbeddedTexture` 从已导入 `ImportedSceneData` 中延迟解码 PNG 字节并注册到 `AssetManager`，因此 GLB 场景重载也能自动恢复内嵌贴图。
 - 可复现资产工具：`Tools/GenerateManorTextures.py` 生成 12 张 256×256 PBR 调制 PNG（均值约 0.95，使 `BaseColorFactor` 主导色调）；`Tools/ManorAssetGenerator` 从 `ManorGeometry::Build()` 导出 `Content/Models/ManorEstate.gltf`（外置 PNG + base64 buffer）与 `ManorEstate.glb`（GLB 2.0 + 内嵌 PNG），导出时对 Z 取反并反转三角形绕序，使 Assimp `aiProcess_ConvertToLeftHanded` 导入后与引擎左手系几何完全一致；`Tools/ManorSceneBuilder` 生成 `Content/Scenes/ManorEstate.scene.json`。
 - Editor/Runtime 默认使用 `Content/Scenes/ManorEstate.scene.json` 走 `AssetManager → SceneSerializer → SceneRenderer` 渲染真实 glTF 庄园，`--scene=procedural` 与 `--scene=stage6` 保留回退路径。
+
+## 动画、物理与音频约定（Stage 8）
+
+- **骨骼动画**：`Bone` 保存局部 Rest TRS 与 `InverseBindPose`；`Skeleton::ComputeSkinningMatrices` 按父优先顺序累乘全局矩阵并输出 `InverseBindPose * Global`。`AnimationClip::Sample` 对 Translation/Scale 做线性插值、Rotation 做四元数 Slerp；`AnimationController::Update` 支持 `Play(clip, fadeDuration)` 交叉淡化（源姿态与目标姿态逐骨骼 Lerp/Slerp）。
+- **glTF 蒙皮导入**：`GLTFImporter::ConvertSkinsAndAnimations` 从 `aiMesh::mBones`/`aiVertexWeight` 提取骨骼层级、逆绑定矩阵与最多 4 项归一化权重，按节点深度排序保证 parent-first；`aiAnimation::mChannels` 按 `ticksPerSecond` 转秒。资源路径选择器为 `<canonical gltf path>#skeleton.N` 与 `#clip.N`；`AnimationSystem::SyncWorld` 按 `AnimationComponent` 解析骨骼/片段并绑定蒙皮网格的 RestVertices 与权重，`Tick` 调用 `DeformVertexBuffer` 后经 `Mesh::UpdateVertices` 使用单调 fence 上传 GPU。
+- **坐标系桥接**：引擎左手系 Y-up 与 Jolt 右手系 Y-up 通过 Z 轴镜像 `S = diag(1,1,-1,1)` 转换，位置 `J = (x, y, -z)`、矩阵 `J = S * M_engine^T * S`，保证旋转与平移在两侧一致；`PhysicsWorld::Step` 将 Jolt 位置与旋转写回 `TransformComponent::Position` 与 `UseCustomLocalMatrix/CustomLocalMatrix`。
+- **物理层与事件**：`ObjectLayerPairFilterTable` 定义 Static/Dynamic/Sensor 三层，Static↔Dynamic、Dynamic↔Dynamic、Dynamic↔Sensor 可碰撞；`TempAllocatorImpl` 为 64 MiB（避免 Debug 构建下 Jolt broadphase 临时分配越界）；`JPH::Trace` 与 `JPH::AssertFailed` 重定向到 `AETHER_LOG_WARNING`/`AETHER_LOG_ERROR`，替代默认 `__debugbreak`。`ContactListener`/`BodyActivationListener` 在互斥锁保护下把 Jolt 回调写入 `PhysicsEvent` 队列，由 `PollEvents` 取出。Jolt 以 PRIVATE 方式链接并关闭 `/GR`、`/EHsc`、静态 CRT 与 FP 异常，保持引擎 `/MD` + `/W4` 标准。
+- **音频**：`AudioDevice` 优先初始化真实输出设备，失败时回退 `config.noDevice = MA_TRUE` 的 null backend，保证无头环境仍可验证 WAV 解码与空间化；`AudioSystem::SetContentRoot(Content)` 将组件中的相对 `AudioPath` 解析到内容根目录，并对加载失败的路径按实体缓存，避免逐帧重复报错。`AudioListenerComponent` 与 `AudioSourceComponent` 的世界变换由 `AudioSystem::SyncWorld` 从 `TransformComponent::WorldMatrix` 提取并同步到 `ma_engine` 与 `ma_sound`。
+- **逐帧顺序**：Editor/Runtime 在 `OnRender` 中按 `AudioListener 跟随相机 → PhysicsWorld::Step → AnimationSystem::Tick → AudioSystem::SyncWorld → SceneRenderer::BuildFrame → Renderer::RenderFrame` 执行；关闭顺序为 `AudioSystem → AnimationSystem → PhysicsWorld → Renderer → SceneRenderer → EnvironmentMap → World/AssetManager`。

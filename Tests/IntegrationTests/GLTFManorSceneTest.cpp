@@ -16,6 +16,10 @@
 #include "Resource/Asset/AssetManager.h"
 #include "Resource/Import/DefaultImporters.h"
 #include "Resource/Material/MaterialResource.h"
+#include "Scene/Component/AnimationComponent.h"
+#include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/AudioSourceComponent.h"
+#include "Scene/Component/PhysicsComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
 
@@ -196,10 +200,16 @@ TEST(GLTFManorSceneTest, RealGlTFManorRendersThroughAssetManagerAndSceneSerializ
     ASSERT_TRUE(harness.LoadSceneFile());
     const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
 
-    EXPECT_EQ(harness.SceneView.GetUploadedMeshCount(), 9u);
-    EXPECT_EQ(harness.SceneView.GetUploadedMaterialCount(), 9u);
-    EXPECT_EQ(harness.Frame.Items.size(), 9u);
-    EXPECT_GT(harness.GameWorld.GetEntityCount(), 20u);
+    // 9 manor submeshes + 2 animated banner meshes; 9 manor PBR materials +
+    // 2 banner materials; 3 courtyard rigid-body spheres.
+    EXPECT_EQ(harness.SceneView.GetUploadedMeshCount(), 11u);
+    EXPECT_EQ(harness.SceneView.GetUploadedMaterialCount(), 11u);
+    EXPECT_EQ(harness.Frame.Items.size(), 14u);
+    EXPECT_EQ(harness.GameWorld.GetEntityCount(), 45u);
+    EXPECT_GE(harness.GameWorld.GetComponentCount<PhysicsComponent>(), 6u);
+    EXPECT_GE(harness.GameWorld.GetComponentCount<AudioSourceComponent>(), 4u);
+    EXPECT_EQ(harness.GameWorld.GetComponentCount<AudioListenerComponent>(), 1u);
+    EXPECT_GE(harness.GameWorld.GetComponentCount<AnimationComponent>(), 1u);
 
     const PixelImage image = harness.RenderTwice();
     EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
@@ -234,6 +244,12 @@ TEST(GLTFManorSceneTest, RealGlTFManorRendersThroughAssetManagerAndSceneSerializ
     SceneFrameData reloadedFrame;
     ASSERT_TRUE(reloadedView.BuildFrame(reloadedWorld, reloadedFrame));
     ASSERT_EQ(reloadedFrame.Items.size(), harness.Frame.Items.size());
+    EXPECT_EQ(reloadedWorld.GetComponentCount<PhysicsComponent>(),
+        harness.GameWorld.GetComponentCount<PhysicsComponent>());
+    EXPECT_EQ(reloadedWorld.GetComponentCount<AudioSourceComponent>(),
+        harness.GameWorld.GetComponentCount<AudioSourceComponent>());
+    EXPECT_EQ(reloadedWorld.GetComponentCount<AnimationComponent>(),
+        harness.GameWorld.GetComponentCount<AnimationComponent>());
 
     harness.Frame = reloadedFrame;
     const PixelImage reloadedImage = harness.RenderTwice();

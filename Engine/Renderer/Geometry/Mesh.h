@@ -43,10 +43,20 @@ public:
         RHI::RHICommandQueue& queue,
         RHI::RHIFence& fence,
         const MeshData& data);
+    // Re-uploads the vertex buffer in place (used by CPU skinning). Vertex
+    // count must match the initialized mesh; the upload is fenced so the GPU
+    // finishes reading the previous frame before the buffer is overwritten.
+    bool UpdateVertices(
+        RHI::RHIDevice& device,
+        RHI::RHICommandQueue& queue,
+        RHI::RHIFence& fence,
+        const std::vector<Vertex>& vertices);
     void Shutdown();
 
     uint32_t GetVertexCount() const { return m_vertexCount; }
     uint32_t GetIndexCount() const { return m_indexCount; }
+    const std::vector<Vertex>& GetVertices() const noexcept { return m_cpuVertices; }
+    const std::vector<uint32_t>& GetIndices() const noexcept { return m_cpuIndices; }
     RHI::RHIBuffer& GetVertexBuffer() const { return *m_vertexBuffer; }
     RHI::RHIBuffer& GetIndexBuffer() const { return *m_indexBuffer; }
     bool IsInitialized() const { return m_vertexBuffer != nullptr; }
@@ -58,6 +68,8 @@ private:
     std::unique_ptr<RHI::RHIBuffer> m_indexBuffer;
     uint32_t m_vertexCount = 0;
     uint32_t m_indexCount = 0;
+    std::vector<Vertex> m_cpuVertices;
+    std::vector<uint32_t> m_cpuIndices;
     Math::Vector3 m_localMin = Math::Vector3::Zero();
     Math::Vector3 m_localMax = Math::Vector3::Zero();
 };
