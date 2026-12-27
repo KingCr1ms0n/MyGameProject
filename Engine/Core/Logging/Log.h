@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace Aether::Detail
 {
@@ -35,13 +37,21 @@ enum class LogLevel : uint8_t
 class Log
 {
 public:
+    using Sink = std::function<void(LogLevel, std::string_view, std::string_view)>;
+
     static void SetLevel(LogLevel level);
     static LogLevel GetLevel();
     static void Write(LogLevel level, std::string_view category, std::string_view message);
 
+    // Optional sinks receive log messages under the log mutex (Editor Console).
+    // Sinks must not call Log::Write recursively.
+    static void AddSink(Sink sink);
+    static void ClearSinks();
+
 private:
     static std::mutex& Mutex();
     static LogLevel& CurrentLevel();
+    static std::vector<Sink>& Sinks();
 };
 
 } // namespace Aether

@@ -1,0 +1,750 @@
+#include "Editor/UI/EditorUI.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <iomanip>
+#include <sstream>
+
+#include "Core/Logging/Log.h"
+#include "Core/Math/MathUtils.h"
+#include "Scene/Component/AnimationComponent.h"
+#include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/AudioSourceComponent.h"
+#include "Scene/Component/CameraComponent.h"
+#include "Scene/Component/LightComponent.h"
+#include "Scene/Component/MeshRendererComponent.h"
+#include "Scene/Component/PhysicsComponent.h"
+#include "Scene/Component/TransformComponent.h"
+#include "Scene/Serialization/SceneSerializer.h"
+#include "imgui.h"
+
+namespace Aether::Editor
+{
+
+namespace
+{
+
+constexpr float kToolbarHeight = 34.0f;
+constexpr float kHierarchyWidth = 280.0f;
+constexpr float kInspectorWidth = 320.0f;
+constexpr float kBottomHeight = 220.0f;
+
+const char* GizmoModeName(GizmoMode mode) noexcept
+{
+    switch (mode)
+    {
+    case GizmoMode::Translate: return "Translate";
+    case GizmoMode::Rotate: return "Rotate";
+    case GizmoMode::Scale: return "Scale";
+    default: return "Translate";
+    }
+}
+
+ImU32 AxisColor(GizmoAxis axis) noexcept
+{
+    switch (axis)
+    {
+    case GizmoAxis::X: return IM_COL32(235, 80, 80, 255);
+    case GizmoAxis::Y: return IM_COL32(90, 220, 110, 255);
+    case GizmoAxis::Z: return IM_COL32(90, 150, 245, 255);
+    default: return IM_COL32(255, 255, 255, 255);
+    }
+}
+
+void DrawEntityNode(
+    Scene::World& world,
+    Scene::Entity entity,
+    Scene::EntityId selected,
+    Scene::EntityId& outSelected,
+    bool& outDeleteRequested)
+{
+    const char* name = world.GetEntityName(entity.GetId()).c_str();
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf |
+                               ImGuiTreeNodeFlags_NoTreePushOnOpen |
+                               ImGuiTreeNodeFlags_SpanFullWidth;
+    if (entity.GetId() == selected)
+    {
+        flags |= ImGuiTreeNodeFlags_Selected;
+    }
+    ImGui::TreeNodeEx(name, flags);
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+    {
+        outSelected = entity.GetId();
+        AETHER_LOG_INFO("EditorUI", "Selected entity: ", name);
+    }
+    if (ImGui::BeginPopupContextItem())
+    {
+        if (ImGui::MenuItem("Select")) outSelected = entity.GetId();
+        if (ImGui::MenuItem("Delete"))
+        {
+            outSelected = entity.GetId();
+            outDeleteRequested = true;
+        }
+        ImGui::EndPopup();
+    }
+}
+
+} // namespace
+
+EditorUI::EditorUI(
+    EditorState& state,
+    Scene::World& world,
+    Resource::AssetManager& assets,
+    Renderer::SceneRenderer& sceneRenderer,
+    Renderer::Camera& camera,
+    Input::WindowsInput& input,
+    std::filesystem::path contentRoot,
+    Callbacks callbacks)
+    : m_state(state),
+      m_world(world),
+      m_assets(assets),
+      m_sceneRenderer(sceneRenderer),
+      m_camera(camera),
+      m_input(input),
+      m_contentRoot(std::move(contentRoot)),
+      m_callbacks(std::move(callbacks))
+{
+}
+
+float EditorUI::UiScale() const noexcept
+{
+    return std::clamp(ImGui::GetIO().DisplaySize.y / 900.0f, 1.0f, 1.6f);
+}
+
+EditorUI::ViewportRect EditorUI::GetViewportRect() const noexcept
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = UiScale();
+    const float w = io.DisplaySize.x;
+    const float h = io.DisplaySize.y;
+    const float top = (ImGui::GetFrameHeight() + kToolbarHeight) * s;
+    const float bottom = m_state.ShowConsole ? kBottomHeight * s : 0.0f;
+    const float left = m_state.ShowHierarchy ? kHierarchyWidth * s : 0.0f;
+    const float right = m_state.ShowInspector ? kInspectorWidth * s : 0.0f;
+    return ViewportRect{ left, top, std::max(left + 1.0f, w - right),
+                         std::max(top + 1.0f, h - bottom) };
+}
+
+bool EditorUI::IsMouseOverViewport() const noexcept
+{
+    const ViewportRect vp = GetViewportRect();
+    const float mx = static_cast<float>(m_input.GetMouseX());
+    const float my = static_cast<float>(m_input.GetMouseY());
+    return mx >= vp.MinX && mx <= vp.MaxX && my >= vp.MinY && my <= vp.MaxY;
+}
+
+bool EditorUI::HandleViewportInput()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const ViewportRect vp = GetViewportRect();
+    if (io.WantCaptureMouse || !IsMouseOverViewport() ||
+        vp.Width() < 80.0f || vp.Height() < 80.0f)
+    {
+        m_drag.Entity = Scene::EntityId::Invalid();
+        return false;
+    }
+    const float mx = static_cast<float>(m_input.GetMouseX());
+    const float my = static_cast<float>(m_input.GetMouseY());
+    const float vx = mx - vp.MinX;
+    const float vy = my - vp.MinY;
+
+    if (io.MouseDown[0])
+    {
+        if (!m_drag.Entity.IsValid())
+        {
+            const GizmoAxis axis = m_state.Selected.IsValid()
+                ? EditorState::HitTestGizmo(
+                    m_world, m_camera, m_state.Selected, vx, vy, vp.Width(), vp.Height(),
+                    12.0f * UiScale())
+                : GizmoAxis::None;
+            if (axis != GizmoAxis::None)
+            {
+                EditorState::BeginGizmoDrag(
+                    m_world, m_camera, m_state.Selected, axis, m_state.Mode,
+                    vx, vy, vp.Width(), vp.Height(), m_drag);
+            }
+            else
+            {
+                Scene::EntityId picked = Scene::EntityId::Invalid();
+                if (m_callbacks.GetBounds &&
+                    EditorState::PickEntity(
+                        m_world, m_camera, vx, vy, vp.Width(), vp.Height(),
+                        m_callbacks.GetBounds, picked))
+                {
+                    m_state.Selected = picked;
+                }
+                else
+                {
+                    m_state.Selected = Scene::EntityId::Invalid();
+                }
+            }
+        }
+        else
+        {
+            EditorState::ApplyGizmoDrag(m_world, m_drag, vx, vy);
+        }
+        return true;
+    }
+
+    m_drag.Entity = Scene::EntityId::Invalid();
+    return false;
+}
+
+void EditorUI::Draw(float deltaTime, float fps)
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    static float s_lastLoggedW = 0.0f, s_lastLoggedH = 0.0f;
+    if (io.DisplaySize.x != s_lastLoggedW || io.DisplaySize.y != s_lastLoggedH)
+    {
+        s_lastLoggedW = io.DisplaySize.x;
+        s_lastLoggedH = io.DisplaySize.y;
+        AETHER_LOG_INFO("EditorUI", "DisplaySize=", io.DisplaySize.x, "x", io.DisplaySize.y);
+    }
+    const float s = UiScale();
+    const float menuHeight = ImGui::GetFrameHeight() * s;
+    const ViewportRect vp = GetViewportRect();
+
+    if (ImGui::BeginMainMenuBar())
+    {
+        if (ImGui::BeginMenu("File"))
+        {
+            if (ImGui::MenuItem("Save Scene", "Ctrl+S"))
+            {
+                if (!m_state.ScenePath.empty() && m_callbacks.SaveScene)
+                {
+                    m_callbacks.SaveScene(m_state.ScenePath);
+                }
+                else
+                {
+                    m_showSaveAs = true;
+                }
+            }
+            if (ImGui::MenuItem("Save Scene As..."))
+            {
+                m_saveAsPath = m_state.ScenePath;
+                m_showSaveAs = true;
+            }
+            if (ImGui::MenuItem("Load Scene..."))
+            {
+                m_state.ScenePath = (m_contentRoot / "Scenes/ManorEstate.scene.json").string();
+                if (m_callbacks.LoadScene)
+                {
+                    m_callbacks.LoadScene(m_state.ScenePath);
+                }
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Edit"))
+        {
+            if (ImGui::MenuItem(m_state.Playing ? "Stop Play" : "Play"))
+            {
+                m_state.Playing = !m_state.Playing;
+            }
+            if (ImGui::MenuItem("Translate")) m_state.Mode = GizmoMode::Translate;
+            if (ImGui::MenuItem("Rotate")) m_state.Mode = GizmoMode::Rotate;
+            if (ImGui::MenuItem("Scale")) m_state.Mode = GizmoMode::Scale;
+            if (ImGui::MenuItem("Deselect"))
+            {
+                m_state.Selected = Scene::EntityId::Invalid();
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("View"))
+        {
+            ImGui::MenuItem("Scene Hierarchy", nullptr, &m_state.ShowHierarchy);
+            ImGui::MenuItem("Inspector", nullptr, &m_state.ShowInspector);
+            ImGui::MenuItem("Asset Browser", nullptr, &m_state.ShowAssetBrowser);
+            ImGui::MenuItem("Console", nullptr, &m_state.ShowConsole);
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
+
+    ImGui::SetNextWindowPos(ImVec2(0.0f, menuHeight), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x, kToolbarHeight * s), ImGuiCond_Always);
+    ImGui::Begin("##Toolbar", nullptr,
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    if (ImGui::Button(m_state.Playing ? "Stop" : "Play", ImVec2(64.0f, 0.0f)))
+    {
+        m_state.Playing = !m_state.Playing;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Trans", ImVec2(56.0f, 0.0f))) m_state.Mode = GizmoMode::Translate;
+    ImGui::SameLine();
+    if (ImGui::Button("Rot", ImVec2(48.0f, 0.0f))) m_state.Mode = GizmoMode::Rotate;
+    ImGui::SameLine();
+    if (ImGui::Button("Scale", ImVec2(56.0f, 0.0f))) m_state.Mode = GizmoMode::Scale;
+    ImGui::SameLine();
+    ImGui::TextDisabled("| %s |", GizmoModeName(m_state.Mode));
+    ImGui::SameLine();
+    ImGui::Text("FPS %.1f  Frame %.2f ms  Entities %zu",
+        fps, deltaTime * 1000.0f, m_world.GetEntityCount());
+    ImGui::SameLine(0.0f, 20.0f);
+    ImGui::Text("Viewport: drag RMB to look, LMB pick / gizmo, WASD/QE move");
+    ImGui::End();
+
+    if (m_state.ShowHierarchy)
+    {
+        DrawHierarchy();
+    }
+    if (m_state.ShowInspector)
+    {
+        DrawInspector();
+    }
+    if (m_state.ShowAssetBrowser)
+    {
+        DrawAssetBrowser();
+    }
+    if (m_state.ShowConsole)
+    {
+        DrawConsole();
+    }
+
+    DrawViewportGizmo(vp);
+
+    static char saveAsBuffer[512]{};
+    if (m_showSaveAs)
+    {
+        std::snprintf(saveAsBuffer, sizeof(saveAsBuffer), "%s", m_saveAsPath.c_str());
+        ImGui::OpenPopup("Save Scene As");
+        m_showSaveAs = false;
+    }
+    if (ImGui::BeginPopupModal("Save Scene As", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::InputText("Path", saveAsBuffer, sizeof(saveAsBuffer));
+        if (ImGui::Button("Save", ImVec2(120.0f, 0.0f)))
+        {
+            const std::string path = saveAsBuffer;
+            if (m_callbacks.SaveScene && m_callbacks.SaveScene(path))
+            {
+                m_state.ScenePath = path;
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+        {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+void EditorUI::DrawHierarchy()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = UiScale();
+    const float top = (ImGui::GetFrameHeight() + kToolbarHeight) * s;
+    const float bottom = m_state.ShowAssetBrowser ? kBottomHeight * s : 0.0f;
+    ImGui::SetNextWindowPos(ImVec2(0.0f, top), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(
+        ImVec2(kHierarchyWidth * s, std::max(80.0f, io.DisplaySize.y - top - bottom)), ImGuiCond_Always);
+    ImGui::Begin("Scene Hierarchy", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+
+    if (ImGui::Button("+ Empty Entity", ImVec2(-1.0f, 0.0f)))
+    {
+        const Scene::Entity created = EditorState::CreateEntity(m_world, "New Entity");
+        m_state.Selected = created.GetId();
+    }
+    if (ImGui::Button("+ Cube", ImVec2(-1.0f, 0.0f)))
+    {
+        const Scene::Entity created = EditorState::CreateEntity(
+            m_world, "New Cube",
+            Renderer::SceneRenderer::BuiltinMeshId("cube"));
+        m_state.Selected = created.GetId();
+    }
+    ImGui::Separator();
+
+    bool deleteRequested = false;
+    const auto entities = m_world.GetEntities();
+    for (const Scene::Entity& entity : entities)
+    {
+        if (!m_world.GetParent(entity.GetId()).IsValid())
+        {
+            DrawEntityNode(m_world, entity, m_state.Selected, m_state.Selected, deleteRequested);
+            for (const Scene::Entity& child : entities)
+            {
+                if (m_world.GetParent(child.GetId()) == entity.GetId())
+                {
+                    ImGui::Indent(14.0f);
+                    DrawEntityNode(m_world, child, m_state.Selected, m_state.Selected, deleteRequested);
+                    ImGui::Unindent(14.0f);
+                }
+            }
+        }
+    }
+    if (deleteRequested && m_state.Selected.IsValid())
+    {
+        EditorState::DeleteEntity(m_world, m_state.Selected);
+        m_state.Selected = Scene::EntityId::Invalid();
+    }
+    ImGui::End();
+}
+
+void EditorUI::DrawInspector()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = UiScale();
+    const float top = (ImGui::GetFrameHeight() + kToolbarHeight) * s;
+    const float bottom = m_state.ShowConsole ? kBottomHeight * s : 0.0f;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - kInspectorWidth * s, top), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(
+        ImVec2(kInspectorWidth * s, std::max(80.0f, io.DisplaySize.y - top - bottom)), ImGuiCond_Always);
+    ImGui::Begin("Inspector", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+
+    if (!m_state.Selected.IsValid() || !m_world.IsAlive(m_state.Selected))
+    {
+        ImGui::TextDisabled("Select an entity in the hierarchy or viewport.");
+        ImGui::End();
+        return;
+    }
+
+    char nameBuffer[256]{};
+    const std::string& currentName = m_world.GetEntityName(m_state.Selected);
+    std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", currentName.c_str());
+    if (ImGui::InputText("Name", nameBuffer, sizeof(nameBuffer)))
+    {
+        m_world.SetEntityName(m_state.Selected, nameBuffer);
+    }
+    ImGui::TextDisabled("ID: %u (gen %u)",
+        m_state.Selected.GetIndex(), m_state.Selected.GetGeneration());
+    ImGui::Separator();
+
+    if (auto* transform = m_world.GetComponent<Scene::TransformComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (transform->UseCustomLocalMatrix)
+            {
+                ImGui::TextWrapped("Custom local matrix (from animation/physics).");
+                if (ImGui::Button("Reset to TRS"))
+                {
+                    transform->UseCustomLocalMatrix = false;
+                    transform->RefreshLocal();
+                }
+            }
+            else
+            {
+                ImGui::InputFloat3("Position", &transform->Position.X, "%.3f");
+                Math::Vector3 degrees = Math::Vector3(
+                    Math::RadiansToDegrees(transform->Rotation.X),
+                    Math::RadiansToDegrees(transform->Rotation.Y),
+                    Math::RadiansToDegrees(transform->Rotation.Z));
+                if (ImGui::InputFloat3("Rotation (deg)", &degrees.X, "%.1f"))
+                {
+                    transform->Rotation = Math::Vector3(
+                        Math::DegreesToRadians(degrees.X),
+                        Math::DegreesToRadians(degrees.Y),
+                        Math::DegreesToRadians(degrees.Z));
+                }
+                ImGui::InputFloat3("Scale", &transform->Scale.X, "%.3f");
+                transform->RefreshLocal();
+                transform->MarkDirty();
+            }
+        }
+    }
+
+    if (auto* mesh = m_world.GetComponent<Scene::MeshRendererComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Mesh Renderer", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            ImGui::Checkbox("Visible", &mesh->Visible);
+            ImGui::Checkbox("Cast Shadow", &mesh->CastShadow);
+            ImGui::Checkbox("Receive Shadow", &mesh->ReceiveShadow);
+            ImGui::InputInt("Submesh", &mesh->SubmeshIndex);
+            ImGui::TextDisabled("Mesh: %s", mesh->MeshAsset.ToString().c_str());
+            ImGui::TextDisabled("Material: %s", mesh->MaterialAsset.ToString().c_str());
+            static const char* kBuiltinNames[] = { "cube", "sphere", "plane", "triangle" };
+            if (ImGui::BeginCombo("Built-in Mesh", "Assign..."))
+            {
+                for (const char* name : kBuiltinNames)
+                {
+                    if (ImGui::Selectable(name))
+                    {
+                        mesh->MeshAsset = Renderer::SceneRenderer::BuiltinMeshId(name);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SeparatorText("Material Editor");
+            DrawMaterialSection(mesh->MaterialAsset);
+        }
+    }
+
+    if (auto* light = m_world.GetComponent<Scene::LightComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Light"))
+        {
+            static const char* kTypes[] = { "Directional", "Point", "Spot" };
+            int type = static_cast<int>(light->LightType);
+            if (ImGui::Combo("Type", &type, kTypes, 3))
+            {
+                light->LightType = static_cast<Scene::LightComponent::Type>(type);
+            }
+            ImGui::ColorEdit3("Color", &light->Color.X);
+            ImGui::DragFloat("Intensity", &light->Intensity, 0.05f, 0.0f, 50.0f);
+            ImGui::DragFloat("Range", &light->Range, 0.1f, 0.0f, 500.0f);
+            ImGui::Checkbox("Cast Shadow", &light->CastShadow);
+        }
+    }
+
+    if (auto* camera = m_world.GetComponent<Scene::CameraComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Camera"))
+        {
+            ImGui::Checkbox("Active", &camera->Active);
+            float fovDeg = Math::RadiansToDegrees(camera->FieldOfViewY);
+            if (ImGui::SliderFloat("FOV Y", &fovDeg, 20.0f, 120.0f))
+            {
+                camera->FieldOfViewY = Math::DegreesToRadians(fovDeg);
+            }
+            ImGui::DragFloat("Near", &camera->NearPlane, 0.01f, 0.001f, 50.0f);
+            ImGui::DragFloat("Far", &camera->FarPlane, 1.0f, 10.0f, 5000.0f);
+        }
+    }
+
+    if (auto* physics = m_world.GetComponent<Scene::PhysicsComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Physics"))
+        {
+            ImGui::Checkbox("Enabled", &physics->Enabled);
+            ImGui::Checkbox("Sensor", &physics->IsSensor);
+            ImGui::DragFloat3("Half Extents", &physics->HalfExtents.X, 0.05f, 0.01f, 50.0f);
+            ImGui::DragFloat("Mass", &physics->Mass, 0.1f, 0.01f, 1000.0f);
+            ImGui::DragFloat("Friction", &physics->Friction, 0.01f, 0.0f, 2.0f);
+        }
+    }
+
+    if (auto* animation = m_world.GetComponent<Scene::AnimationComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Animation"))
+        {
+            ImGui::Checkbox("Enabled", &animation->Enabled);
+            ImGui::Checkbox("Loop", &animation->Loop);
+            ImGui::DragFloat("Speed", &animation->Speed, 0.05f, 0.0f, 4.0f);
+            ImGui::TextDisabled("Skeleton: %s", animation->SkeletonPath.c_str());
+            ImGui::TextDisabled("Clips: %zu", animation->ClipPaths.size());
+        }
+    }
+
+    if (auto* audio = m_world.GetComponent<Scene::AudioSourceComponent>(m_state.Selected))
+    {
+        if (ImGui::CollapsingHeader("Audio Source"))
+        {
+            ImGui::Checkbox("Enabled", &audio->Enabled);
+            ImGui::Checkbox("Loop", &audio->Loop);
+            ImGui::Checkbox("Spatialization", &audio->Spatialization);
+            ImGui::SliderFloat("Volume", &audio->Volume, 0.0f, 2.0f);
+            ImGui::TextDisabled("WAV: %s", audio->AudioPath.c_str());
+        }
+    }
+
+    if (m_world.HasComponent<Scene::AudioListenerComponent>(m_state.Selected))
+    {
+        ImGui::TextDisabled("Audio Listener");
+    }
+
+    ImGui::End();
+}
+
+void EditorUI::DrawMaterialSection(Resource::AssetId materialAsset)
+{
+    const Renderer::PBRMaterial* material = m_sceneRenderer.GetMaterial(materialAsset);
+    if (!material)
+    {
+        ImGui::TextDisabled("No uploaded PBR material for this asset.");
+        return;
+    }
+    Renderer::PBRMaterialParams params = material->GetParameters();
+    bool changed = false;
+    changed |= ImGui::ColorEdit4("Base Color", &params.BaseColor.X);
+    changed |= ImGui::SliderFloat("Metallic", &params.Metallic, 0.0f, 1.0f);
+    changed |= ImGui::SliderFloat("Roughness", &params.Roughness, 0.0f, 1.0f);
+    changed |= ImGui::SliderFloat("AO", &params.AmbientOcclusion, 0.0f, 1.0f);
+    changed |= ImGui::SliderFloat("Normal Strength", &params.NormalStrength, 0.0f, 2.0f);
+    changed |= ImGui::SliderFloat("Emissive", &params.EmissiveIntensity, 0.0f, 5.0f);
+    ImGui::TextDisabled("BaseColor Map: %s / Normal Map: %s",
+        material->HasBaseColorMap() ? "yes" : "no",
+        material->HasNormalMap() ? "yes" : "no");
+    if (changed)
+    {
+        m_sceneRenderer.UpdateMaterialParameters(materialAsset, params);
+    }
+}
+
+void EditorUI::DrawAssetBrowser()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = UiScale();
+    const float bottom = io.DisplaySize.y - kBottomHeight * s;
+    ImGui::SetNextWindowPos(ImVec2(0.0f, bottom), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(kHierarchyWidth * s, kBottomHeight * s), ImGuiCond_Always);
+    ImGui::Begin("Asset Browser", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+
+    if (ImGui::Button("Refresh") || m_assetsDirty)
+    {
+        m_assetEntries = EditorState::EnumerateAssets(m_contentRoot);
+        m_assetsDirty = false;
+    }
+    if (ImGui::BeginChild("AssetList", ImVec2(0, -58.0f), ImGuiChildFlags_Border))
+    {
+        for (const auto& entry : m_assetEntries)
+        {
+            const bool selected = (m_selectedAsset == entry.RelativePath);
+            if (ImGui::Selectable(entry.RelativePath.c_str(), selected))
+            {
+                m_selectedAsset = entry.RelativePath;
+            }
+        }
+    }
+    ImGui::EndChild();
+    if (!m_selectedAsset.empty())
+    {
+        if (ImGui::Button("Import", ImVec2(72.0f, 0.0f)))
+        {
+            std::string error;
+            if (m_selectedAsset.find(".scene.json") != std::string::npos)
+            {
+                if (m_callbacks.LoadScene && !m_callbacks.LoadScene(m_contentRoot / m_selectedAsset))
+                {
+                    AETHER_LOG_ERROR("EditorUI", "Failed to load scene: ", error);
+                }
+            }
+            else if (m_selectedAsset.find(".gltf") != std::string::npos ||
+                     m_selectedAsset.find(".glb") != std::string::npos)
+            {
+                if (m_sceneRenderer.ImportGltfScene(m_selectedAsset, m_world, error))
+                {
+                    if (m_callbacks.RebuildSystems) m_callbacks.RebuildSystems();
+                }
+                else
+                {
+                    AETHER_LOG_ERROR("EditorUI", "Failed to import glTF: ", error);
+                }
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("%zu assets", m_assetEntries.size());
+    }
+    ImGui::End();
+}
+
+void EditorUI::DrawConsole()
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const float s = UiScale();
+    const float top = io.DisplaySize.y - kBottomHeight * s;
+    const float left = m_state.ShowHierarchy ? kHierarchyWidth * s : 0.0f;
+    const float right = m_state.ShowInspector ? kInspectorWidth * s : 0.0f;
+    ImGui::SetNextWindowPos(ImVec2(left, top), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(
+        ImVec2(std::max(100.0f, io.DisplaySize.x - left - right), kBottomHeight * s),
+        ImGuiCond_Always);
+    ImGui::Begin("Console", nullptr,
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
+    if (ImGui::SmallButton("Clear"))
+    {
+        m_state.ClearConsole();
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("%zu entries", m_state.GetConsole().size());
+    if (ImGui::BeginChild("ConsoleLog", ImVec2(0, -24.0f), ImGuiChildFlags_Border))
+    {
+        for (const auto& entry : m_state.GetConsole())
+        {
+            ImU32 color = IM_COL32(220, 220, 220, 255);
+            if (entry.Level >= LogLevel::Error) color = IM_COL32(255, 110, 110, 255);
+            else if (entry.Level >= LogLevel::Warning) color = IM_COL32(255, 210, 110, 255);
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::TextUnformatted(
+                ("[" + entry.Category + "] " + entry.Message).c_str());
+            ImGui::PopStyleColor();
+        }
+        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 2.0f)
+        {
+            ImGui::SetScrollHereY(1.0f);
+        }
+    }
+    ImGui::EndChild();
+    ImGui::End();
+}
+
+void EditorUI::DrawViewportGizmo(const ViewportRect& viewport)
+{
+    ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+    if (!drawList || viewport.Width() < 80.0f || viewport.Height() < 80.0f)
+    {
+        return;
+    }
+
+    if (m_state.Selected.IsValid() && m_world.IsAlive(m_state.Selected))
+    {
+        const auto* transform = m_world.GetComponent<Scene::TransformComponent>(m_state.Selected);
+        const auto* meshRenderer = m_world.GetComponent<Scene::MeshRendererComponent>(m_state.Selected);
+        Math::Vector3 localMin, localMax;
+        if (transform && meshRenderer && meshRenderer->Visible &&
+            meshRenderer->MeshAsset.IsValid() && m_callbacks.GetBounds &&
+            m_callbacks.GetBounds(meshRenderer->MeshAsset, localMin, localMax))
+        {
+            {
+                std::array<Math::Vector3, 8> projected{};
+                bool allInFront = true;
+                for (uint32_t i = 0; i < 8; ++i)
+                {
+                    const Math::Vector3 corner(
+                        (i & 1u) ? localMax.X : localMin.X,
+                        (i & 2u) ? localMax.Y : localMin.Y,
+                        (i & 4u) ? localMax.Z : localMin.Z);
+                    const Math::Vector3 s = EditorState::ProjectToScreen(
+                        transform->WorldMatrix.TransformPoint(corner),
+                        m_camera, viewport.Width(), viewport.Height());
+                    if (s.Z < -1.0f || s.Z > 1.0f) allInFront = false;
+                    projected[i] = {
+                        viewport.MinX + s.X, viewport.MinY + s.Y, s.Z };
+                }
+                if (allInFront)
+                {
+                    constexpr std::array<std::pair<uint32_t, uint32_t>, 12> kEdges = {{
+                        {0,1},{1,3},{3,2},{2,0},{4,5},{5,7},{7,6},{6,4},
+                        {0,4},{1,5},{2,6},{3,7}
+                    }};
+                    for (const auto& [a, b] : kEdges)
+                    {
+                        drawList->AddLine(
+                            ImVec2(projected[a].X, projected[a].Y),
+                            ImVec2(projected[b].X, projected[b].Y),
+                            IM_COL32(255, 210, 90, 160), 1.0f);
+                    }
+                }
+            }
+        }
+
+        Math::Vector3 originScreen, handleScreen;
+        const char* labels[] = { "X", "Y", "Z" };
+        uint32_t index = 0;
+        for (GizmoAxis axis : { GizmoAxis::X, GizmoAxis::Y, GizmoAxis::Z })
+        {
+            if (EditorState::GetGizmoHandleScreenPos(
+                    m_world, m_camera, m_state.Selected, axis,
+                    viewport.Width(), viewport.Height(), originScreen, handleScreen))
+            {
+                const ImVec2 a(viewport.MinX + originScreen.X, viewport.MinY + originScreen.Y);
+                const ImVec2 b(viewport.MinX + handleScreen.X, viewport.MinY + handleScreen.Y);
+                const ImU32 color = AxisColor(axis);
+                drawList->AddLine(a, b, color, 2.0f);
+                drawList->AddCircleFilled(b, 6.0f, color);
+                drawList->AddText(
+                    ImVec2(b.x + 8.0f, b.y - 8.0f), color, labels[index]);
+            }
+            ++index;
+        }
+    }
+}
+
+} // namespace Aether::Editor

@@ -72,6 +72,12 @@ public:
         const auto it = m_importedMeshes.find(id);
         return it == m_importedMeshes.end() ? nullptr : it->second.get();
     }
+    // Editor Material Editor access: updates material constant buffers and
+    // their backing MaterialResource so edits survive scene serialization.
+    const PBRMaterial* GetMaterial(Resource::AssetId id) const noexcept;
+    bool UpdateMaterialParameters(Resource::AssetId id, const PBRMaterialParams& params);
+    // Resolves either an uploaded imported mesh or a built-in primitive.
+    const Mesh* GetMesh(Resource::AssetId id) { return ResolveMesh(id); }
 
 private:
     const Mesh* ResolveMesh(Resource::AssetId id);

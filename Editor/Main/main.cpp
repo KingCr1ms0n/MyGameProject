@@ -8,6 +8,9 @@
 
 #include "Audio/AudioSystem.h"
 #include "Core/Application/Application.h"
+#include "Editor/UI/EditorState.h"
+#include "Editor/UI/EditorUI.h"
+#include "Editor/UI/ImGuiRenderer.h"
 #include "Core/Logging/Log.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
@@ -189,8 +192,9 @@ protected:
             AETHER_LOG_ERROR("Editor", "Cannot locate project Content directory");
             return false;
         }
-        m_assets.SetRootDirectory(root / "Content");
-        m_audio.SetContentRoot(root / "Content");
+        m_contentRoot = root / "Content";
+        m_assets.SetRootDirectory(m_contentRoot);
+        m_audio.SetContentRoot(m_contentRoot);
         Aether::Resource::RegisterDefaultImporters(m_assets);
 
         const std::filesystem::path scenePath = root / (m_mode == SceneMode::GltfManor
@@ -253,9 +257,15 @@ protected:
             " asset records, ", m_sceneRenderer.GetUploadedMeshCount(), " GPU meshes, ",
             m_sceneRenderer.GetUploadedMaterialCount(), " GPU materials (",
             m_mode == SceneMode::GltfManor ? "real glTF manor" : "Stage 6 demo", ")");
+
+        if (!InitializeEditorUI(root / "Content"))
+        {
+            return false;
+        }
+
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7 Modern Rendering)");
-        AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
+            "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7 Modern Rendering -> Stage 9 Editor UI)");
+        AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, RMB drag look, LMB pick/gizmo, Esc/Close exit");
         return true;
     }
 
@@ -265,7 +275,22 @@ protected:
         m_camera.SetAspect(
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
-        m_camera.ApplyInput(GetInput(), deltaTime);
+
+        bool uiCapturedMouse = false;
+        if (m_ui)
+        {
+            m_imgui.NewFrame();
+            uiCapturedMouse = m_ui->HandleViewportInput();
+            // Build the UI draw lists before RenderFrame: RHIContext::EndFrame
+            // composites the overlay as part of the same command list.
+            m_ui->Draw(deltaTime, deltaTime > 1e-5f ? 1.0f / deltaTime : 0.0f);
+        }
+        const ImGuiIO* io = m_imgui.IsInitialized() ? &ImGui::GetIO() : nullptr;
+        if (!uiCapturedMouse &&
+            (!io || (!io->WantCaptureMouse && !io->WantCaptureKeyboard)))
+        {
+            m_camera.ApplyInput(GetInput(), deltaTime);
+        }
 
         if (m_mode == SceneMode::ProceduralManor)
         {
@@ -277,7 +302,12 @@ protected:
             return;
         }
 
-        UpdateStage8Systems(deltaTime);
+        // Editor Play/Stop toggles Stage 8 simulation; edit mode freezes it so
+        // transforms and materials can be adjusted without physics fighting.
+        if (m_editorState.Playing)
+        {
+            UpdateStage8Systems(deltaTime);
+        }
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
         m_renderer.RenderFrame(
@@ -305,6 +335,14 @@ protected:
 
     void OnShutdown() override
     {
+        m_ui.reset();
+        GetRHI().SetFrameOverlay(nullptr);
+        // ImGui owns a shader-visible SRV heap and font texture; wait for the
+        // last frame overlay to finish before releasing them (Release builds
+        // otherwise reported DXGI_ERROR_DEVICE_HUNG during rapid shutdown).
+        GetRHI().WaitForGPU();
+        m_imgui.Shutdown();
+        Aether::Log::ClearSinks();
         m_audio.Shutdown();
         m_animations.Shutdown();
         m_physics.Shutdown();
@@ -323,6 +361,102 @@ protected:
     }
 
 private:
+    bool InitializeEditorUI(const std::filesystem::path& contentRoot)
+    {
+        m_editorState.ScenePath = m_contentRoot.empty()
+            ? "" : (m_contentRoot / (m_mode == SceneMode::Stage6Demo
+                ? "Scenes/Stage6Demo.scene.json"
+                : "Scenes/ManorEstate.scene.json")).generic_string();
+        if (!m_imgui.Initialize(
+                GetDevice(), *GetRHI().GetQueue(), GetWindow(),
+                GetRHI().GetSwapChain()->GetFormat(), Aether::RHI::RHIFormat::D32_FLOAT))
+        {
+            AETHER_LOG_ERROR("Editor", "Failed to initialize ImGui renderer");
+            return false;
+        }
+
+        Aether::Log::AddSink(
+            [this](Aether::LogLevel level, std::string_view category, std::string_view message)
+        {
+            m_editorState.PushLog(level, category, message);
+        });
+
+        GetRHI().SetFrameOverlay([this](Aether::RHI::RHICommandList& commandList)
+        {
+            if (m_imgui.IsInitialized())
+            {
+                m_imgui.Render(commandList);
+            }
+        });
+
+        Aether::Editor::EditorUI::Callbacks callbacks;
+        callbacks.LoadScene = [this](const std::filesystem::path& path)
+        {
+            return LoadSceneFile(path);
+        };
+        callbacks.SaveScene = [this](const std::filesystem::path& path)
+        {
+            return SaveSceneFile(path);
+        };
+        callbacks.RebuildSystems = [this]() { RebuildSystems(); };
+        callbacks.GetBounds = [this](
+            Aether::Resource::AssetId id,
+            Aether::Math::Vector3& outMin,
+            Aether::Math::Vector3& outMax) -> bool
+        {
+            const auto* mesh = m_sceneRenderer.GetMesh(id);
+            if (!mesh || !mesh->IsInitialized()) return false;
+            outMin = mesh->GetLocalMin();
+            outMax = mesh->GetLocalMax();
+            return true;
+        };
+
+        m_ui = std::make_unique<Aether::Editor::EditorUI>(
+            m_editorState, m_world, m_assets, m_sceneRenderer, m_camera,
+            GetInput(), contentRoot, callbacks);
+        return true;
+    }
+
+    bool LoadSceneFile(const std::filesystem::path& path)
+    {
+        std::string error;
+        m_world.Clear();
+        if (!Aether::Scene::Serialization::SceneSerializer::LoadFromFile(
+                m_world, &m_assets, path, error))
+        {
+            AETHER_LOG_ERROR("EditorUI", "Failed to load scene '", path.string(), "': ", error);
+            return false;
+        }
+        RebuildSystems();
+        m_editorState.ScenePath = path.generic_string();
+        m_editorState.Selected = Aether::Scene::EntityId::Invalid();
+        AETHER_LOG_INFO("EditorUI", "Scene loaded: ", path.generic_string(),
+            " (", m_world.GetEntityCount(), " entities)");
+        return true;
+    }
+
+    bool SaveSceneFile(const std::filesystem::path& path)
+    {
+        std::string error;
+        if (!Aether::Scene::Serialization::SceneSerializer::SaveToFile(
+                m_world, &m_assets, "AetherEditorScene", path, error))
+        {
+            AETHER_LOG_ERROR("EditorUI", "Failed to save scene '", path.string(), "': ", error);
+            return false;
+        }
+        m_editorState.ScenePath = path.generic_string();
+        AETHER_LOG_INFO("EditorUI", "Scene saved to ", path.generic_string());
+        return true;
+    }
+
+    void RebuildSystems()
+    {
+        m_sceneRenderer.SyncWorld(m_world);
+        m_animations.SyncWorld(m_world);
+        m_physics.SyncWorld(m_world);
+        m_audio.SyncWorld(m_world, m_camera.Position, m_camera.GetForwardVector());
+    }
+
     // Owned for the whole application lifetime: AnimationSystem keeps a raw
     // pointer for per-frame skinned vertex uploads.
     std::unique_ptr<Aether::RHI::RHIFence> m_uploadFence;
@@ -337,6 +471,10 @@ private:
     Aether::Physics::PhysicsWorld m_physics;
     Aether::Resource::AssetManager m_assets;
     Aether::Scene::World m_world;
+    std::filesystem::path m_contentRoot;
+    Aether::Editor::EditorState m_editorState;
+    Aether::Editor::ImGuiRenderer m_imgui;
+    std::unique_ptr<Aether::Editor::EditorUI> m_ui;
     float m_elapsed = 0.0f;
 };
 

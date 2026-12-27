@@ -399,6 +399,45 @@ const PBRMaterial* SceneRenderer::ResolveMaterial(Resource::AssetId id)
     return result;
 }
 
+const PBRMaterial* SceneRenderer::GetMaterial(Resource::AssetId id) const noexcept
+{
+    const auto it = m_materials.find(id);
+    return it == m_materials.end() ? nullptr : it->second.get();
+}
+
+bool SceneRenderer::UpdateMaterialParameters(
+    Resource::AssetId id, const PBRMaterialParams& params)
+{
+    auto it = m_materials.find(id);
+    if (it == m_materials.end() || !it->second || !m_assets || !m_renderer)
+    {
+        return false;
+    }
+
+    // Constant buffers are not per-frame double buffered: wait for in-flight
+    // GPU work before overwriting material parameters.
+    m_renderer->WaitForGPU();
+    if (!it->second->SetParameters(params))
+    {
+        return false;
+    }
+
+    const Resource::AssetRecord* record = m_assets->Find(id);
+    if (record && record->Data &&
+        record->DataType == std::type_index(typeid(Resource::MaterialResource)))
+    {
+        auto* source = static_cast<Resource::MaterialResource*>(record->Data.get());
+        source->BaseColor = params.BaseColor;
+        source->Metallic = params.Metallic;
+        source->Roughness = params.Roughness;
+        source->Emissive = {
+            params.EmissiveColor.X * params.EmissiveIntensity,
+            params.EmissiveColor.Y * params.EmissiveIntensity,
+            params.EmissiveColor.Z * params.EmissiveIntensity };
+    }
+    return true;
+}
+
 bool SceneRenderer::SyncWorld(const Scene::World& world)
 {
     if (!m_initialized) return false;

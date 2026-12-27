@@ -20,6 +20,25 @@ LogLevel& Log::CurrentLevel()
     return level;
 }
 
+std::vector<Log::Sink>& Log::Sinks()
+{
+    static std::vector<Sink> sinks;
+    return sinks;
+}
+
+void Log::AddSink(Sink sink)
+{
+    if (!sink) return;
+    std::lock_guard<std::mutex> lock(Mutex());
+    Sinks().push_back(std::move(sink));
+}
+
+void Log::ClearSinks()
+{
+    std::lock_guard<std::mutex> lock(Mutex());
+    Sinks().clear();
+}
+
 void Log::SetLevel(LogLevel level)
 {
     std::lock_guard<std::mutex> lock(Mutex());
@@ -73,6 +92,11 @@ void Log::Write(LogLevel level, std::string_view category, std::string_view mess
     out << '[' << timestamp << "] [" << levelName << "] [" << category << "] "
         << message << '\n';
     out.flush();
+
+    for (const auto& sink : Sinks())
+    {
+        sink(level, category, message);
+    }
 }
 
 } // namespace Aether

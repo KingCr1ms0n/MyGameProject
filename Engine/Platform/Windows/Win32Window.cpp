@@ -2,6 +2,8 @@
 
 #include <windowsx.h>
 
+#include "Core/Logging/Log.h"
+
 namespace Aether
 {
 
@@ -53,7 +55,12 @@ bool Win32Window::Initialize(const wchar_t* title, int width, int height)
     // If it was already set for this process, ERROR_ACCESS_DENIED is expected.
     if (SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == FALSE)
     {
-        if (GetLastError() != ERROR_ACCESS_DENIED)
+        const DWORD dpiError = GetLastError();
+        AETHER_LOG_WARNING("Window",
+            "SetProcessDpiAwarenessContext(PER_MONITOR_V2) failed, error=", dpiError,
+            " current awareness=", static_cast<int>(GetAwarenessFromDpiAwarenessContext(
+                GetThreadDpiAwarenessContext())));
+        if (dpiError != ERROR_ACCESS_DENIED)
         {
             return false;
         }
@@ -175,6 +182,12 @@ LRESULT CALLBACK Win32Window::WindowProc(
 
     if (window)
     {
+        if (window->m_wndProcHook &&
+            window->m_wndProcHook(hwnd, message, wParam, lParam))
+        {
+            return 0;
+        }
+
         switch (message)
         {
         case WM_SIZE:

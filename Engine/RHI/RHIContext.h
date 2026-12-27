@@ -24,6 +24,12 @@ public:
     // target is bound/cleared. Used by offscreen pre-passes such as shadow maps.
     using FramePrePass = std::function<void(RHICommandList&)>;
 
+    // Called at the end of EndFrame while the display render target is still
+    // bound, before closing/executing the command list. Used by the Editor UI
+    // to composite an ImGui overlay on top of the rendered scene.
+    using FrameOverlay = std::function<void(RHICommandList&)>;
+    void SetFrameOverlay(FrameOverlay overlay) { m_frameOverlay = std::move(overlay); }
+
     bool Initialize(
         RHIDevice& device,
         void* nativeWindow,
@@ -92,6 +98,7 @@ private:
     uint32_t m_currentBackBufferIndex = 0;
     uint64_t m_nextFenceValue = 1;
     uint32_t m_frameCounter = 0;
+    FrameOverlay m_frameOverlay;
     bool m_usingOverrideTarget = false;
     bool m_initialized = false;
 };

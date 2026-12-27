@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 0–8 已完成。** Stage 7（Deferred Rendering / GBuffer、Render Graph、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）与 Stage 8（骨骼蒙皮动画与混合、Jolt 物理碰撞/刚体/事件、miniaudio 3D 空间音频）均已接入；真实 glTF 2.0 庄园场景在 `Content/Scenes/ManorEstate.scene.json` 中完整包含动画旗帜、静态碰撞体、传感器、动态刚体与空间音源，Editor/Runtime 默认完整渲染。游戏内容开发在引擎完成后的独立阶段进行，Stage 9 及之后为 Planned。
+**当前阶段：Stage 0–9 已完成。** Stage 7（Deferred Rendering / GBuffer、Render Graph、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）、Stage 8（骨骼蒙皮动画与混合、Jolt 物理碰撞/刚体/事件、miniaudio 3D 空间音频）与 Stage 9（Dear ImGui 编辑器 UI、场景层级/检查器/材质编辑器/资产浏览器/控制台、视口拾取与 Transform Gizmo、Play/Stop、场景保存加载）均已接入；真实 glTF 2.0 庄园场景在 `Content/Scenes/ManorEstate.scene.json` 中完整包含动画旗帜、静态碰撞体、传感器、动态刚体与空间音源，Editor/Runtime 默认完整渲染。游戏内容开发在引擎完成后的独立阶段进行，Stage 10 及之后为 Planned。
 
 ## 开发环境
 
@@ -39,8 +39,9 @@ ctest --preset vs2026-debug
 | DXC (`dxcompiler.dll`) | Windows SDK 10.0.26100 | MIT | 运行时 HLSL 编译 | AetherRenderer |
 | miniaudio | master pinned source | Public Domain / MIT-0 | 3D 空间音频引擎与 WAV 解码 | AetherAudio |
 | Jolt Physics | 5.3.0 | MIT | 刚体动力学、碰撞检测、射线与传感器事件 | AetherPhysics |
+| Dear ImGui | 1.92.2b | MIT | 编辑器 UI 与 Win32/DX12 后端 | AetherEditorUI |
 
-GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
+GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
 
 ## 当前状态
 
@@ -64,7 +65,7 @@ GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics 均以明确版本�
 - **已实现（Stage 7 · Render Graph / Deferred Rendering）**：声明式 `RenderGraph`（Pass 声明 Reads/Writes、自动依赖推导、按声明顺序生成 `RHIResourceState` 屏障、帧末状态恢复、非法依赖校验）、`FullscreenPass` 全屏三角形通用管线；三张 HDR `R16G16B16A16_FLOAT` GBuffer（Albedo+Metallic / WorldNormal+Roughness / Emissive+AO）+ Typeless 深度；`GBuffer.hlsl` 与 `DeferredLighting.hlsl` 复用 `PBR.hlsl` 的 BRDF、IBL、CSM、点光阴影与接触阴影计算，保证前向/延迟路径光照一致。
 - **已实现（Stage 7 · HDR 后处理与现代管线）**：`ModernPipeline` 统一管理 HDR 目标、Bloom 亮部提取+可分离高斯模糊、Reinhard/ACES Tone Mapping、Color Grading（白平衡/对比度/饱和度/暗角/Gamma）、Halton 抖动 + 重投影 + 3×3 邻域 clamp 的 TAA、半球采样 + 双边模糊的 SSAO/GTAO；`Stage7Config` 全项 opt-in，全部关闭时保持 Stage 4–6 前向路径逐像素不变；Editor/Runtime 已默认启用完整现代管线。后处理 SRV 描述符堆按 Frame In Flight 独立分配，避免双帧在飞时 CPU 覆写仍被引用的描述符。
 - **Stage 7 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 86/86、Release `ctest` 86/86 全部通过（含 3 项 RenderGraph 单元测试与 5 项 GPU A/B 像素回读集成测试）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
-- **已实现（程序化庄园模型渲染）**：`ManorGeometry` 纯 CPU 几何生成器提供盒体/圆柱/圆锥/山墙屋顶等图元与自动正面绕序校验，按 9 个材质槽（石灰岩、板岩屋顶、砂岩线脚、深色木、窗玻璃、草地、碎石、绿篱、发光灯笼）合并输出约 19,920 顶点 / 6,640 三角形；`ManorScene` 负责 GPU 上传、PBR 材质实例化与帧装配（主楼、双翼、柱廊、烟囱、窗格、台阶、栏杆、绿篱、柏树、灯笼及 Sun/Point/Spot 灯光）；`ShaderCompiler::CompileFile` 增加按文件+入口+目标的字节码缓存避免多材质重复 DXC 编译；Editor/Runtime 默认展示庄园，支持 `--scene=stage6` 回退到 Stage 6 数据驱动场景。庄园模式关闭平行光阴影贴图（大尺度建筑立面自阴影待引擎侧后续排查），使用点光阴影、接触阴影、SSAO、IBL 与 Stage 7 HDR 后处理。
+- **已实现（程序化庄园模型渲染）**：`ManorGeometry` 纯 CPU 几何生成器提供盒体/圆柱/圆锥/山墙屋顶等图元与自动正面绕序校验，按 9 个材质槽（石灰岩、板岩屋顶、砂岩线脚、深色木、窗玻璃、草地、碎石、绿篱、发光灯笼）合并输出约 19,920 顶点 / 6,640 三角形；`ManorScene` 负责 GPU 上传、PBR 材质实例化与帧装配（主楼、双翼、柱廊、烟囱、窗格、台阶、栏杆、绿篱、柏树、灯笼及 Sun/Point/Spot 灯光）；`ShaderCompiler::CompileFile` 增加按文件+入口+目标的字节码缓存避免多材质重复 DXC 编译；Editor/Runtime 默认展示庄园，支持 `--scene=stage6` 回退到 Stage 6 数据驱动场景；后续已启用 4×2048 自适应偏置 CSM 与侧向斜射阳光，详见下方方向光阴影修复条目。
 - **程序化庄园验收**：新增 3 项几何单元测试（全三角形正面绕序/单位法线/切线、材质槽与包围盒）与 2 项 GPU 集成测试（延迟 HDR 多帧、前向与前向 HDR 路径）；Debug/Release `ctest` 91/91 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
 - **已实现（真实 glTF 庄园资产导入，庄园渲染里程碑第 2 步）**：`GLTFImporter` 支持 GLB / data URI 内嵌纹理（`aiTexture` → `ImportedSceneData::Textures` 编码字节与 `embedded://` 逻辑路径）；PBR 管线新增 t8 `BaseColorMap` 与 s4 wrap sampler，与 `BaseColorFactor` 相乘，forward 与 GBuffer 两条路径一致，并按渲染项分配独立描述符避免同命令列表覆写竞态；`SceneRenderer::PopulateGltfScene` 纯 CPU 通过 `AssetManager` 导入 glTF 节点层级、submesh 与材质资源（含外置/内嵌贴图路径归一），`ImportGltfScene` 同步 GPU 资源，`ResolveMesh` 按需加载 `path#mesh.submesh` 子网格；`SceneRenderer::ResolveTexture` 延迟解码内嵌纹理并缓存。可复现工具 `Tools/GenerateManorTextures.py`（12 张 PBR PNG）、`Tools/ManorAssetGenerator`（导出 `Content/Models/ManorEstate.gltf` 与 `ManorEstate.glb`，右手系转换 + 绕序翻转）与 `Tools/ManorSceneBuilder`（生成 `Content/Scenes/ManorEstate.scene.json`）。Editor/Runtime 默认走 `AssetManager → SceneSerializer → SceneRenderer` 渲染真实 glTF 庄园，支持 `--scene=procedural`、`--scene=stage6` 回退。
 - **真实 glTF 庄园验收**：新增 2 项 glTF 导入单元测试（外置 glTF 网格/材质/层级与 GLB 内嵌 PNG 提取解码）与 3 项 GPU 集成测试（真实 glTF 场景像素、场景序列化往返 0 像素差异、BaseColor 贴图 A/B、GLB 内嵌贴图场景渲染）；Debug/Release `ctest` 96/96 全部通过，Debug Layer + GPU-Based Validation 0 错误 / 0 警告。
@@ -73,9 +74,12 @@ GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics 均以明确版本�
 - **已实现（Stage 8 · Physics）**：独立 `AetherPhysics` 模块基于 Jolt Physics 5.3.0（MIT），PIMPL 隔离 Jolt 头文件；`PhysicsWorld` 支持 Box/Sphere/Capsule/Mesh 形状、Static/Dynamic/Kinematic、Sensor、摩擦力/弹性/质量覆盖、ContactListener/BodyActivationListener 事件队列、`RayCast`、`ApplyImpulse`；引擎左手系与 Jolt 右手系通过 Z 轴镜像转换；`PhysicsComponent` 支持序列化；Jolt Trace/Assert 重定向到引擎日志。
 - **已实现（Stage 8 · 庄园整合）**：`Content/Scenes/ManorEstate.scene.json` 扩展为 45 实体 / 40 资产记录，在真实 glTF 庄园基础上挂接骨骼蒙皮旗帜动画、地面/主楼静态碰撞体、入口 Trigger Sensor、3 个庭院动态刚体球体、4 个 3D 空间音源与相机驱动的 AudioListener；Editor/Runtime 在 `OnInit` 初始化三套系统，逐帧 `PhysicsWorld::Step → AnimationSystem::Tick → AudioSystem::SyncWorld → SceneRenderer::BuildFrame → Renderer::RenderFrame`，关闭时按相反顺序释放。
 - **Stage 8 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 111/111、Release `ctest` 111/111 全部通过（新增 3 项 Jolt 单元测试、Stage 8 动画 GPU 集成测试与完整庄园三系统联动 GPU 集成测试）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release × 三种场景模式启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
-- **Planned**：Stage 9 及之后（脚本系统、Editor UI、Runtime 游戏加载）；引擎侧后续排查项为大尺度建筑立面平行光阴影自阴影。
+- **已实现（大尺度建筑方向光阴影修复）**：`CascadeShadowMap` 记录每级级联的世界纹素尺寸 `WorldPerTexel` 与光空间深度范围 `DepthRanges` 并传入 `FrameConstants::CascadeTexelInfo[4]`；法线偏移按 `worldPerTexel × NormalBiasTexels / max(dot(geomN, dirL), 0.35)` 自适应缩放，深度偏置按 `DepthBiasTexels × worldPerTexel / depthRange` 缩放，forward 与 deferred 均改用几何法线（deferred 由邻域深度重建）避免法线贴图扰动导致自阴影；新增可配置 `ShadowStrength`。庄园启用 4×2048 CSM（MaxDistance 48、NormalBiasTexels 1.5、DepthBiasTexels 2.5、ShadowStrength 0.65）并将太阳改为侧向斜射 `travel=(-0.759,-0.375,0.532)` 以绕过 8.5m 深挑檐，保留真实檐口与柱侧投影。新增 GPU 回归测试 `DirectionalShadowsPreserveLargeFacadeVisibility`。验收：Debug/Release `/W4` 零警告、`ctest` 113/113、12 组持续渲染冒烟 12/12、Debug Layer 0 错误。
+- **已实现（Stage 9 · Editor UI）**：新增 `AetherEditorUI`（`Editor/UI/EditorState.cpp`、`ImGuiRenderer.cpp`、`EditorUI.cpp`）与固定版本 Dear ImGui 1.92.2b；`ImGuiRenderer` 通过 `RHIContext` 创建 32 槽 shader-visible SRV 堆并接入 Win32/DX12 后端，`Win32Window::SetWndProcHook` 让 ImGui 截获消息同时保留引擎输入，`RHIContext::SetFrameOverlay` 在命令列表关闭前叠加 ImGui DrawData，`Log::AddSink` 把引擎日志实时送入 Console。`EditorState` 为 CPU-only 交互逻辑（屏幕射线/投影、AABB 拾取、Gizmo 命中与 Translate/Rotate/Scale 拖拽、实体创建删除、Console 环形缓冲、资产枚举），`EditorUI` 提供 Main Menu（File Save/Save As/Load、Edit Play/Stop/Gizmo 模式、View 面板开关）、Toolbar（FPS/帧时间/实体数）、Scene Hierarchy、Inspector（Name/Transform/MeshRenderer/材质编辑器/Light/Camera/Physics/Animation/Audio）、Asset Browser（场景加载与 glTF 导入）、Console 与视口 AABB/XYZ 轴 Gizmo 叠加；`Renderer::WaitForGPU` 与 `SceneRenderer::GetMaterial`/`UpdateMaterialParameters`/`GetMesh` 支持 PBR 参数热更新并同步至序列化材质资源。Editor 默认处于编辑模式（冻结动画/物理/音频模拟），点击 Play 恢复 Stage 8 每帧系统更新；DPI 感知与按 `DisplaySize.y / 900` 缩放的字体/面板尺寸适配高分辨率显示器。
+- **Stage 9 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 119/119、Release `ctest` 119/119 全部通过（新增 6 项 `Stage9EditorStateTests`）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；实机最大化鼠标交互验证层级选择、视口拾取、XYZ Gizmo 拖动、Play/Stop、模式切换与 Console 日志，Editor/Runtime × Debug/Release × 三种场景模式持续渲染冒烟 12/12。
+- **Planned**：Stage 10 及之后（脚本系统、Runtime 游戏项目加载与打包、电影级渲染与大规模性能优化）。
 
-Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
+Editor 操作：菜单/工具栏与面板交互（Hierarchy 选择、Inspector 编辑、Asset Browser 加载、Play/Stop、Gizmo 模式），视口 LMB 拾取/拖拽 Gizmo，WASD/方向键移动、Q/E 升降、RMB 拖动转视角，关闭窗口退出。Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 
 未实现功能一律标注为 Planned，详见 `Docs/Architecture/OverallArchitecture.md`。
 

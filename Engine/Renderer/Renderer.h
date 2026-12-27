@@ -54,6 +54,7 @@ public:
         const std::string& shadowShaderFilePath = AETHER_SHADOW_SHADER_PATH);
     void Shutdown();
     bool IsInitialized() const { return m_initialized; }
+    void WaitForGPU() { if (m_context) m_context->WaitForGPU(); }
 
     // RenderFrame renders into the swapchain back buffer using the renderer's
     // own depth buffer. RenderFrameToTarget renders into an explicit offscreen

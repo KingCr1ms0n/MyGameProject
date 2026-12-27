@@ -51,16 +51,17 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
 | AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 5–8） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频，编辑器 UI 为 Planned |
+| AetherEditor | 已实现（Stage 5–9） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频 + Stage 9 Dear ImGui 编辑器 UI（层级/检查器/材质编辑器/资产浏览器/控制台/视口拾取与 Gizmo/Play/Stop/场景保存加载） |
+| AetherEditorUI | 已实现（Stage 9） | CPU-only `EditorState` 交互逻辑、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI` 面板与视口叠加，链接 `AetherImGui` |
+| AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
 | AetherRuntime | 已实现（Stage 5–8） | 加载同一完整庄园场景并逐帧模拟三套系统，游戏逻辑加载为 Planned |
-| AetherRenderer | 已实现（Stage 4–8） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合 |
+| AetherRenderer | 已实现（Stage 4–8） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合 |
 | AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
 | AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
 | AetherPhysics | 已实现（Stage 8） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast 与冲量 |
 | AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
 | Scripting | Planned | Stage 10 |
-| Editor UI | Planned | Stage 9 |
 
 ## 坐标与数学约定（Stage 4 已定稿）
 
@@ -143,3 +144,12 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **物理层与事件**：`ObjectLayerPairFilterTable` 定义 Static/Dynamic/Sensor 三层，Static↔Dynamic、Dynamic↔Dynamic、Dynamic↔Sensor 可碰撞；`TempAllocatorImpl` 为 64 MiB（避免 Debug 构建下 Jolt broadphase 临时分配越界）；`JPH::Trace` 与 `JPH::AssertFailed` 重定向到 `AETHER_LOG_WARNING`/`AETHER_LOG_ERROR`，替代默认 `__debugbreak`。`ContactListener`/`BodyActivationListener` 在互斥锁保护下把 Jolt 回调写入 `PhysicsEvent` 队列，由 `PollEvents` 取出。Jolt 以 PRIVATE 方式链接并关闭 `/GR`、`/EHsc`、静态 CRT 与 FP 异常，保持引擎 `/MD` + `/W4` 标准。
 - **音频**：`AudioDevice` 优先初始化真实输出设备，失败时回退 `config.noDevice = MA_TRUE` 的 null backend，保证无头环境仍可验证 WAV 解码与空间化；`AudioSystem::SetContentRoot(Content)` 将组件中的相对 `AudioPath` 解析到内容根目录，并对加载失败的路径按实体缓存，避免逐帧重复报错。`AudioListenerComponent` 与 `AudioSourceComponent` 的世界变换由 `AudioSystem::SyncWorld` 从 `TransformComponent::WorldMatrix` 提取并同步到 `ma_engine` 与 `ma_sound`。
 - **逐帧顺序**：Editor/Runtime 在 `OnRender` 中按 `AudioListener 跟随相机 → PhysicsWorld::Step → AnimationSystem::Tick → AudioSystem::SyncWorld → SceneRenderer::BuildFrame → Renderer::RenderFrame` 执行；关闭顺序为 `AudioSystem → AnimationSystem → PhysicsWorld → Renderer → SceneRenderer → EnvironmentMap → World/AssetManager`。
+
+## 编辑器 UI 约定（Stage 9）
+
+- **依赖边界**：`AetherEditorUI` 位于 `Editor/UI/`，仅由 `AetherEditor` 链接；`Editor/UI/EditorState.cpp` 是纯 CPU 逻辑（只依赖 Core/Math/Scene/Renderer::Camera 接口），单独编译进 `AetherUnitTests` 以覆盖投影/射线/AABB 拾取/Gizmo 拖拽/Console/资产枚举。
+- **ImGui 与 RHI 生命周期**：`ImGuiRenderer::Initialize` 通过 `RHIDevice` 创建 32 槽 shader-visible SRV 描述符堆，填充 `ImGui_ImplDX12_InitInfo`（含 `NumFramesInFlight`、RTV/DSV 格式、分配/释放回调），以 `ImGui_ImplWin32_InitForOpenGL` 之外的 Win32 后端绑定窗口句柄。`Win32Window::SetWndProcHook` 在 `WindowsInput` 之前调用 `ImGui_ImplWin32_WndProcHandler`，返回 true 时阻止事件继续进入引擎输入；`RHIContext::SetFrameOverlay` 在 `EndFrame()` 关闭命令列表前调用 `ImGuiRenderer::Render`，因此 `EditorUI::Draw` 必须在 `Renderer::RenderFrame` 之前构建全部 draw lists，否则会触发 `WithinFrameScope` 断言。
+- **日志桥接**：`Log::AddSink` 在日志互斥锁内向 Console 推送 `LogLevel/Category/Message` 环形缓冲，sink 内禁止递归调用 `Log::Write`；`OnShutdown` 释放 UI 后先清空 `FrameOverlay`、调用 `RHIContext::WaitForGPU()` 再 `ImGuiRenderer::Shutdown()` 与 `Log::ClearSinks()`，确保 ImGui 的 SRV 堆与字体纹理不被在途帧引用（Release 构建下可避免 `DXGI_ERROR_DEVICE_HUNG`）。
+- **坐标系**：`EditorUI::GetViewportRect()` 返回客户端坐标下的视口矩形（左/上/右/下为层级、工具栏、检查器、控制台面板边界）；`IsMouseOverViewport()` 比较 `WindowsInput` 的客户端坐标，而 `HitTestGizmo`/`PickEntity`/`BeginGizmoDrag`/`ApplyGizmoDrag` 以及 `DrawViewportGizmo` 使用**视口局部坐标**，因此 `HandleViewportInput()` 必须先做 `vx = mx - vp.MinX`、`vy = my - vp.MinY` 转换再调用，保证拾取与 Gizmo 命中与绘制像素一致。
+- **编辑/运行模式**：`EditorState::Playing` 默认 false，编辑模式冻结 Stage 8 动画/物理/音频模拟；点击 Play/Stop 切换。场景加载/保存通过 `SceneSerializer` 并在加载后调用 `RebuildSystems()` 同步 `SceneRenderer`、`AnimationSystem`、`PhysicsWorld`、`AudioSystem`。材质编辑调用 `Renderer::WaitForGPU()` 后更新 `PBRMaterial` 参数并同步 `MaterialResource`，使序列化保留编辑结果。
+- **高分辨率适配**：`Win32Window` 使用 `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`；`ImGuiRenderer::NewFrame` 设置 `io.FontGlobalScale = clamp(DisplaySize.y / 900, 1.0, 1.6)`，`EditorUI::UiScale()` 同步缩放面板尺寸、工具栏/底部高度与 Gizmo 命中半径。

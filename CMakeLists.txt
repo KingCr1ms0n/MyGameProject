@@ -344,6 +344,25 @@ set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
 set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
 add_subdirectory(ThirdParty/JoltPhysics-5.3.0/Build)
 
+# Dear ImGui 1.92.2b (MIT): Win32 + D3D12 backends for Stage 9 Editor UI.
+set(AETHER_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/imgui-1.92.2b")
+add_library(AetherImGui STATIC
+    "${AETHER_IMGUI_DIR}/imgui.cpp"
+    "${AETHER_IMGUI_DIR}/imgui_draw.cpp"
+    "${AETHER_IMGUI_DIR}/imgui_tables.cpp"
+    "${AETHER_IMGUI_DIR}/imgui_widgets.cpp"
+    "${AETHER_IMGUI_DIR}/backends/imgui_impl_win32.cpp"
+    "${AETHER_IMGUI_DIR}/backends/imgui_impl_dx12.cpp"
+)
+target_include_directories(AetherImGui
+    PUBLIC
+        "${AETHER_IMGUI_DIR}"
+        "${AETHER_IMGUI_DIR}/backends"
+)
+target_link_libraries(AetherImGui PUBLIC d3d12 dxgi)
+# Pinned third-party source: suppress its warnings without relaxing engine /W4.
+set_target_properties(AetherImGui PROPERTIES COMPILE_OPTIONS "/W0")
+
 # -----------------------------------------------------------------------------
 # AetherResource: Asset ID / Manager, glTF + texture import, material resource
 # -----------------------------------------------------------------------------
@@ -438,6 +457,29 @@ target_link_libraries(AetherPhysics
 )
 
 # -----------------------------------------------------------------------------
+# AetherEditorUI: Stage 9 ImGui panels, gizmo and scene interaction
+# -----------------------------------------------------------------------------
+add_library(AetherEditorUI STATIC
+    Editor/UI/EditorState.cpp
+    Editor/UI/ImGuiRenderer.cpp
+    Editor/UI/EditorUI.cpp
+)
+
+target_include_directories(AetherEditorUI
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(AetherEditorUI
+    PUBLIC
+        AetherCore
+        AetherPlatform
+        AetherRHI
+        AetherRenderer
+        AetherScene
+        AetherImGui
+)
+
+# -----------------------------------------------------------------------------
 # Applications (console subsystem during Stage 0-4 so logs are visible)
 # -----------------------------------------------------------------------------
 add_executable(AetherEditor
@@ -451,6 +493,7 @@ target_link_libraries(AetherEditor
         AetherScene
         AetherAudio
         AetherPhysics
+        AetherEditorUI
 )
 
 add_executable(AetherRuntime
@@ -514,6 +557,12 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage8AnimationImportTests.cpp
         Tests/UnitTests/Stage8AudioTests.cpp
         Tests/UnitTests/Stage8PhysicsTests.cpp
+        Tests/UnitTests/Stage9EditorStateTests.cpp
+        Editor/UI/EditorState.cpp
+    )
+
+    target_include_directories(AetherUnitTests
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
     target_compile_definitions(AetherUnitTests

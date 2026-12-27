@@ -206,6 +206,10 @@ void RHIContext::EndFrame()
     }
 
     FrameResource& frame = m_frames[m_currentFrameIndex];
+    if (m_frameOverlay)
+    {
+        m_frameOverlay(*frame.CommandList);
+    }
     if (!m_usingOverrideTarget)
     {
         RHITexture& backBuffer = m_swapChain->GetBackBuffer(m_currentBackBufferIndex);
