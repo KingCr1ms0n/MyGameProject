@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -50,7 +51,9 @@ private:
 class RenderProbe
 {
 public:
-    RenderProbe(RHI::RHIDevice& device, RHI::RHICommandQueue& queue, uint32_t width, uint32_t height)
+    RenderProbe(
+        RHI::RHIDevice& device, RHI::RHICommandQueue& queue,
+        uint32_t width, uint32_t height, const float clearColor[4] = nullptr)
         : m_device(&device), m_queue(&queue), m_width(width), m_height(height)
     {
         m_rowPitch = (width * 4u + 255u) & ~255u;
@@ -61,6 +64,12 @@ public:
         colorDesc.Format = RHI::RHIFormat::R8G8B8A8_UNORM;
         colorDesc.Usage = RHI::RHITextureUsage::RenderTarget;
         colorDesc.InitialState = RHI::RHIResourceState::RenderTarget;
+        if (clearColor)
+        {
+            std::array<float, 4> optimal{};
+            for (uint32_t i = 0; i < 4; ++i) optimal[i] = clearColor[i];
+            colorDesc.ClearColor = optimal;
+        }
         m_colorTexture = device.CreateTexture(colorDesc);
 
         RHI::RHIDescriptorHeapDesc rtvDesc{};

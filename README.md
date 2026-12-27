@@ -2,7 +2,7 @@
 
 自研 3D 游戏引擎，C++20 / DirectX 12 / Windows x64。
 
-**当前阶段：Stage 6 已完成（World/Entity、Component、Transform Hierarchy、Asset Manager、glTF/Texture Importer、Material Resource、Scene Serialization 与数据驱动场景）。** Stage 0–6 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 7 及之后为 Planned。
+**当前阶段：Stage 7 已完成（Deferred Rendering / GBuffer、Render Graph 与自动 Resource Barrier、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO）。** Stage 0–7 全部完成；游戏内容开发在引擎完成后的独立阶段进行，Stage 8 及之后为 Planned。
 
 ## 开发环境
 
@@ -58,7 +58,11 @@ GoogleTest / Assimp / DirectXTex 均以明确版本的源码形式置于 `ThirdP
 - **已实现（Stage 6 · World / Entity / Component / Transform Hierarchy）**：独立 `AetherScene` 模块；64 位代际实体 ID（index + generation）、轻量实体句柄 `Entity`、基于 Generational Slot Map 的 `World`；自研 `ComponentPool<T>`（稠密数组 + sparse slot map + generation 校验 + swap-remove）；`TransformComponent`（局部 TRS/自定义矩阵、父子层级、脏标记、循环父级检测、递归世界矩阵更新）、`CameraComponent`、`MeshRendererComponent`、`LightComponent`。
 - **已实现（Stage 6 · Asset / Import / Serialization）**：独立 `AetherResource` 模块；类型作用域的稳定 `AssetId`（canonical relative path 的 FNV-1a 哈希，保留 `scheme://`，不依赖绝对路径）；`AssetManager`（注册表、导入器分发、缓存、引用计数、异步加载、源文件路径解析）；Assimp 5.4.3 glTF 2.0 导入器、DirectXTex sept2023 纹理导入器（PNG/JPEG/BMP/TIFF/DDS/TGA → RGBA8，每线程一次 COM 初始化）、`MaterialResource`；自研轻量 JSON 解析器/dumper 与 `SceneSerializer`（保存实体、组件、父子层级、材质参数与稳定资产引用）；`SceneRenderer` 桥接 `World + AssetManager` 到现有 Renderer；`Content/Scenes/Stage6Demo.scene.json` 数据驱动场景（导入的 glTF 金字塔与 PNG 法线贴图）；Editor/Runtime 已从硬编码场景迁移到数据驱动场景。
 - **Stage 6 验收**：Debug `/W4` 零警告零错误、`ctest` 78/78 通过；Release `/W4` 零警告零错误、`ctest` 78/78 通过；Debug Layer + GPU-Based Validation 0 错误；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
-- **Planned**：Stage 7 及之后（Render Graph、后处理/HDR/Tone Mapping、动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）。
+- **已实现（Stage 7 · RHI MRT / Typeless Depth / Include 展开）**：`RHIGraphicsPipelineDesc::ColorTargetFormats` 多渲染目标、`RHICommandList::SetRenderTargets` 多 RTV、`RHITextureDesc::Typeless`（`D32_FLOAT` → `R32_TYPELESS` 同时作 DSV 与深度 SRV）、`RHITextureDesc::ClearColor` 可选优化清屏值；`ShaderCompiler` 支持本地 `#include "..."` 递归展开与循环包含防护。
+- **已实现（Stage 7 · Render Graph / Deferred Rendering）**：声明式 `RenderGraph`（Pass 声明 Reads/Writes、自动依赖推导、按声明顺序生成 `RHIResourceState` 屏障、帧末状态恢复、非法依赖校验）、`FullscreenPass` 全屏三角形通用管线；三张 HDR `R16G16B16A16_FLOAT` GBuffer（Albedo+Metallic / WorldNormal+Roughness / Emissive+AO）+ Typeless 深度；`GBuffer.hlsl` 与 `DeferredLighting.hlsl` 复用 `PBR.hlsl` 的 BRDF、IBL、CSM、点光阴影与接触阴影计算，保证前向/延迟路径光照一致。
+- **已实现（Stage 7 · HDR 后处理与现代管线）**：`ModernPipeline` 统一管理 HDR 目标、Bloom 亮部提取+可分离高斯模糊、Reinhard/ACES Tone Mapping、Color Grading（白平衡/对比度/饱和度/暗角/Gamma）、Halton 抖动 + 重投影 + 3×3 邻域 clamp 的 TAA、半球采样 + 双边模糊的 SSAO/GTAO；`Stage7Config` 全项 opt-in，全部关闭时保持 Stage 4–6 前向路径逐像素不变；Editor/Runtime 已默认启用完整现代管线。后处理 SRV 描述符堆按 Frame In Flight 独立分配，避免双帧在飞时 CPU 覆写仍被引用的描述符。
+- **Stage 7 验收**：Debug/Release `/W4` 零警告零错误；Debug `ctest` 86/86、Release `ctest` 86/86 全部通过（含 3 项 RenderGraph 单元测试与 5 项 GPU A/B 像素回读集成测试）；Debug Layer + GPU-Based Validation 0 错误 / 0 警告；Editor/Runtime × Debug/Release 实机启动、两次 Resize、`WM_CLOSE` 退出码 0，日志 0 `[ERROR]`/0 `[WARN]`。
+- **Planned**：Stage 8 及之后（骨骼动画、物理、脚本、音频、Editor UI、Runtime 游戏加载）。
 
 Editor / Runtime 操作：WASD/方向键移动，Q/E 升降，按住鼠标左键或右键拖动转视角，关闭窗口退出。
 

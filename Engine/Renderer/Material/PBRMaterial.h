@@ -96,6 +96,11 @@ public:
     RHI::RHIRootSignature& GetRootSignature() const { return *m_rootSignature; }
     RHI::RHIPipelineState& GetPipelineState() const { return *m_pipeline; }
     RHI::RHIBuffer& GetMaterialConstantsBuffer() const { return *m_constantBuffer; }
+    // Creates a PSO with the same shaders/root signature bound to a different
+    // color target format (used by the Stage 7 HDR forward path).
+    std::unique_ptr<RHI::RHIPipelineState> CreatePipelineForFormat(
+        RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
+        RHI::RHIFormat depthFormat) const;
     RHI::RHIDescriptorHeap& GetNormalSRVHeap() const { return m_normalTexture->GetSRVHeap(); }
 
 private:
@@ -107,6 +112,7 @@ private:
     std::vector<uint8_t> m_vertexShader;
     std::vector<uint8_t> m_pixelShader;
     PBRMaterialParams m_params;
+    PBRMaterialDesc m_desc;
 };
 
 } // namespace Aether::Renderer

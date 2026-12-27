@@ -42,7 +42,7 @@ class EditorApplication : public Aether::Application
 {
 public:
     EditorApplication()
-        : Application(L"AetherEngine Editor - Stage 6 Data-Driven Scene", 1280, 720)
+        : Application(L"AetherEngine Editor - Stage 7 Modern Rendering", 1280, 720)
     {
     }
 
@@ -75,6 +75,26 @@ protected:
         contactShadowConfig.Strength = 0.70f;
         m_renderer.SetContactShadowConfig(contactShadowConfig);
         m_renderer.SetContactShadowsEnabled(true);
+
+        Aether::Renderer::Stage7Config stage7Config;
+        stage7Config.DeferredEnabled = true;
+        stage7Config.HDREnabled = true;
+        stage7Config.SSAOEnabled = true;
+        stage7Config.SSAORadius = 0.6f;
+        stage7Config.SSAOStrength = 0.8f;
+        stage7Config.BloomEnabled = true;
+        stage7Config.BloomThreshold = 0.5f;
+        stage7Config.BloomIntensity = 0.35f;
+        stage7Config.BloomScale = 0.5f;
+        stage7Config.ToneMappingEnabled = true;
+        stage7Config.ToneMappingMode = 1; // ACES filmic
+        stage7Config.Exposure = 1.0f;
+        stage7Config.ColorGradingEnabled = true;
+        stage7Config.Contrast = 1.02f;
+        stage7Config.Saturation = 1.05f;
+        stage7Config.TAAEnabled = true;
+        stage7Config.TAABlend = 0.88f;
+        m_renderer.SetStage7Config(stage7Config);
 
         auto uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -135,7 +155,7 @@ protected:
         AETHER_LOG_INFO("Editor", "Scene world initialized with ",
             m_world.GetEntityCount(), " entities (Stage 6 data-driven scene)");
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (Stage 5 PBR + IBL + shadows; Stage 6 World/Entity/Component/Asset/glTF/Scene Serialization)");
+            "AetherEditor started (Stage 7 Deferred + GBuffer + RenderGraph + HDR + Bloom + ACES + SSAO + TAA; Stage 6 scene/asset pipeline)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, mouse drag look, Esc/Close exit");
         return true;
     }

@@ -136,13 +136,28 @@ void D3D12CommandList::ClearDepthStencil(
 void D3D12CommandList::SetRenderTarget(
     RHIDescriptorHandle rtv, RHIDescriptorHandle dsv)
 {
-    const D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle = D3D12Compat::ToCPUHandle(rtv);
+    SetRenderTargets(rtv.Valid ? std::vector<RHIDescriptorHandle>{ rtv }
+                               : std::vector<RHIDescriptorHandle>{}, dsv);
+}
+
+void D3D12CommandList::SetRenderTargets(
+    const std::vector<RHIDescriptorHandle>& rtvs, RHIDescriptorHandle dsv)
+{
+    std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> rtvHandles;
+    rtvHandles.reserve(rtvs.size());
+    for (const RHIDescriptorHandle& rtv : rtvs)
+    {
+        if (rtv.Valid)
+        {
+            rtvHandles.push_back(D3D12Compat::ToCPUHandle(rtv));
+        }
+    }
     const D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle = dsv.Valid
         ? D3D12Compat::ToCPUHandle(dsv)
         : D3D12_CPU_DESCRIPTOR_HANDLE{};
-    const UINT renderTargetCount = rtv.Valid ? 1u : 0u;
     m_list->OMSetRenderTargets(
-        renderTargetCount, rtv.Valid ? &rtvHandle : nullptr,
+        static_cast<UINT>(rtvHandles.size()),
+        rtvHandles.empty() ? nullptr : rtvHandles.data(),
         FALSE, dsv.Valid ? &dsvHandle : nullptr);
 }
 

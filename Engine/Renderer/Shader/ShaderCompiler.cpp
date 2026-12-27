@@ -1,9 +1,11 @@
 #include "Renderer/Shader/ShaderCompiler.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <mutex>
 #include <sstream>
+#include <unordered_set>
 
 #include <windows.h>
 #include <unknwn.h>
@@ -56,6 +58,68 @@ std::string BlobToString(IDxcBlob* blob)
     }
     const char* begin = static_cast<const char*>(blob->GetBufferPointer());
     return std::string(begin, begin + blob->GetBufferSize());
+}
+
+// Minimal deterministic #include expansion for engine HLSL helpers. Only
+// quoted local includes are resolved relative to the shader's directory.
+std::string ExpandIncludes(
+    const std::filesystem::path& filePath,
+    std::unordered_set<std::string>& visited,
+    uint32_t depth = 0)
+{
+    if (depth > 8)
+    {
+        return {};
+    }
+    std::ifstream file(filePath, std::ios::binary);
+    if (!file)
+    {
+        return {};
+    }
+    const std::string canonical = std::filesystem::weakly_canonical(filePath).string();
+    if (!visited.insert(canonical).second)
+    {
+        return {};
+    }
+    const std::string source{
+        std::istreambuf_iterator<char>(file),
+        std::istreambuf_iterator<char>()
+    };
+    std::string result;
+    result.reserve(source.size());
+    std::size_t cursor = 0;
+    while (cursor < source.size())
+    {
+        const std::size_t lineStart = cursor;
+        const std::size_t lineEnd = source.find('\n', cursor);
+        const std::size_t next = lineEnd == std::string::npos ? source.size() : lineEnd + 1;
+        std::string line = source.substr(lineStart, next - lineStart);
+        const std::size_t hash = line.find("#include");
+        if (hash != std::string::npos)
+        {
+            const std::size_t quoteStart = line.find('"', hash);
+            const std::size_t quoteEnd = quoteStart == std::string::npos
+                ? std::string::npos : line.find('"', quoteStart + 1);
+            if (quoteStart != std::string::npos && quoteEnd != std::string::npos)
+            {
+                const std::string includeName = line.substr(quoteStart + 1, quoteEnd - quoteStart - 1);
+                const std::filesystem::path includePath =
+                    filePath.parent_path() / includeName;
+                const std::string expanded = ExpandIncludes(includePath, visited, depth + 1);
+                if (expanded.empty())
+                {
+                    return {};
+                }
+                result += expanded;
+                result += '\n';
+                cursor = next;
+                continue;
+            }
+        }
+        result += line;
+        cursor = next;
+    }
+    return result;
 }
 
 } // namespace
@@ -226,15 +290,12 @@ ShaderCompileResult ShaderCompiler::CompileFile(
     std::string_view entryPoint,
     std::string_view targetProfile) const
 {
-    std::ifstream file(filePath, std::ios::binary);
-    if (!file)
+    std::unordered_set<std::string> visited;
+    const std::string source = ExpandIncludes(filePath, visited);
+    if (source.empty())
     {
-        return { {}, "Failed to open shader file: " + filePath, false };
+        return { {}, "Failed to open or expand shader file: " + filePath, false };
     }
-    const std::string source{
-        std::istreambuf_iterator<char>(file),
-        std::istreambuf_iterator<char>()
-    };
     return CompileSource(source, entryPoint, targetProfile, filePath);
 }
 

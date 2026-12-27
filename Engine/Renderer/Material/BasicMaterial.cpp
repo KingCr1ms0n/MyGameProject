@@ -66,6 +66,32 @@ bool BasicMaterial::Initialize(
     return true;
 }
 
+std::unique_ptr<RHI::RHIPipelineState> BasicMaterial::CreatePipelineForFormat(
+    RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
+    RHI::RHIFormat depthFormat) const
+{
+    if (!m_rootSignature || m_vertexShader.empty() || m_pixelShader.empty())
+    {
+        return nullptr;
+    }
+    RHI::RHIGraphicsPipelineDesc desc{};
+    desc.RootSignature = m_rootSignature.get();
+    desc.VertexShader = { m_vertexShader.data(), static_cast<uint32_t>(m_vertexShader.size()) };
+    desc.PixelShader = { m_pixelShader.data(), static_cast<uint32_t>(m_pixelShader.size()) };
+    desc.VertexAttributes = {
+        { "POSITION", 0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 0 },
+        { "NORMAL",   0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 12 },
+        { "TEXCOORD", 0, RHI::RHIFormat::R32G32_FLOAT,       0, 24 },
+        { "TANGENT",  0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 32 },
+        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 48 }
+    };
+    desc.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
+    desc.ColorTargetFormat = colorFormat;
+    desc.DepthStencilFormat = depthFormat;
+    desc.CullMode = RHI::RHICullMode::Back;
+    return device.CreateGraphicsPipeline(desc);
+}
+
 void BasicMaterial::Shutdown()
 {
     m_pipeline.reset();

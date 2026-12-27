@@ -101,6 +101,28 @@ bool SkyboxMaterial::SetParameters(const SkyboxConstants& constants)
     return true;
 }
 
+std::unique_ptr<RHI::RHIPipelineState> SkyboxMaterial::CreatePipelineForFormat(
+    RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
+    RHI::RHIFormat depthFormat) const
+{
+    if (!m_rootSignature || m_vertexShader.empty() || m_pixelShader.empty())
+    {
+        return nullptr;
+    }
+    RHI::RHIGraphicsPipelineDesc desc{};
+    desc.RootSignature = m_rootSignature.get();
+    desc.VertexShader = { m_vertexShader.data(), static_cast<uint32_t>(m_vertexShader.size()) };
+    desc.PixelShader = { m_pixelShader.data(), static_cast<uint32_t>(m_pixelShader.size()) };
+    desc.VertexAttributes = { { "POSITION", 0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 0 } };
+    desc.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
+    desc.ColorTargetFormat = colorFormat;
+    desc.DepthStencilFormat = depthFormat;
+    desc.CullMode = RHI::RHICullMode::Front;
+    desc.DepthTestEnabled = false;
+    desc.DepthWriteEnabled = false;
+    return device.CreateGraphicsPipeline(desc);
+}
+
 void SkyboxMaterial::Shutdown()
 {
     m_constantBuffer.reset();

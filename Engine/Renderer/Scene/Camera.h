@@ -2,6 +2,7 @@
 
 #include "Core/Math/Matrix4x4.h"
 #include "Core/Math/MathUtils.h"
+#include "Core/Math/Vector2.h"
 #include "Core/Math/Vector3.h"
 #include "Platform/Windows/Input/WindowsInput.h"
 
@@ -18,6 +19,8 @@ public:
     float NearZ = 0.1f;
     float FarZ = 100.0f;
     float Aspect = 16.0f / 9.0f;
+    // Optional sub-pixel NDC offset for TAA jitter (0 disables jitter).
+    Math::Vector2 Jitter{ 0.0f, 0.0f };
 
     void SetAspect(float aspect) noexcept { Aspect = aspect > 0.0f ? aspect : 1.0f; }
     void LookAt(const Math::Vector3& target) noexcept;
@@ -45,7 +48,11 @@ public:
 
     Math::Matrix4x4 GetProjectionMatrix() const noexcept
     {
-        return Math::Matrix4x4::PerspectiveLH(FovY, Aspect, NearZ, FarZ);
+        Math::Matrix4x4 projection =
+            Math::Matrix4x4::PerspectiveLH(FovY, Aspect, NearZ, FarZ);
+        projection.At(3, 0) = Jitter.X;
+        projection.At(3, 1) = Jitter.Y;
+        return projection;
     }
 
     Math::Matrix4x4 GetViewProjectionMatrix() const noexcept

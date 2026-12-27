@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "RHI/RHITypes.h"
 
@@ -36,6 +37,10 @@ public:
         RHIDescriptorHandle dsv, float depth, uint8_t stencil = 0) = 0;
     virtual void SetRenderTarget(
         RHIDescriptorHandle rtv, RHIDescriptorHandle dsv = {}) = 0;
+    // Binds multiple RTVs (MRT) plus an optional DSV. Empty list binds 0 RTVs.
+    virtual void SetRenderTargets(
+        const std::vector<RHIDescriptorHandle>& rtvs,
+        RHIDescriptorHandle dsv = {}) = 0;
     virtual void SetViewport(
         float x, float y, float width, float height,
         float minDepth = 0.0f, float maxDepth = 1.0f) = 0;

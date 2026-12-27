@@ -8,22 +8,14 @@ namespace Aether::RHI
 
 namespace
 {
-D3D12_CLEAR_VALUE MakeClearValue(DXGI_FORMAT format)
+D3D12_CLEAR_VALUE MakeClearValue(
+    DXGI_FORMAT format, const std::array<float, 4>& clearColor)
 {
     D3D12_CLEAR_VALUE clearValue{};
     clearValue.Format = format;
-    if (format == DXGI_FORMAT_D32_FLOAT ||
-        format == DXGI_FORMAT_D24_UNORM_S8_UINT)
+    for (uint32_t i = 0; i < 4; ++i)
     {
-        clearValue.DepthStencil.Depth = 1.0f;
-        clearValue.DepthStencil.Stencil = 0;
-    }
-    else
-    {
-        clearValue.Color[0] = 0.0f;
-        clearValue.Color[1] = 0.0f;
-        clearValue.Color[2] = 0.0f;
-        clearValue.Color[3] = 1.0f;
+        clearValue.Color[i] = clearColor[i];
     }
     return clearValue;
 }
@@ -38,10 +30,14 @@ bool D3D12Texture::Initialize(ID3D12Device* device, const RHITextureDesc& desc)
     }
 
     m_desc = desc;
-    const DXGI_FORMAT format = D3D12Compat::ToDXGI(desc.Format);
+    DXGI_FORMAT format = D3D12Compat::ToDXGI(desc.Format);
     if (format == DXGI_FORMAT_UNKNOWN)
     {
         return false;
+    }
+    if (desc.Typeless && desc.Format == RHIFormat::D32_FLOAT)
+    {
+        format = DXGI_FORMAT_R32_TYPELESS;
     }
 
     D3D12_RESOURCE_DESC resourceDesc{};
@@ -60,10 +56,20 @@ bool D3D12Texture::Initialize(ID3D12Device* device, const RHITextureDesc& desc)
     resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     resourceDesc.Flags = D3D12Compat::ToTextureFlags(desc.Usage);
 
-    const bool needsClearValue =
-        HasFlag(desc.Usage, RHITextureUsage::RenderTarget) ||
-        HasFlag(desc.Usage, RHITextureUsage::DepthStencil);
-    D3D12_CLEAR_VALUE clearValue = MakeClearValue(format);
+    const bool depthTarget = HasFlag(desc.Usage, RHITextureUsage::DepthStencil);
+    const bool needsClearValue = depthTarget || desc.ClearColor.has_value();
+    D3D12_CLEAR_VALUE clearValue{};
+    if (depthTarget)
+    {
+        clearValue.Format = D3D12Compat::ToDXGI(desc.Format);
+        clearValue.DepthStencil.Depth = 1.0f;
+        clearValue.DepthStencil.Stencil = 0;
+    }
+    else if (desc.ClearColor)
+    {
+        clearValue = MakeClearValue(
+            D3D12Compat::ToDXGI(desc.Format), *desc.ClearColor);
+    }
 
     D3D12_HEAP_PROPERTIES heapProps{};
     heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #define AETHER_RHI_DECLARE_FLAGS(EnumType)                                           \
@@ -181,6 +183,13 @@ struct RHITextureDesc
     RHITextureUsage Usage = RHITextureUsage::RenderTarget;
     RHIResourceState InitialState = RHIResourceState::Common;
     RHITextureDimension Dimension = RHITextureDimension::Texture2D;
+    // Creates a typeless backing resource (D32_FLOAT -> R32_TYPELESS) so the
+    // same texture can be bound both as a DSV and as a shader-readable depth SRV.
+    bool Typeless = false;
+    // Optional optimized clear value for color render targets. When unset,
+    // the RT accepts ClearRenderTargetView with any value without a debug
+    // warning (useful for post-processing targets cleared with dynamic colors).
+    std::optional<std::array<float, 4>> ClearColor;
     const char* DebugName = nullptr;
 };
 
@@ -260,6 +269,9 @@ struct RHIGraphicsPipelineDesc
     std::vector<RHIVertexAttributeDesc> VertexAttributes;
     uint32_t VertexStrideInBytes = 0;
     RHIFormat ColorTargetFormat = RHIFormat::R8G8B8A8_UNORM;
+    // Stage 7 multiple render targets (GBuffer). When non-empty, overrides
+    // ColorTargetFormat; each entry maps to SV_Target[i].
+    std::vector<RHIFormat> ColorTargetFormats;
     RHIFormat DepthStencilFormat = RHIFormat::Unknown;
     RHIPrimitiveTopology Topology = RHIPrimitiveTopology::TriangleList;
     RHICullMode CullMode = RHICullMode::Back;

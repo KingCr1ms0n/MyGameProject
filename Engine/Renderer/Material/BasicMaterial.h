@@ -96,6 +96,11 @@ public:
 
     RHI::RHIRootSignature& GetRootSignature() const { return *m_rootSignature; }
     RHI::RHIPipelineState& GetPipelineState() const { return *m_pipeline; }
+    // Creates a PSO with the same shaders/root signature bound to a different
+    // color target format (used by the Stage 7 HDR forward path).
+    std::unique_ptr<RHI::RHIPipelineState> CreatePipelineForFormat(
+        RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
+        RHI::RHIFormat depthFormat) const;
 
 private:
     std::unique_ptr<RHI::RHIRootSignature> m_rootSignature;

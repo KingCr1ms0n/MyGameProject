@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,7 +13,9 @@
 #include "Renderer/Material/BasicMaterial.h"
 #include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Material/SkyboxMaterial.h"
+#include "Renderer/PostProcess/ModernPipeline.h"
 #include "Renderer/Scene/Camera.h"
+#include "Renderer/Scene/RenderItem.h"
 #include "Renderer/Shadow/CascadeShadowMap.h"
 #include "Renderer/Shadow/ContactShadow.h"
 #include "Renderer/Shadow/PointLightShadowMap.h"
@@ -31,24 +34,6 @@
 
 namespace Aether::Renderer
 {
-
-struct RenderItem
-{
-    const Mesh* Mesh = nullptr;
-    const BasicMaterial* Material = nullptr; // nullptr uses the default Stage 4 material
-    const PBRMaterial* PBR = nullptr;        // takes precedence over Material when set
-    Math::Matrix4x4 Model = Math::Matrix4x4::Identity();
-    Math::Matrix4x4 NormalMatrix = Math::Matrix4x4::Identity();
-    Math::Vector4 BaseColor = Math::Vector4::One();
-};
-
-struct RenderTargetDesc
-{
-    RHI::RHIDescriptorHandle RTV;
-    RHI::RHIDescriptorHandle DSV;
-    uint32_t Width = 0;
-    uint32_t Height = 0;
-};
 
 // Forward renderer: owns shader compilation, default material, built-in meshes,
 // depth buffer, and per-frame constant buffers. Supports both Stage 4 basic
@@ -101,7 +86,9 @@ public:
         const Math::Vector4& lightDirection = { 0.4f, -0.8f, 0.4f, 0.0f },
         const Math::Vector4& lightColor = { 1.0f, 1.0f, 1.0f, 0.0f },
         const Math::Vector4& ambientLight = { 0.06f, 0.06f, 0.06f, 0.0f },
-        const std::vector<Light>& localLights = {});
+        const std::vector<Light>& localLights = {},
+        const std::function<RHI::RHIPipelineState*(const RenderItem&)>& pipelineOverride = {},
+        RHI::RHIPipelineState* skyboxPipelineOverride = nullptr);
 
     // Optional environment map rendered as the skybox and used to generate
     // split-sum IBL maps. Passing nullptr disables both skybox and IBL, leaving
@@ -173,6 +160,20 @@ public:
         m_contactShadow.SetConfig(config);
     }
 
+    // Stage 7 modern rendering pipeline (opt-in; all effects off by default).
+    void SetStage7Config(const Stage7Config& config)
+    {
+        if (m_modern) m_modern->SetConfig(config);
+    }
+    const Stage7Config& GetStage7Config() const
+    {
+        static const Stage7Config kDefault{};
+        return m_modern ? m_modern->GetConfig() : kDefault;
+    }
+    ModernPipeline& GetModernPipeline() { return *m_modern; }
+    const ModernPipeline& GetModernPipeline() const { return *m_modern; }
+    RHI::RHIDescriptorHandle GetModernDepthStencilView() const;
+
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
     Mesh& GetTriangleMesh() { return m_triangle; }
     Mesh& GetCubeMesh() { return m_cube; }
@@ -183,7 +184,10 @@ public:
     RHI::RHIDescriptorHandle GetDepthStencilView() const;
 
 private:
-    void DrawSkybox(RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera);
+    friend class ModernPipeline;
+    void DrawSkybox(
+        RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera,
+        RHI::RHIPipelineState* pipelineOverride = nullptr);
     Math::Matrix4x4 ComputeShadowViewProjection(
         const std::vector<RenderItem>& items,
         const Math::Vector4& lightDirection) const;
@@ -248,6 +252,12 @@ private:
     std::vector<std::unique_ptr<RHI::RHIDescriptorHeap>> m_pbrTextureHeaps;
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;
+    std::unique_ptr<ModernPipeline> m_modern;
+    RHI::RHIDescriptorHandle m_displayRTV;
+    Math::Vector4 m_lastLightDirection = { 0.4f, -0.8f, 0.4f, 0.0f };
+    Math::Vector4 m_lastLightColor = { 1.0f, 1.0f, 1.0f, 0.0f };
+    Math::Vector4 m_lastAmbientLight = { 0.06f, 0.06f, 0.06f, 0.0f };
+    std::vector<Light> m_lastLocalLights;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_frameConstantBuffers;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_objectConstantBuffers;
     uint32_t m_depthWidth = 0;

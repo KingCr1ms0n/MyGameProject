@@ -1,0 +1,225 @@
+#pragma once
+
+#include <array>
+#include <cstring>
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "Core/Math/Matrix4x4.h"
+#include "Core/Math/Vector2.h"
+#include "Core/Math/Vector4.h"
+#include "Renderer/Graph/RenderGraph.h"
+#include "Renderer/Lighting/Light.h"
+#include "Renderer/PostProcess/FullscreenPass.h"
+#include "Renderer/Scene/Camera.h"
+#include "Renderer/Scene/RenderItem.h"
+#include "Renderer/Shader/ShaderCompiler.h"
+#include "RHI/RHICommandList.h"
+#include "RHI/RHIContext.h"
+#include "RHI/RHIDevice.h"
+#include "RHI/RHITypes.h"
+
+namespace Aether::Renderer
+{
+
+class Renderer;
+
+struct Stage7Config
+{
+    // Geometry / lighting path
+    bool DeferredEnabled = false;
+    bool HDREnabled = false;
+    // Screen-space ambient occlusion (requires DeferredEnabled)
+    bool SSAOEnabled = false;
+    float SSAORadius = 0.6f;
+    float SSAOStrength = 0.8f;
+    float SSAOBias = 0.02f;
+    // Bloom
+    bool BloomEnabled = false;
+    float BloomThreshold = 1.0f;
+    float BloomIntensity = 0.35f;
+    float BloomScale = 0.5f;
+    // Tone mapping + color grading
+    bool ToneMappingEnabled = false;
+    uint32_t ToneMappingMode = 1; // 0 = Reinhard, 1 = ACES
+    float Exposure = 1.0f;
+    bool ColorGradingEnabled = false;
+    float Contrast = 1.0f;
+    float Saturation = 1.0f;
+    float Temperature = 0.0f;
+    float Tint = 0.0f;
+    float Vignette = 0.0f;
+    float Gamma = 1.0f;
+    // Temporal anti-aliasing
+    bool TAAEnabled = false;
+    float TAABlend = 0.9f;
+};
+
+// PostConstants layout shared with PostCommon.hlsl (400 bytes).
+struct PostConstants
+{
+    Math::Matrix4x4 InvViewProjection;
+    Math::Matrix4x4 PrevViewProjection;
+    Math::Matrix4x4 ViewProjection;
+    Math::Matrix4x4 View;
+    Math::Vector4 CameraPosition;
+    Math::Vector4 Params0;
+    Math::Vector4 Params1;
+    Math::Vector4 Params2;
+    Math::Vector4 Params3;
+    Math::Vector4 Params4;
+    Math::Vector4 Params5;
+    Math::Vector4 Params6;
+    Math::Vector4 Params7;
+};
+
+// Stage 7 modern rendering pipeline: owns HDR/GBuffer/post-processing
+// resources, declares every multi-pass dependency through RenderGraph, and
+// emits resource barriers automatically. All effects are opt-in; when inactive
+// Renderer keeps its exact Stage 4-6 forward path.
+class ModernPipeline
+{
+public:
+    bool Initialize(
+        RHI::RHIDevice& device,
+        RHI::RHIContext& context,
+        ShaderCompiler& compiler,
+        Renderer& renderer);
+    void Shutdown();
+    bool IsInitialized() const { return m_initialized; }
+    bool IsActive() const;
+
+    const Stage7Config& GetConfig() const { return m_config; }
+    void SetConfig(const Stage7Config& config);
+    bool EnsureSize(
+        uint32_t width, uint32_t height, const float clearColor[4] = nullptr);
+
+    // Renders one frame through the modern pipeline. The display RTV is the
+    // swapchain back buffer or an explicit offscreen render target.
+    void Render(
+        RHI::RHICommandList& commandList,
+        uint32_t frameIndex,
+        RHI::RHIDescriptorHandle displayRTV,
+        const Camera& camera,
+        const std::vector<RenderItem>& items,
+        const float clearColor[4],
+        const Math::Vector4& lightDirection,
+        const Math::Vector4& lightColor,
+        const Math::Vector4& ambientLight,
+        const std::vector<Light>& localLights);
+
+    RHI::RHIDescriptorHandle GetDepthDSV() const
+    {
+        return m_depthDSVHeap ? m_depthDSVHeap->GetCPUHandle(0) : RHI::RHIDescriptorHandle{};
+    }
+    const RenderGraph& GetRenderGraph() const { return m_graph; }
+    RenderGraph& GetRenderGraph() { return m_graph; }
+    uint32_t GetWidth() const { return m_width; }
+    uint32_t GetHeight() const { return m_height; }
+    const Math::Vector2& GetCurrentJitter() const { return m_currentJitter; }
+    uint32_t GetFrameIndex() const { return m_frameIndex; }
+
+private:
+    enum class PassIndex : uint32_t
+    {
+        SSAORaw = 0,
+        SSAOBlur,
+        DeferredLighting,
+        BloomBright,
+        BloomBlurH,
+        BloomBlurV,
+        TAAResolve,
+        PostFinal,
+        Count
+    };
+    static constexpr uint32_t kPassCount = static_cast<uint32_t>(PassIndex::Count);
+    static constexpr uint32_t kSRVHeapCapacity = 16;
+
+    RHI::RHIDescriptorHeap& GetPassSRVHeap(
+        uint32_t frameIndex, PassIndex pass) const
+    {
+        return *m_passSRVHeaps[frameIndex % RHI::RHIContext::kFramesInFlight]
+                              [static_cast<uint32_t>(pass)];
+    }
+    bool InitializePasses();
+    void WritePostConstants(
+        uint32_t frameIndex, const Camera& jitteredCamera,
+        const float clearColor[4]);
+    void DrawGeometry(
+        RHI::RHICommandList& commandList,
+        uint32_t frameIndex,
+        const Camera& jitteredCamera,
+        const std::vector<RenderItem>& items,
+        const float clearColor[4]);
+    void DrawDeferredGeometry(
+        RHI::RHICommandList& commandList,
+        uint32_t frameIndex,
+        const Camera& jitteredCamera,
+        const std::vector<RenderItem>& items);
+    void DrawForwardGeometry(
+        RHI::RHICommandList& commandList,
+        uint32_t frameIndex,
+        const Camera& jitteredCamera,
+        const std::vector<RenderItem>& items,
+        const float clearColor[4]);
+    void BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive);
+    void BindSSAORawSRVs(uint32_t frameIndex);
+    void BindSSAOBlurSRVs(uint32_t frameIndex);
+    void BindBloomSRVs(uint32_t frameIndex);
+    void BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex);
+    void BindFinalSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
+                       const RHI::RHITexture& bloom, float bloomIntensity);
+    void UpdateJitter(uint32_t width, uint32_t height);
+
+    RHI::RHIDevice* m_device = nullptr;
+    RHI::RHIContext* m_context = nullptr;
+    ShaderCompiler* m_compiler = nullptr;
+    Renderer* m_renderer = nullptr;
+    Stage7Config m_config;
+    RenderGraph m_graph;
+
+    std::unique_ptr<RHI::RHITexture> m_depth;
+    std::unique_ptr<RHI::RHIDescriptorHeap> m_depthDSVHeap;
+    std::unique_ptr<RHI::RHITexture> m_hdr;
+    std::array<std::unique_ptr<RHI::RHITexture>, 3> m_gbuffer;
+    std::unique_ptr<RHI::RHITexture> m_ssaoRaw;
+    std::unique_ptr<RHI::RHITexture> m_ssaoBlur;
+    std::unique_ptr<RHI::RHITexture> m_bloomA;
+    std::unique_ptr<RHI::RHITexture> m_bloomB;
+    std::array<std::unique_ptr<RHI::RHITexture>, 2> m_history;
+    std::unique_ptr<RHI::RHIDescriptorHeap> m_rtvHeap;
+
+    // Per-frame-in-flight descriptor heaps: with two frames in flight the CPU
+    // may record frame N+1 while frame N is still executing, so sharing one
+    // shader-visible heap would overwrite SRVs still referenced by frame N.
+    std::array<
+        std::array<std::unique_ptr<RHI::RHIDescriptorHeap>, kPassCount>,
+        RHI::RHIContext::kFramesInFlight> m_passSRVHeaps;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_postConstants;
+    std::unique_ptr<RHI::RHIBuffer> m_defaultPBRConstants;
+    std::unique_ptr<RHI::RHIRootSignature> m_gbufferRootSignature;
+    std::unique_ptr<RHI::RHIPipelineState> m_gbufferPipeline;
+    std::vector<uint8_t> m_gbufferVS;
+    std::vector<uint8_t> m_gbufferPS;
+    std::array<FullscreenPass, kPassCount> m_passes;
+    std::unordered_map<const PBRMaterial*,
+        std::unique_ptr<RHI::RHIPipelineState>> m_hdrPBRPipelines;
+    std::unordered_map<const BasicMaterial*,
+        std::unique_ptr<RHI::RHIPipelineState>> m_hdrBasicPipelines;
+    std::unique_ptr<RHI::RHIPipelineState> m_hdrSkyboxPipeline;
+
+    uint32_t m_width = 0;
+    uint32_t m_height = 0;
+    uint32_t m_frameIndex = 0;
+    uint32_t m_historyIndex = 0;
+    Math::Vector2 m_currentJitter{ 0.0f, 0.0f };
+    Math::Matrix4x4 m_prevViewProjection = Math::Matrix4x4::Identity();
+    float m_previousBloomIntensity = 0.0f;
+    std::array<float, 4> m_clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
+    bool m_hasClearColor = false;
+    bool m_initialized = false;
+};
+
+} // namespace Aether::Renderer

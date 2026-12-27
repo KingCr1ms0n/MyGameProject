@@ -186,6 +186,13 @@ bool Renderer::Initialize(
         return false;
     }
 
+    m_modern = std::make_unique<ModernPipeline>();
+    if (!m_modern->Initialize(device, context, m_shaderCompiler, *this))
+    {
+        Shutdown();
+        return false;
+    }
+
     m_initialized = true;
     AETHER_LOG_INFO("Renderer", "Forward renderer initialized (",
         m_triangle.GetVertexCount(), " triangle vertices, ",
@@ -204,6 +211,11 @@ void Renderer::Shutdown()
         m_context->WaitForGPU();
     }
 
+    if (m_modern)
+    {
+        m_modern->Shutdown();
+        m_modern.reset();
+    }
     m_objectConstantBuffers.clear();
     m_frameConstantBuffers.clear();
     m_skyboxConstantBuffers.clear();
@@ -285,6 +297,11 @@ bool Renderer::SetEnvironmentMap(const EnvironmentMap* environmentMap)
 RHI::RHIDescriptorHandle Renderer::GetDepthStencilView() const
 {
     return m_depthHeap ? m_depthHeap->GetCPUHandle(0) : RHI::RHIDescriptorHandle{};
+}
+
+RHI::RHIDescriptorHandle Renderer::GetModernDepthStencilView() const
+{
+    return m_modern ? m_modern->GetDepthDSV() : RHI::RHIDescriptorHandle{};
 }
 
 bool Renderer::EnsureDepthBuffer(uint32_t width, uint32_t height)
@@ -780,14 +797,37 @@ void Renderer::RenderFrame(
         };
     }
 
+    const bool modern = m_modern && m_modern->IsActive();
+    if (modern)
+    {
+        if (!EnsureDepthBuffer(m_context->GetWidth(), m_context->GetHeight()) ||
+            !m_modern->EnsureSize(
+                m_context->GetWidth(), m_context->GetHeight(), clearColor))
+        {
+            return;
+        }
+        m_displayRTV = m_context->GetSwapChain()->GetBackBufferView(
+            m_context->GetSwapChain()->GetCurrentBackBufferIndex());
+    }
+
     auto* commandList = m_context->BeginFrame(
-        clearColor, GetDepthStencilView(), 1.0f, prePass);
+        clearColor, modern ? GetModernDepthStencilView() : GetDepthStencilView(),
+        1.0f, prePass);
     if (!commandList)
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection, lightColor,
-           ambientLight, localLights);
+    if (modern)
+    {
+        m_modern->Render(*commandList, m_context->GetCurrentFrameIndex(),
+            m_displayRTV, camera, items, clearColor, lightDirection, lightColor,
+            ambientLight, localLights);
+    }
+    else
+    {
+        Render(*commandList, camera, items, lightDirection, lightColor,
+               ambientLight, localLights);
+    }
     m_context->EndFrame();
 }
 
@@ -823,19 +863,38 @@ void Renderer::RenderFrameToTarget(
         };
     }
 
+    const bool modern = m_modern && m_modern->IsActive();
+    if (modern && !m_modern->EnsureSize(target.Width, target.Height, clearColor))
+    {
+        return;
+    }
+    m_displayRTV = target.RTV;
+
     auto* commandList = m_context->BeginFrame(
-        clearColor, target.RTV, target.DSV, target.Width, target.Height, 1.0f, prePass);
+        clearColor, target.RTV,
+        modern ? GetModernDepthStencilView() : target.DSV,
+        target.Width, target.Height, 1.0f, prePass);
     if (!commandList)
     {
         return;
     }
-    Render(*commandList, camera, items, lightDirection, lightColor,
-           ambientLight, localLights);
+    if (modern)
+    {
+        m_modern->Render(*commandList, m_context->GetCurrentFrameIndex(),
+            m_displayRTV, camera, items, clearColor, lightDirection, lightColor,
+            ambientLight, localLights);
+    }
+    else
+    {
+        Render(*commandList, camera, items, lightDirection, lightColor,
+               ambientLight, localLights);
+    }
     m_context->EndFrame();
 }
 
 void Renderer::DrawSkybox(
-    RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera)
+    RHI::RHICommandList& commandList, uint32_t frameIndex, const Camera& camera,
+    RHI::RHIPipelineState* pipelineOverride)
 {
     if (!m_environmentMap || !m_environmentMap->IsInitialized() ||
         !m_skyboxMaterial.IsInitialized() || !m_cube.IsInitialized() ||
@@ -865,7 +924,8 @@ void Renderer::DrawSkybox(
 
     auto& environmentHeap = m_environmentMap->GetSRVHeap();
     commandList.SetRootSignature(m_skyboxMaterial.GetRootSignature());
-    commandList.SetPipelineState(m_skyboxMaterial.GetPipelineState());
+    commandList.SetPipelineState(pipelineOverride
+        ? *pipelineOverride : m_skyboxMaterial.GetPipelineState());
     commandList.SetGraphicsRootConstantBuffer(SkyboxMaterial::kConstantsParameter, *buffer);
     commandList.SetDescriptorHeap(environmentHeap);
     commandList.SetGraphicsRootDescriptorTable(
@@ -882,7 +942,9 @@ void Renderer::Render(
     const Math::Vector4& lightDirection,
     const Math::Vector4& lightColor,
     const Math::Vector4& ambientLight,
-    const std::vector<Light>& localLights)
+    const std::vector<Light>& localLights,
+    const std::function<RHI::RHIPipelineState*(const RenderItem&)>& pipelineOverride,
+    RHI::RHIPipelineState* skyboxPipelineOverride)
 {
     if (!m_initialized || !m_context || items.size() > kMaxRenderItems)
     {
@@ -890,7 +952,7 @@ void Renderer::Render(
     }
 
     const uint32_t frameIndex = m_context->GetCurrentFrameIndex();
-    DrawSkybox(commandList, frameIndex, camera);
+    DrawSkybox(commandList, frameIndex, camera, skyboxPipelineOverride);
     if (items.empty())
     {
         return;
@@ -931,6 +993,13 @@ void Renderer::Render(
             }
             rootSignature = &material->GetRootSignature();
             pipelineState = &material->GetPipelineState();
+        }
+        if (pipelineOverride)
+        {
+            if (RHI::RHIPipelineState* overridden = pipelineOverride(item))
+            {
+                pipelineState = overridden;
+            }
         }
 
         if (rootSignature != boundRootSignature)

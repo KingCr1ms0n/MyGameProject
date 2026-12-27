@@ -46,9 +46,9 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
 | AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 5–6） | 加载 `Content/Scenes/Stage6Demo.scene.json` 数据驱动场景并渲染，编辑器 UI 为 Planned |
-| AetherRuntime | 已实现（Stage 5–6） | 加载同一数据驱动场景并渲染，游戏逻辑加载为 Planned |
-| AetherRenderer | 已实现（Stage 4–6） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接 |
+| AetherEditor | 已实现（Stage 5–7） | 加载 `Content/Scenes/Stage6Demo.scene.json` 数据驱动场景并启用 Stage 7 现代管线渲染，编辑器 UI 为 Planned |
+| AetherRuntime | 已实现（Stage 5–7） | 加载同一数据驱动场景并启用 Stage 7 现代管线渲染，游戏逻辑加载为 Planned |
+| AetherRenderer | 已实现（Stage 4–7） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO |
 | AetherScene | 已实现（Stage 6） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light Component、轻量 JSON 与 `SceneSerializer` |
 | AetherResource | 已实现（Stage 6） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0 与纹理导入器、`MaterialResource` |
 | AetherAnimation / Physics / Audio / Scripting | Planned | Stage 8, 10 |
@@ -66,7 +66,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - `RHIDevice` 必须长于由它创建的所有 RHI 对象；销毁顺序为先子对象、后设备。
 - Frame In Flight = 2，每帧独立的 `RHICommandList`（内部持有独立 CommandAllocator）与 Fence Value；复用前必须等待对应 GPU 工作完成。
 - SwapChain 使用 `DXGI_SWAP_EFFECT_FLIP_DISCARD`、`DXGI_FORMAT_R8G8B8A8_UNORM`，Resize 前必须 `WaitForGPU()`。
-- `RHICommandList::TransitionBarrier(RHIResource&, before, after)` 提供显式资源状态转换；Stage 7 的 Render Graph 将在此基础上统一管理资源依赖与屏障，无需推翻 RHI 接口。
+- `RHICommandList::TransitionBarrier(RHIResource&, before, after)` 提供显式资源状态转换；`RenderGraph` 在此基础上按 Pass 声明的 Reads/Writes 自动推导依赖并生成有序屏障，帧末恢复所有资源初始状态。D3D12 禁止 before/after 相同的状态转换屏障，因此同状态排序步骤只保留在图描述中，由同一 Direct 命令队列的顺序执行天然保证。
 - `RHICommandList::CopyTextureToBuffer` 配合 `RHIBufferUsage::Readback`（D3D12 `READBACK` 堆）提供 GPU 像素回读；渲染集成测试通过离屏 RTV/DSV + 像素回读验证三角形、立方体、深度测试、相机与模型变换。
 - `Renderer::Shutdown()` 与 `EnsureDepthBuffer()` 在释放 GPU 资源前调用 `RHIContext::WaitForGPU()`，避免销毁在途命令列表仍在引用的资源。
 - Debug 构建启用 D3D12 Debug Layer、GPU-Based Validation 与 InfoQueue 严重错误累计统计；Release 构建不启用。
@@ -105,3 +105,14 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - WIC 解码要求调用线程已初始化 COM；`TextureImporter` 使用 `thread_local` 的 `ComInitializer` 在线程生命周期内只初始化一次 COM，避免反复 `CoInitializeEx`/`CoUninitialize` 破坏 WIC 缓存的 COM 状态（曾导致同一线程二次导入 PNG 时访问违例）。
 - `MaterialResource` 保存 PBR 参数与纹理 `AssetId` 引用；`SceneRenderer::SyncWorld` 预加载并上传可见 `MeshRendererComponent` 引用的 mesh/material/texture，`BuildFrame` 输出 `SceneFrameData`（`RenderItem`、主方向光、局部光源、活动相机）交给既有 `Renderer::RenderFrame`/`RenderFrameToTarget`。内置 `builtin://` mesh 直接映射到内置网格并缓存失败导入的 ID，避免误送 Assimp。
 - Editor/Runtime 的销毁顺序固定为 `Renderer::Shutdown()`（等待 GPU）→ `SceneRenderer::Shutdown()`（释放材质常量缓冲）→ 其余资源，避免 Resize 后在途 GPU 命令引用已释放的场景材质缓冲。
+
+## 现代渲染管线约定（Stage 7）
+
+- RHI 扩展：`RHIGraphicsPipelineDesc::ColorTargetFormats` 非空时按 `SV_Target[i]` 支持 MRT；`RHICommandList::SetRenderTargets(rtvs, dsv)` 绑定多 RTV；`RHITextureDesc::Typeless` 使 `D32_FLOAT` 以 `R32_TYPELESS` 创建而仍使用逻辑 `D32_FLOAT` 清屏值/DSV/SRV 格式，深度可同时作为 DSV 与 `Texture2D::Load` 的 depth SRV；`RHITextureDesc::ClearColor` 可选，未指定时不向 D3D12 提供优化清屏值，使动态清屏颜色不触发 Debug Layer 警告。
+- `ShaderCompiler::CompileFile` 递归展开本地 `#include "..."`，供 HLSL 共享 `PBR.hlsl` 与 `PostCommon.hlsl`；`visited` 集合防止循环包含。
+- `RenderGraph` 为声明式图：资源记录 `Name / RHIResource* / InitialState / ReadState`，Pass 记录 `Reads / Writes / WriteState / Execute`。`Compile()` 校验重复名、未知资源、同 Pass 读写冲突与重复引用；按 Pass 顺序为 reads（ReadState）与 writes（WriteState）生成屏障，末尾恢复 InitialState。跨 Pass 依赖与屏障数量可由测试查询。
+- `ModernPipeline` 持有 HDR、三张 GBuffer、SSAO、Bloom、TAA 双历史与 RTV/DSV 堆；`Stage7Config` 全项 opt-in，全部关闭时 `Renderer` 保持 Stage 4–6 精确兼容路径。延迟路径下 `DrawDeferredGeometry` 直接写 GBuffer（初始状态 `RenderTarget`），`DeferredLighting` 写 HDR；前向路径下 `DrawForwardGeometry` 使用每种材质的 HDR 格式 PSO override（含天空盒）直接写 HDR（初始状态 `RenderTarget`）。
+- 后处理 SRV 描述符堆与帧常量缓冲一样按 `kFramesInFlight` 独立分配（`GetPassSRVHeap(frameIndex, pass)`）。Frame In Flight = 2 时 CPU 可能在上一帧仍在 GPU 执行时录制下一帧，共享 shader-visible 堆会覆写上一帧仍被引用的描述符，导致 GPU-Based Validation 报 TAA 历史纹理 barrier layout 不匹配；按帧独立堆可彻底消除该竞态。
+- `PostCommon.hlsl` 要求调用方先声明 `cbuffer PostConstants`（400 字节，与 `ModernPipeline.h` 的 `PostConstants` 完全一致：4 个 row-major 矩阵 + `CameraPosition` + `Params0..7`）再 include；`DeferredLighting.hlsl` 在 `b3` 绑定同一布局，但为避免与 `PBR.hlsl` 的 `b0` 符号重名，重复字段以 `g_Post*` 命名作布局占位。
+- `g_PostParams2.x` 为 Tone Mapping 模式：0=直通、1=Reinhard、2=ACES；`ToneMappingEnabled=false` 时强制为 0，避免未启用 Tone Mapping 仍被 ACES 压缩。
+- `Camera::Jitter` 写入投影矩阵 `At(3,0)/At(3,1)` 提供 TAA 子像素抖动；重投影使用 `g_PrevViewProjection`，并用当前帧 3×3 邻域 AABB clamp 抑制 ghosting。

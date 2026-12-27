@@ -1,0 +1,1000 @@
+#include "Renderer/PostProcess/ModernPipeline.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "Core/Logging/Log.h"
+#include "Renderer/Geometry/Mesh.h"
+#include "Renderer/Material/BasicMaterial.h"
+#include "Renderer/Material/PBRMaterial.h"
+#include "Renderer/Material/SkyboxMaterial.h"
+#include "Renderer/Renderer.h"
+#include "RHI/RHIBuffer.h"
+#include "RHI/RHIDescriptor.h"
+#include "RHI/RHIFence.h"
+
+namespace Aether::Renderer
+{
+
+namespace
+{
+
+// Low-discrepancy Halton sequence for TAA sub-pixel jitter.
+float Halton(uint32_t index, uint32_t base)
+{
+    float result = 0.0f;
+    float fraction = 1.0f / static_cast<float>(base);
+    while (index > 0u)
+    {
+        result += fraction * static_cast<float>(index % base);
+        index /= base;
+        fraction /= static_cast<float>(base);
+    }
+    return result;
+}
+
+RHI::RHITextureDesc MakeColorDesc(
+    uint32_t width, uint32_t height, RHI::RHIFormat format, const char* name)
+{
+    RHI::RHITextureDesc desc{};
+    desc.Width = width;
+    desc.Height = height;
+    desc.Format = format;
+    desc.Usage = RHI::RHITextureUsage::RenderTarget |
+                 RHI::RHITextureUsage::ShaderResource;
+    desc.InitialState = RHI::RHIResourceState::ShaderResource;
+    desc.DebugName = name;
+    return desc;
+}
+
+RHI::RHIDescriptorHandle CreateSRV(
+    RHI::RHIDescriptorHeap& heap, uint32_t slot, const RHI::RHITexture& texture)
+{
+    return heap.CreateShaderResourceView(
+        const_cast<RHI::RHITexture&>(texture), slot);
+}
+
+} // namespace
+
+bool ModernPipeline::IsActive() const
+{
+    return m_config.HDREnabled || m_config.DeferredEnabled ||
+           m_config.BloomEnabled || m_config.ToneMappingEnabled ||
+           m_config.ColorGradingEnabled || m_config.TAAEnabled ||
+           m_config.SSAOEnabled;
+}
+
+bool ModernPipeline::Initialize(
+    RHI::RHIDevice& device,
+    RHI::RHIContext& context,
+    ShaderCompiler& compiler,
+    Renderer& renderer)
+{
+    Shutdown();
+    m_device = &device;
+    m_context = &context;
+    m_compiler = &compiler;
+    m_renderer = &renderer;
+
+    if (!InitializePasses())
+    {
+        Shutdown();
+        return false;
+    }
+
+    RHI::RHIBufferDesc postDesc{};
+    postDesc.SizeInBytes = sizeof(PostConstants);
+    postDesc.Usage = RHI::RHIBufferUsage::Constant;
+    postDesc.CPUAccessible = true;
+    postDesc.DebugName = "Stage7PostConstants";
+    for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
+    {
+        auto buffer = device.CreateBuffer(postDesc);
+        if (!buffer)
+        {
+            Shutdown();
+            return false;
+        }
+        m_postConstants.push_back(std::move(buffer));
+    }
+
+    RHI::RHIBufferDesc defaultPBRDesc{};
+    defaultPBRDesc.SizeInBytes = sizeof(PBRMaterialConstants);
+    defaultPBRDesc.Usage = RHI::RHIBufferUsage::Constant;
+    defaultPBRDesc.CPUAccessible = true;
+    defaultPBRDesc.DebugName = "Stage7DefaultPBRConstants";
+    m_defaultPBRConstants = device.CreateBuffer(defaultPBRDesc);
+    if (m_defaultPBRConstants)
+    {
+        PBRMaterialConstants defaults{};
+        defaults.BaseColorFactor = Math::Vector4::One();
+        defaults.Params = { 0.0f, 0.5f, 1.0f, 0.0f };
+        defaults.NormalParams = { 1.0f, 0.0f, 0.0f, 0.0f };
+        void* mapped = m_defaultPBRConstants->Map();
+        if (mapped)
+        {
+            std::memcpy(mapped, &defaults, sizeof(defaults));
+            m_defaultPBRConstants->Unmap();
+        }
+    }
+    if (!m_defaultPBRConstants)
+    {
+        Shutdown();
+        return false;
+    }
+
+    m_initialized = true;
+    return true;
+}
+
+bool ModernPipeline::InitializePasses()
+{
+    const RHI::RHIFormat hdrFormat = RHI::RHIFormat::R16G16B16A16_FLOAT;
+    const RHI::RHIFormat ldrFormat = RHI::RHIFormat::R8G8B8A8_UNORM;
+    const std::string fullscreenVS = AETHER_FULLSCREEN_SHADER_PATH;
+    const std::string pbrShader = AETHER_PBR_SHADER_PATH;
+
+    // GBuffer material shares PBR.hlsl's root signature and bindings.
+    const ShaderCompileResult vs = m_compiler->CompileFile(
+        AETHER_GBUFFER_SHADER_PATH, "VSMain", "vs_6_0");
+    const ShaderCompileResult ps = m_compiler->CompileFile(
+        AETHER_GBUFFER_SHADER_PATH, "GBufferPSMain", "ps_6_0");
+    if (!vs.Success || !ps.Success)
+    {
+        AETHER_LOG_ERROR("Renderer", "GBuffer shader compilation failed: ",
+            vs.Success ? ps.Diagnostics : vs.Diagnostics);
+        return false;
+    }
+    RHI::RHIRootSignatureDesc rootDesc{};
+    rootDesc.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 1;
+    for (uint32_t reg = 0; reg < 8; ++reg)
+    {
+        RHI::RHIDescriptorTableDesc table{};
+        table.Visibility = RHI::RHIShaderVisibility::Pixel;
+        table.Ranges.push_back({ RHI::RHIDescriptorType::SRV, reg, 1, 0 });
+        rootDesc.Tables.push_back(table);
+    }
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(0));
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(1, true));
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(2));
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(3, false, true));
+    m_gbufferRootSignature = m_device->CreateRootSignature(rootDesc);
+
+    RHI::RHIGraphicsPipelineDesc gbufferDesc{};
+    gbufferDesc.RootSignature = m_gbufferRootSignature.get();
+    gbufferDesc.VertexShader = { vs.Bytecode.data(), static_cast<uint32_t>(vs.Bytecode.size()) };
+    gbufferDesc.PixelShader = { ps.Bytecode.data(), static_cast<uint32_t>(ps.Bytecode.size()) };
+    gbufferDesc.VertexAttributes = {
+        { "POSITION", 0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 0 },
+        { "NORMAL",   0, RHI::RHIFormat::R32G32B32_FLOAT, 0, 12 },
+        { "TEXCOORD", 0, RHI::RHIFormat::R32G32_FLOAT,       0, 24 },
+        { "TANGENT",  0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 32 },
+        { "COLOR",    0, RHI::RHIFormat::R32G32B32A32_FLOAT, 0, 48 }
+    };
+    gbufferDesc.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
+    gbufferDesc.ColorTargetFormats = { hdrFormat, hdrFormat, hdrFormat };
+    gbufferDesc.DepthStencilFormat = RHI::RHIFormat::D32_FLOAT;
+    gbufferDesc.CullMode = RHI::RHICullMode::Back;
+    m_gbufferPipeline = m_device->CreateGraphicsPipeline(gbufferDesc);
+    if (!m_gbufferRootSignature || !m_gbufferPipeline)
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create GBuffer pipeline");
+        return false;
+    }
+    m_gbufferVS = std::move(vs.Bytecode);
+    m_gbufferPS = std::move(ps.Bytecode);
+
+    const auto setupPass = [this, &fullscreenVS](
+        PassIndex index, const char* name, const char* shader,
+        const char* entry, const std::vector<RHI::RHIFormat>& formats,
+        uint32_t cbCount, uint32_t srvCount,
+        const std::vector<RHI::RHIStaticSamplerDesc>& samplers)
+    {
+        FullscreenPassDesc desc;
+        desc.Name = name;
+        desc.ShaderFilePath = shader;
+        desc.EntryPoint = entry;
+        desc.ColorTargetFormats = formats;
+        desc.RootConstantBufferCount = cbCount;
+        desc.SRVCount = srvCount;
+        desc.Samplers = samplers;
+        return m_passes[static_cast<uint32_t>(index)].Initialize(
+            *m_device, *m_compiler, fullscreenVS, desc);
+    };
+
+    const std::vector<RHI::RHIStaticSamplerDesc> linearSampler = {
+        FullscreenPass::MakeSampler(0)
+    };
+    const std::vector<RHI::RHIStaticSamplerDesc> pbrSamplers = {
+        FullscreenPass::MakeSampler(0),
+        FullscreenPass::MakeSampler(1, true),
+        FullscreenPass::MakeSampler(2),
+        FullscreenPass::MakeSampler(3, false, true)
+    };
+
+    if (!setupPass(PassIndex::SSAORaw, "SSAORaw", AETHER_SSAO_SHADER_PATH,
+            "SSAORawPS", { ldrFormat }, 1, 3, linearSampler) ||
+        !setupPass(PassIndex::SSAOBlur, "SSAOBlur", AETHER_SSAO_SHADER_PATH,
+            "SSAOBlurPS", { ldrFormat }, 1, 3, linearSampler) ||
+        !setupPass(PassIndex::DeferredLighting, "DeferredLighting",
+            AETHER_DEFERRED_LIGHTING_SHADER_PATH, "DeferredLightingPS",
+            { hdrFormat }, 4, 13, pbrSamplers) ||
+        !setupPass(PassIndex::BloomBright, "BloomBright",
+            AETHER_BLOOM_SHADER_PATH, "BloomBrightPS",
+            { hdrFormat }, 1, 1, linearSampler) ||
+        !setupPass(PassIndex::BloomBlurH, "BloomBlurH",
+            AETHER_BLOOM_SHADER_PATH, "BloomBlurHPS",
+            { hdrFormat }, 1, 1, linearSampler) ||
+        !setupPass(PassIndex::BloomBlurV, "BloomBlurV",
+            AETHER_BLOOM_SHADER_PATH, "BloomBlurVPS",
+            { hdrFormat }, 1, 1, linearSampler) ||
+        !setupPass(PassIndex::TAAResolve, "TAAResolve",
+            AETHER_TAA_SHADER_PATH, "TAAResolvePS",
+            { hdrFormat }, 1, 4, linearSampler) ||
+        !setupPass(PassIndex::PostFinal, "PostFinal",
+            AETHER_POST_FINAL_SHADER_PATH, "PostFinalPS",
+            { m_context->GetSwapChain()->GetFormat() }, 1, 2, linearSampler))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize Stage 7 fullscreen passes");
+        return false;
+    }
+
+    for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
+    {
+        for (uint32_t i = 0; i < kPassCount; ++i)
+        {
+            RHI::RHIDescriptorHeapDesc heapDesc{};
+            heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
+            heapDesc.Capacity = kSRVHeapCapacity;
+            heapDesc.ShaderVisible = true;
+            m_passSRVHeaps[frame][i] = m_device->CreateDescriptorHeap(heapDesc);
+            if (!m_passSRVHeaps[frame][i])
+            {
+                return false;
+            }
+        }
+    }
+    (void)pbrShader;
+    return true;
+}
+
+bool ModernPipeline::EnsureSize(
+    uint32_t width, uint32_t height, const float clearColor[4])
+{
+    if (!m_device || width == 0 || height == 0)
+    {
+        return false;
+    }
+    const bool sameClear = !clearColor ||
+        (m_hasClearColor && std::memcmp(m_clearColor.data(), clearColor,
+                                        sizeof(m_clearColor)) == 0);
+    if (clearColor)
+    {
+        std::memcpy(m_clearColor.data(), clearColor, sizeof(m_clearColor));
+        m_hasClearColor = true;
+    }
+    if (m_width == width && m_height == height && m_rtvHeap && sameClear)
+    {
+        return true;
+    }
+    if (m_context && m_context->IsInitialized())
+    {
+        m_context->WaitForGPU();
+    }
+
+    m_rtvHeap.reset();
+    m_depthDSVHeap.reset();
+    m_depth.reset();
+    m_hdr.reset();
+    for (auto& texture : m_gbuffer) texture.reset();
+    m_ssaoRaw.reset();
+    m_ssaoBlur.reset();
+    m_bloomA.reset();
+    m_bloomB.reset();
+    for (auto& texture : m_history) texture.reset();
+
+    RHI::RHIDescriptorHeapDesc rtvDesc{};
+    rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
+    rtvDesc.Capacity = 10;
+    m_rtvHeap = m_device->CreateDescriptorHeap(rtvDesc);
+    RHI::RHIDescriptorHeapDesc dsvDesc{};
+    dsvDesc.Type = RHI::RHIDescriptorHeapType::DSV;
+    dsvDesc.Capacity = 1;
+    m_depthDSVHeap = m_device->CreateDescriptorHeap(dsvDesc);
+    if (!m_rtvHeap || !m_depthDSVHeap)
+    {
+        return false;
+    }
+
+    RHI::RHITextureDesc depthDesc{};
+    depthDesc.Width = width;
+    depthDesc.Height = height;
+    depthDesc.Format = RHI::RHIFormat::D32_FLOAT;
+    depthDesc.Usage = RHI::RHITextureUsage::DepthStencil |
+                      RHI::RHITextureUsage::ShaderResource;
+    depthDesc.InitialState = RHI::RHIResourceState::DepthWrite;
+    depthDesc.Typeless = true;
+    depthDesc.DebugName = "Stage7Depth";
+    m_depth = m_device->CreateTexture(depthDesc);
+    if (!m_depth || !m_depthDSVHeap->CreateDepthStencilView(*m_depth, 0).Valid)
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create Stage 7 depth buffer");
+        return false;
+    }
+
+    // Forward geometry clears HDR directly before the graph runs; deferred
+    // lighting writes it inside the graph. RenderTarget works for both paths,
+    // and the graph restores this state at the end of every frame.
+    RHI::RHITextureDesc hdrDesc = MakeColorDesc(
+        width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage7HDR");
+    hdrDesc.InitialState = RHI::RHIResourceState::RenderTarget;
+    if (m_hasClearColor)
+    {
+        hdrDesc.ClearColor = m_clearColor;
+    }
+    m_hdr = m_device->CreateTexture(hdrDesc);
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        RHI::RHITextureDesc desc = MakeColorDesc(
+            width, height, RHI::RHIFormat::R16G16B16A16_FLOAT,
+            i == 0 ? "Stage7GBufferAlbedoMetallic" :
+            i == 1 ? "Stage7GBufferNormalRoughness" : "Stage7GBufferEmissiveAO");
+        // Deferred geometry writes the GBuffer before the graph runs; the graph
+        // restores this state at the end of every frame.
+        desc.InitialState = RHI::RHIResourceState::RenderTarget;
+        desc.ClearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
+        m_gbuffer[i] = m_device->CreateTexture(desc);
+    }
+    m_ssaoRaw = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R8G8B8A8_UNORM, "Stage7SSAORaw"));
+    m_ssaoBlur = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R8G8B8A8_UNORM, "Stage7SSAOBlur"));
+    const uint32_t bloomWidth = std::max(1u, width / 2u);
+    const uint32_t bloomHeight = std::max(1u, height / 2u);
+    m_bloomA = m_device->CreateTexture(MakeColorDesc(
+        bloomWidth, bloomHeight, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage7BloomA"));
+    m_bloomB = m_device->CreateTexture(MakeColorDesc(
+        bloomWidth, bloomHeight, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage7BloomB"));
+    for (uint32_t i = 0; i < 2; ++i)
+    {
+        m_history[i] = m_device->CreateTexture(MakeColorDesc(
+            width, height, RHI::RHIFormat::R16G16B16A16_FLOAT,
+            i == 0 ? "Stage7TAAHistory0" : "Stage7TAAHistory1"));
+    }
+
+    const bool allValid = m_hdr && m_ssaoRaw && m_ssaoBlur &&
+        m_bloomA && m_bloomB && m_history[0] && m_history[1] &&
+        m_gbuffer[0] && m_gbuffer[1] && m_gbuffer[2] &&
+        m_rtvHeap->CreateRenderTargetView(*m_gbuffer[0], 0).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_gbuffer[1], 1).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_gbuffer[2], 2).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_hdr, 3).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_ssaoRaw, 4).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_ssaoBlur, 5).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_bloomA, 6).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_bloomB, 7).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_history[0], 8).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_history[1], 9).Valid;
+    if (!allValid)
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to create Stage 7 render targets (",
+            width, "x", height, ")");
+        EnsureSize(0, 0);
+        return false;
+    }
+    m_width = width;
+    m_height = height;
+    m_historyIndex = 0;
+    m_prevViewProjection = Math::Matrix4x4::Identity();
+    return true;
+}
+
+void ModernPipeline::SetConfig(const Stage7Config& config)
+{
+    if (m_context && m_context->IsInitialized())
+    {
+        m_context->WaitForGPU();
+    }
+    m_config = config;
+    if (!IsActive())
+    {
+        m_frameIndex = 0;
+        m_historyIndex = 0;
+    }
+}
+
+void ModernPipeline::Shutdown()
+{
+    m_graph.Clear();
+    m_defaultPBRConstants.reset();
+    for (auto& pass : m_passes) pass.Shutdown();
+    m_postConstants.clear();
+    for (auto& frameHeaps : m_passSRVHeaps)
+    {
+        for (auto& heap : frameHeaps) heap.reset();
+    }
+    m_rtvHeap.reset();
+    m_depthDSVHeap.reset();
+    m_depth.reset();
+    m_hdr.reset();
+    for (auto& texture : m_gbuffer) texture.reset();
+    m_ssaoRaw.reset();
+    m_ssaoBlur.reset();
+    m_bloomA.reset();
+    m_bloomB.reset();
+    for (auto& texture : m_history) texture.reset();
+    m_hdrPBRPipelines.clear();
+    m_hdrBasicPipelines.clear();
+    m_hdrSkyboxPipeline.reset();
+    m_gbufferPipeline.reset();
+    m_gbufferRootSignature.reset();
+    m_gbufferVS.clear();
+    m_gbufferPS.clear();
+    m_width = 0;
+    m_height = 0;
+    m_frameIndex = 0;
+    m_historyIndex = 0;
+    m_prevViewProjection = Math::Matrix4x4::Identity();
+    m_previousBloomIntensity = 0.0f;
+    m_currentJitter = { 0.0f, 0.0f };
+    m_device = nullptr;
+    m_context = nullptr;
+    m_compiler = nullptr;
+    m_renderer = nullptr;
+    m_initialized = false;
+}
+
+void ModernPipeline::UpdateJitter(uint32_t width, uint32_t height)
+{
+    if (m_config.TAAEnabled)
+    {
+        // Halton(2,3) centered in [-0.5, 0.5] pixel, expressed in NDC.
+        const float jx = (Halton((m_frameIndex % 16u) + 1u, 2u) - 0.5f) * 2.0f /
+                         static_cast<float>(std::max(1u, width));
+        const float jy = (Halton((m_frameIndex % 16u) + 1u, 3u) - 0.5f) * 2.0f /
+                         static_cast<float>(std::max(1u, height));
+        m_currentJitter = { jx, jy };
+    }
+    else
+    {
+        m_currentJitter = { 0.0f, 0.0f };
+    }
+}
+
+void ModernPipeline::WritePostConstants(
+    uint32_t frameIndex, const Camera& jitteredCamera, const float clearColor[4])
+{
+    if (frameIndex >= m_postConstants.size())
+    {
+        return;
+    }
+    const float width = static_cast<float>(std::max(1u, m_width));
+    const float height = static_cast<float>(std::max(1u, m_height));
+    const bool bloom = m_config.BloomEnabled;
+    const bool ssao = m_config.SSAOEnabled && m_config.DeferredEnabled;
+    const bool taa = m_config.TAAEnabled;
+
+    PostConstants constants{};
+    constants.InvViewProjection = jitteredCamera.GetViewProjectionMatrix().Invert();
+    constants.PrevViewProjection = m_prevViewProjection;
+    constants.ViewProjection = jitteredCamera.GetViewProjectionMatrix();
+    constants.View = jitteredCamera.GetViewMatrix();
+    constants.CameraPosition = Math::Vector4(jitteredCamera.Position, 1.0f);
+    constants.Params0 = { width, height, 1.0f / width, 1.0f / height };
+    constants.Params1 = {
+        m_config.Exposure,
+        bloom ? m_config.BloomIntensity : 0.0f,
+        m_config.BloomThreshold,
+        m_config.BloomScale
+    };
+    constants.Params2 = {
+        m_config.ToneMappingEnabled ? static_cast<float>(m_config.ToneMappingMode + 1u) : 0.0f,
+        m_config.ColorGradingEnabled ? 1.0f : 0.0f,
+        m_config.Contrast,
+        m_config.Saturation
+    };
+    constants.Params3 = {
+        m_config.Temperature, m_config.Tint, m_config.Vignette, m_config.Gamma
+    };
+    constants.Params4 = {
+        taa ? 1.0f : 0.0f, m_currentJitter.X, m_currentJitter.Y, m_config.TAABlend
+    };
+    constants.Params5 = {
+        ssao ? 1.0f : 0.0f, m_config.SSAORadius, m_config.SSAOStrength, m_config.SSAOBias
+    };
+    constants.Params6 = { static_cast<float>(m_frameIndex), 0.0f, 0.0f, 0.0f };
+    constants.Params7 = {
+        clearColor[0], clearColor[1], clearColor[2], clearColor[3]
+    };
+
+    void* mapped = m_postConstants[frameIndex]->Map();
+    if (mapped)
+    {
+        std::memcpy(mapped, &constants, sizeof(constants));
+        m_postConstants[frameIndex]->Unmap();
+    }
+    m_previousBloomIntensity = bloom ? m_config.BloomIntensity : 0.0f;
+}
+
+void ModernPipeline::BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::DeferredLighting);
+    Renderer& r = *m_renderer;
+    const bool iblActive = r.m_iblIntensity > 0.001f &&
+                           r.m_environmentMap && r.m_iblMap.HasGenerated();
+    const bool shadowActive = r.m_shadowsEnabled && r.m_shadowMap.IsInitialized();
+    const bool cascadeActive =
+        r.m_cascadeShadowsEnabled && r.m_cascadeShadowMap.IsInitialized();
+    const bool pointShadowActive =
+        r.m_pointLightShadowsEnabled && r.m_pointLightShadowMap.IsInitialized() &&
+        r.m_pointShadowFrame.Count > 0u;
+    const bool contactActive =
+        r.m_contactShadowsEnabled && r.m_contactShadow.HasDepthBuffer();
+
+    CreateSRV(heap, 0, r.m_whiteTexture->GetTexture());
+    CreateSRV(heap, 1, iblActive ? r.m_iblMap.GetIrradianceTexture()
+                                 : r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(heap, 2, iblActive ? r.m_iblMap.GetPrefilteredTexture()
+                                 : r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(heap, 3, r.m_brdfLUT.GetTexture());
+    CreateSRV(heap, 4, shadowActive ? r.m_shadowMap.GetTexture()
+                                    : r.m_whiteTexture->GetTexture());
+    CreateSRV(heap, 5, cascadeActive ? r.m_cascadeShadowMap.GetTexture()
+                                     : *r.m_fallbackCascadeTexture);
+    CreateSRV(heap, 6, pointShadowActive ? r.m_pointLightShadowMap.GetTexture()
+                                         : *r.m_fallbackPointShadowTexture);
+    CreateSRV(heap, 7, contactActive ? r.m_contactShadow.GetTexture()
+                                     : r.m_whiteTexture->GetTexture());
+    CreateSRV(heap, 8, *m_gbuffer[0]);
+    CreateSRV(heap, 9, *m_gbuffer[1]);
+    CreateSRV(heap, 10, *m_gbuffer[2]);
+    CreateSRV(heap, 11, *m_depth);
+    CreateSRV(heap, 12, ssaoActive ? *m_ssaoBlur : r.m_whiteTexture->GetTexture());
+}
+
+void ModernPipeline::BindSSAORawSRVs(uint32_t frameIndex)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::SSAORaw);
+    CreateSRV(heap, 0, *m_gbuffer[1]);
+    CreateSRV(heap, 1, *m_depth);
+    CreateSRV(heap, 2, m_renderer->m_whiteTexture->GetTexture());
+}
+
+void ModernPipeline::BindSSAOBlurSRVs(uint32_t frameIndex)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::SSAOBlur);
+    CreateSRV(heap, 0, *m_ssaoRaw);
+    CreateSRV(heap, 1, *m_depth);
+    CreateSRV(heap, 2, m_renderer->m_whiteTexture->GetTexture());
+}
+
+void ModernPipeline::BindBloomSRVs(uint32_t frameIndex)
+{
+    auto& bright = GetPassSRVHeap(frameIndex, PassIndex::BloomBright);
+    auto& blurH = GetPassSRVHeap(frameIndex, PassIndex::BloomBlurH);
+    auto& blurV = GetPassSRVHeap(frameIndex, PassIndex::BloomBlurV);
+    CreateSRV(bright, 0, *m_hdr);
+    CreateSRV(blurH, 0, *m_bloomA);
+    CreateSRV(blurV, 0, *m_bloomB);
+}
+
+void ModernPipeline::BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::TAAResolve);
+    CreateSRV(heap, 0, *m_hdr);
+    CreateSRV(heap, 1, m_config.BloomEnabled
+        ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture());
+    CreateSRV(heap, 2, *m_history[prevHistoryIndex]);
+    CreateSRV(heap, 3, *m_depth);
+}
+
+void ModernPipeline::BindFinalSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source,
+    const RHI::RHITexture& bloom, float bloomIntensity)
+{
+    (void)bloomIntensity;
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::PostFinal);
+    CreateSRV(heap, 0, source);
+    CreateSRV(heap, 1, bloom);
+}
+
+void ModernPipeline::DrawDeferredGeometry(
+    RHI::RHICommandList& commandList,
+    uint32_t frameIndex,
+    const Camera& jitteredCamera,
+    const std::vector<RenderItem>& items)
+{
+    Renderer& r = *m_renderer;
+    const float zeroClear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        commandList.ClearRenderTarget(m_rtvHeap->GetCPUHandle(i), zeroClear);
+    }
+    commandList.ClearDepthStencil(m_depthDSVHeap->GetCPUHandle(0), 1.0f);
+    std::vector<RHI::RHIDescriptorHandle> rtvs = {
+        m_rtvHeap->GetCPUHandle(0),
+        m_rtvHeap->GetCPUHandle(1),
+        m_rtvHeap->GetCPUHandle(2)
+    };
+    commandList.SetRenderTargets(rtvs, m_depthDSVHeap->GetCPUHandle(0));
+    commandList.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                            static_cast<float>(m_height));
+    commandList.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                               static_cast<int32_t>(m_height));
+    if (frameIndex >= r.m_frameConstantBuffers.size() ||
+        frameIndex >= r.m_pbrTextureHeaps.size())
+    {
+        return;
+    }
+    r.WriteFrameConstants(frameIndex, jitteredCamera, r.m_lastLightDirection,
+                          r.m_lastLightColor, r.m_lastAmbientLight, r.m_lastLocalLights);
+
+    commandList.SetRootSignature(*m_gbufferRootSignature);
+    commandList.SetPipelineState(*m_gbufferPipeline);
+    commandList.SetGraphicsRootConstantBuffer(
+        BasicMaterial::kFrameConstantsParameter, *r.m_frameConstantBuffers[frameIndex]);
+    auto& textureHeap = *r.m_pbrTextureHeaps[frameIndex];
+    const RHI::RHITexture& normalTexture = r.m_defaultNormalTexture->GetTexture();
+    const RHI::RHITexture& flatWhite = r.m_whiteTexture->GetTexture();
+    CreateSRV(textureHeap, 0, normalTexture);
+    CreateSRV(textureHeap, 1, r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(textureHeap, 2, r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(textureHeap, 3, r.m_brdfLUT.GetTexture());
+    CreateSRV(textureHeap, 4, flatWhite);
+    CreateSRV(textureHeap, 5, *r.m_fallbackCascadeTexture);
+    CreateSRV(textureHeap, 6, *r.m_fallbackPointShadowTexture);
+    CreateSRV(textureHeap, 7, flatWhite);
+    commandList.SetDescriptorHeap(textureHeap);
+    for (uint32_t param = PBRMaterial::kNormalTextureParameter;
+         param <= PBRMaterial::kContactShadowTextureParameter; ++param)
+    {
+        commandList.SetGraphicsRootDescriptorTable(
+            param, textureHeap, param - PBRMaterial::kNormalTextureParameter);
+    }
+
+    const Mesh* boundMesh = nullptr;
+    for (uint32_t i = 0; i < items.size() && i < Renderer::kMaxRenderItems; ++i)
+    {
+        const RenderItem& item = items[i];
+        if (!item.Mesh || !item.Mesh->IsInitialized())
+        {
+            continue;
+        }
+        if (item.PBR && item.PBR->IsInitialized() && item.PBR->HasNormalMap() &&
+            item.PBR->GetNormalTexture())
+        {
+            CreateSRV(textureHeap, 0, item.PBR->GetNormalTexture()->GetTexture());
+        }
+        else
+        {
+            CreateSRV(textureHeap, 0, normalTexture);
+        }
+        commandList.SetGraphicsRootConstantBuffer(
+            PBRMaterial::kMaterialConstantsParameter,
+            item.PBR && item.PBR->IsInitialized()
+                ? item.PBR->GetMaterialConstantsBuffer()
+                : *m_defaultPBRConstants);
+        if (item.Mesh != boundMesh)
+        {
+            commandList.SetVertexBuffer(0, item.Mesh->GetVertexBuffer());
+            commandList.SetIndexBuffer(
+                item.Mesh->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
+            boundMesh = item.Mesh;
+        }
+        r.WriteObjectConstants(frameIndex, i, item);
+        commandList.SetGraphicsRootConstantBuffer(
+            BasicMaterial::kObjectConstantsParameter,
+            *r.m_objectConstantBuffers[frameIndex * Renderer::kMaxRenderItems + i]);
+        commandList.DrawIndexed(item.Mesh->GetIndexCount());
+    }
+}
+
+void ModernPipeline::DrawForwardGeometry(
+    RHI::RHICommandList& commandList,
+    uint32_t frameIndex,
+    const Camera& jitteredCamera,
+    const std::vector<RenderItem>& items,
+    const float clearColor[4])
+{
+    Renderer& r = *m_renderer;
+    const RHI::RHIFormat hdrFormat = RHI::RHIFormat::R16G16B16A16_FLOAT;
+    commandList.ClearRenderTarget(m_rtvHeap->GetCPUHandle(3), clearColor);
+    commandList.ClearDepthStencil(m_depthDSVHeap->GetCPUHandle(0), 1.0f);
+    commandList.SetRenderTarget(
+        m_rtvHeap->GetCPUHandle(3), m_depthDSVHeap->GetCPUHandle(0));
+    commandList.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                            static_cast<float>(m_height));
+    commandList.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                               static_cast<int32_t>(m_height));
+
+    if (r.m_environmentMap && r.m_environmentMap->IsInitialized() &&
+        r.m_skyboxMaterial.IsInitialized() && r.m_cube.IsInitialized() &&
+        !m_hdrSkyboxPipeline)
+    {
+        m_hdrSkyboxPipeline = r.m_skyboxMaterial.CreatePipelineForFormat(
+            *m_device, hdrFormat, RHI::RHIFormat::D32_FLOAT);
+    }
+
+    r.WriteFrameConstants(frameIndex, jitteredCamera, r.m_lastLightDirection,
+                          r.m_lastLightColor, r.m_lastAmbientLight, r.m_lastLocalLights);
+
+    const auto getHDRPipeline = [this, &r, hdrFormat](const RenderItem& item)
+        -> RHI::RHIPipelineState*
+    {
+        if (item.PBR && item.PBR->IsInitialized())
+        {
+            auto it = m_hdrPBRPipelines.find(item.PBR);
+            if (it == m_hdrPBRPipelines.end())
+            {
+                auto pipeline = item.PBR->CreatePipelineForFormat(
+                    *m_device, hdrFormat, RHI::RHIFormat::D32_FLOAT);
+                it = m_hdrPBRPipelines.emplace(item.PBR, std::move(pipeline)).first;
+            }
+            return it->second.get();
+        }
+        const BasicMaterial* material =
+            (item.Material && item.Material->IsInitialized())
+                ? item.Material : &r.m_defaultMaterial;
+        auto it = m_hdrBasicPipelines.find(material);
+        if (it == m_hdrBasicPipelines.end())
+        {
+            auto pipeline = material->CreatePipelineForFormat(
+                *m_device, hdrFormat, RHI::RHIFormat::D32_FLOAT);
+            it = m_hdrBasicPipelines.emplace(material, std::move(pipeline)).first;
+        }
+        return it->second.get();
+    };
+
+    r.Render(commandList, jitteredCamera, items, r.m_lastLightDirection,
+             r.m_lastLightColor, r.m_lastAmbientLight, r.m_lastLocalLights,
+             getHDRPipeline, m_hdrSkyboxPipeline.get());
+}
+
+void ModernPipeline::DrawGeometry(
+    RHI::RHICommandList& commandList,
+    uint32_t frameIndex,
+    const Camera& jitteredCamera,
+    const std::vector<RenderItem>& items,
+    const float clearColor[4])
+{
+    if (m_config.DeferredEnabled)
+    {
+        DrawDeferredGeometry(commandList, frameIndex, jitteredCamera, items);
+    }
+    else
+    {
+        DrawForwardGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
+    }
+}
+
+void ModernPipeline::Render(
+    RHI::RHICommandList& commandList,
+    uint32_t frameIndex,
+    RHI::RHIDescriptorHandle displayRTV,
+    const Camera& camera,
+    const std::vector<RenderItem>& items,
+    const float clearColor[4],
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight,
+    const std::vector<Light>& localLights)
+{
+    if (!IsActive() || !m_initialized)
+    {
+        return;
+    }
+    const uint32_t width = m_width;
+    const uint32_t height = m_height;
+    if (width == 0 || height == 0 || frameIndex >= m_postConstants.size())
+    {
+        return;
+    }
+    if (!m_hasClearColor ||
+        std::memcmp(m_clearColor.data(), clearColor, sizeof(m_clearColor)) != 0)
+    {
+        if (!EnsureSize(width, height, clearColor))
+        {
+            return;
+        }
+    }
+
+    Renderer& r = *m_renderer;
+    r.m_lastLightDirection = lightDirection;
+    r.m_lastLightColor = lightColor;
+    r.m_lastAmbientLight = ambientLight;
+    r.m_lastLocalLights = localLights;
+
+    UpdateJitter(width, height);
+    Camera jitteredCamera = camera;
+    jitteredCamera.Jitter = m_currentJitter;
+
+    WritePostConstants(frameIndex, jitteredCamera, clearColor);
+    DrawGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
+
+    const bool deferred = m_config.DeferredEnabled;
+    const bool ssao = m_config.SSAOEnabled && deferred;
+    const bool bloom = m_config.BloomEnabled;
+    const bool taa = m_config.TAAEnabled;
+    const uint32_t prevHistoryIndex = m_historyIndex;
+    const uint32_t currentHistoryIndex = 1u - prevHistoryIndex;
+
+    m_graph.Clear();
+    const auto addResource = [this](const char* name, RHI::RHITexture& texture,
+        RHI::RHIResourceState initial, RHI::RHIResourceState read =
+            RHI::RHIResourceState::ShaderResource)
+    {
+        RenderGraphResource resource;
+        resource.Name = name;
+        resource.Resource = &texture;
+        resource.InitialState = initial;
+        resource.ReadState = read;
+        m_graph.AddResource(resource);
+    };
+
+    addResource("HDR", *m_hdr, RHI::RHIResourceState::RenderTarget);
+    addResource("GBuffer0", *m_gbuffer[0], deferred
+        ? RHI::RHIResourceState::RenderTarget : RHI::RHIResourceState::ShaderResource);
+    addResource("GBuffer1", *m_gbuffer[1], deferred
+        ? RHI::RHIResourceState::RenderTarget : RHI::RHIResourceState::ShaderResource);
+    addResource("GBuffer2", *m_gbuffer[2], deferred
+        ? RHI::RHIResourceState::RenderTarget : RHI::RHIResourceState::ShaderResource);
+    addResource("Depth", *m_depth, RHI::RHIResourceState::DepthWrite);
+    addResource("SSAORaw", *m_ssaoRaw, RHI::RHIResourceState::ShaderResource);
+    addResource("SSAOBlur", *m_ssaoBlur, RHI::RHIResourceState::ShaderResource);
+    addResource("BloomA", *m_bloomA, RHI::RHIResourceState::ShaderResource);
+    addResource("BloomB", *m_bloomB, RHI::RHIResourceState::ShaderResource);
+    addResource("History0", *m_history[0], RHI::RHIResourceState::ShaderResource);
+    addResource("History1", *m_history[1], RHI::RHIResourceState::ShaderResource);
+
+    const auto addPass = [this](const char* name,
+        std::vector<std::string> reads, std::vector<std::string> writes,
+        std::function<void(RHI::RHICommandList&)> execute)
+    {
+        RenderGraphPass pass;
+        pass.Name = name;
+        pass.Reads = std::move(reads);
+        pass.Writes = std::move(writes);
+        pass.Execute = std::move(execute);
+        m_graph.AddPass(pass);
+    };
+
+    const RHI::RHIBuffer* postCB = m_postConstants[frameIndex].get();
+    const RHI::RHIBuffer* frameCB = r.m_frameConstantBuffers[frameIndex].get();
+
+    if (ssao)
+    {
+        addPass("SSAORaw", { "GBuffer1", "Depth" }, { "SSAORaw" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                BindSSAORawSRVs(frameIndex);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(4));
+                m_passes[static_cast<uint32_t>(PassIndex::SSAORaw)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::SSAORaw), 0);
+            });
+        addPass("SSAOBlur", { "SSAORaw", "Depth" }, { "SSAOBlur" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                BindSSAOBlurSRVs(frameIndex);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(5));
+                m_passes[static_cast<uint32_t>(PassIndex::SSAOBlur)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::SSAOBlur), 0);
+            });
+    }
+
+    if (deferred)
+    {
+        std::vector<std::string> reads = {
+            "GBuffer0", "GBuffer1", "GBuffer2", "Depth"
+        };
+        if (ssao) reads.push_back("SSAOBlur");
+        addPass("DeferredLighting", std::move(reads), { "HDR" },
+            [this, postCB, frameCB, ssao, frameIndex](RHI::RHICommandList& list)
+            {
+                BindDeferredLightingSRVs(frameIndex, ssao);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(3));
+                std::vector<RHI::RHIBuffer*> cbs = {
+                    const_cast<RHI::RHIBuffer*>(frameCB),
+                    const_cast<RHI::RHIBuffer*>(postCB),
+                    const_cast<RHI::RHIBuffer*>(postCB),
+                    const_cast<RHI::RHIBuffer*>(postCB)
+                };
+                m_passes[static_cast<uint32_t>(PassIndex::DeferredLighting)].Draw(
+                    list, cbs,
+                    GetPassSRVHeap(frameIndex, PassIndex::DeferredLighting), 0);
+            });
+    }
+
+    if (bloom)
+    {
+        BindBloomSRVs(frameIndex);
+        addPass("BloomBright", { "HDR" }, { "BloomA" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(6));
+                m_passes[static_cast<uint32_t>(PassIndex::BloomBright)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::BloomBright), 0);
+            });
+        addPass("BloomBlurH", { "BloomA" }, { "BloomB" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(7));
+                m_passes[static_cast<uint32_t>(PassIndex::BloomBlurH)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::BloomBlurH), 0);
+            });
+        addPass("BloomBlurV", { "BloomB" }, { "BloomA" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(6));
+                m_passes[static_cast<uint32_t>(PassIndex::BloomBlurV)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::BloomBlurV), 0);
+            });
+    }
+
+    const std::string finalSource = taa
+        ? (currentHistoryIndex == 0 ? "History0" : "History1") : "HDR";
+    if (taa)
+    {
+        const std::string prevSource = prevHistoryIndex == 0 ? "History0" : "History1";
+        BindTAASRVs(frameIndex, prevHistoryIndex);
+        std::vector<std::string> reads = { "HDR", prevSource, "Depth" };
+        if (bloom) reads.push_back("BloomA");
+        addPass("TAAResolve", std::move(reads), { finalSource },
+            [this, postCB, currentHistoryIndex, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(
+                    currentHistoryIndex == 0 ? 8 : 9));
+                m_passes[static_cast<uint32_t>(PassIndex::TAAResolve)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::TAAResolve), 0);
+            });
+    }
+
+    // Restore the display viewport/scissor before the final target draw.
+    const auto finalExecute = [this, postCB, displayRTV, taa, bloom,
+                               currentHistoryIndex, frameIndex](
+        RHI::RHICommandList& list)
+    {
+        if (taa)
+        {
+            BindFinalSRVs(frameIndex, *m_history[currentHistoryIndex],
+                          m_renderer->m_whiteTexture->GetTexture(), 0.0f);
+        }
+        else
+        {
+            BindFinalSRVs(frameIndex, *m_hdr,
+                bloom ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture(),
+                bloom ? m_config.BloomIntensity : 0.0f);
+        }
+        list.SetRenderTarget(displayRTV);
+        list.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                         static_cast<float>(m_height));
+        list.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                            static_cast<int32_t>(m_height));
+        m_passes[static_cast<uint32_t>(PassIndex::PostFinal)].Draw(
+            list, { const_cast<RHI::RHIBuffer*>(postCB) },
+            GetPassSRVHeap(frameIndex, PassIndex::PostFinal), 0);
+    };
+    std::vector<std::string> finalReads = { finalSource };
+    if (bloom && !taa) finalReads.push_back("BloomA");
+    addPass("PostFinal", std::move(finalReads), {}, finalExecute);
+
+    if (!m_graph.Compile())
+    {
+        AETHER_LOG_ERROR("RenderGraph", "Stage 7 graph compile failed: ",
+            m_graph.GetLastError());
+        return;
+    }
+    m_graph.Execute(commandList);
+
+    m_prevViewProjection = jitteredCamera.GetViewProjectionMatrix();
+    m_historyIndex = currentHistoryIndex;
+    ++m_frameIndex;
+}
+
+} // namespace Aether::Renderer

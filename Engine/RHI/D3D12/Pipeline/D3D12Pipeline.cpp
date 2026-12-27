@@ -146,9 +146,13 @@ bool D3D12RootSignature::Initialize(
 bool D3D12PipelineState::Initialize(
     ID3D12Device* device, const RHIGraphicsPipelineDesc& desc)
 {
+    // Multiple render targets override the legacy single ColorTargetFormat.
+    const bool useMRT = !desc.ColorTargetFormats.empty();
+    const RHIFormat primaryFormat = useMRT
+        ? desc.ColorTargetFormats.front() : desc.ColorTargetFormat;
     // Depth-only passes (e.g. shadow maps) have no color target and therefore
     // no pixel shader; all color-target pipelines still require one.
-    const bool depthOnly = desc.ColorTargetFormat == RHIFormat::Unknown;
+    const bool depthOnly = primaryFormat == RHIFormat::Unknown;
     if (!device || !desc.RootSignature ||
         !desc.VertexShader.Data || desc.VertexShader.SizeInBytes == 0 ||
         (!depthOnly && (!desc.PixelShader.Data || desc.PixelShader.SizeInBytes == 0)))
@@ -188,15 +192,20 @@ bool D3D12PipelineState::Initialize(
     D3D12_BLEND_DESC& blend = psoDesc.BlendState;
     blend.AlphaToCoverageEnable = FALSE;
     blend.IndependentBlendEnable = FALSE;
-    D3D12_RENDER_TARGET_BLEND_DESC& rtBlend = blend.RenderTarget[0];
-    rtBlend.BlendEnable = desc.AlphaBlendEnabled ? TRUE : FALSE;
-    rtBlend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-    rtBlend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
-    rtBlend.BlendOp = D3D12_BLEND_OP_ADD;
-    rtBlend.SrcBlendAlpha = D3D12_BLEND_ONE;
-    rtBlend.DestBlendAlpha = D3D12_BLEND_ZERO;
-    rtBlend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-    rtBlend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    const UINT renderTargetCount = depthOnly ? 0u
+        : static_cast<UINT>(useMRT ? desc.ColorTargetFormats.size() : 1u);
+    for (UINT i = 0; i < renderTargetCount; ++i)
+    {
+        D3D12_RENDER_TARGET_BLEND_DESC& rtBlend = blend.RenderTarget[i];
+        rtBlend.BlendEnable = desc.AlphaBlendEnabled ? TRUE : FALSE;
+        rtBlend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+        rtBlend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+        rtBlend.BlendOp = D3D12_BLEND_OP_ADD;
+        rtBlend.SrcBlendAlpha = D3D12_BLEND_ONE;
+        rtBlend.DestBlendAlpha = D3D12_BLEND_ZERO;
+        rtBlend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        rtBlend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    }
 
     D3D12_RASTERIZER_DESC& raster = psoDesc.RasterizerState;
     raster.FillMode = D3D12Compat::ToFillMode(desc.FillMode);
@@ -224,8 +233,13 @@ bool D3D12PipelineState::Initialize(
     psoDesc.SampleMask = 0xFFFFFFFF;
     psoDesc.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED;
     psoDesc.PrimitiveTopologyType = D3D12Compat::ToPrimitiveTopologyType(desc.Topology);
-    psoDesc.NumRenderTargets = desc.ColorTargetFormat == RHIFormat::Unknown ? 0 : 1;
-    psoDesc.RTVFormats[0] = D3D12Compat::ToDXGI(desc.ColorTargetFormat);
+    psoDesc.NumRenderTargets = renderTargetCount;
+    for (UINT i = 0; i < renderTargetCount; ++i)
+    {
+        const RHIFormat format = useMRT
+            ? desc.ColorTargetFormats[i] : desc.ColorTargetFormat;
+        psoDesc.RTVFormats[i] = D3D12Compat::ToDXGI(format);
+    }
     psoDesc.DSVFormat = D3D12Compat::ToDXGI(desc.DepthStencilFormat);
     psoDesc.SampleDesc.Count = 1;
     psoDesc.SampleDesc.Quality = 0;

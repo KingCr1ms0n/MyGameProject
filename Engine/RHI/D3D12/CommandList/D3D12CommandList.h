@@ -24,6 +24,9 @@ public:
         RHIDescriptorHandle dsv, float depth, uint8_t stencil = 0) override;
     void SetRenderTarget(
         RHIDescriptorHandle rtv, RHIDescriptorHandle dsv = {}) override;
+    void SetRenderTargets(
+        const std::vector<RHIDescriptorHandle>& rtvs,
+        RHIDescriptorHandle dsv = {}) override;
     void SetViewport(
         float x, float y, float width, float height,
         float minDepth = 0.0f, float maxDepth = 1.0f) override;

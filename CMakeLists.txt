@@ -160,11 +160,30 @@ set(AETHER_BRDFLUT_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/BRDFLUT.hlsl")
 set(AETHER_SHADOW_SHADER_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Shadow.hlsl")
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
+set(AETHER_STAGE7_SHADER_NAMES
+    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal)
+set(AETHER_STAGE7_SHADER_SRCS)
+set(AETHER_STAGE7_SHADER_OUTS)
+foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
+    list(APPEND AETHER_STAGE7_SHADER_SRCS
+        "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/${shader}.hlsl")
+    list(APPEND AETHER_STAGE7_SHADER_OUTS
+        "${CMAKE_BINARY_DIR}/Shaders/${shader}.hlsl")
+endforeach()
+
+set(AETHER_COPY_SHADER_COMMANDS)
+foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
+    list(APPEND AETHER_COPY_SHADER_COMMANDS
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/${shader}.hlsl"
+            "${CMAKE_BINARY_DIR}/Shaders/${shader}.hlsl")
+endforeach()
 
 add_custom_command(
     OUTPUT "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}"
            "${AETHER_SKYBOX_SHADER_OUT}" "${AETHER_IBL_SHADER_OUT}"
            "${AETHER_BRDFLUT_SHADER_OUT}" "${AETHER_SHADOW_SHADER_OUT}"
+           ${AETHER_STAGE7_SHADER_OUTS}
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/Shaders"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${AETHER_BASIC_SHADER_SRC}" "${AETHER_BASIC_SHADER_OUT}"
@@ -178,18 +197,24 @@ add_custom_command(
         "${AETHER_BRDFLUT_SHADER_SRC}" "${AETHER_BRDFLUT_SHADER_OUT}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${AETHER_SHADOW_SHADER_SRC}" "${AETHER_SHADOW_SHADER_OUT}"
+    ${AETHER_COPY_SHADER_COMMANDS}
     DEPENDS "${AETHER_BASIC_SHADER_SRC}" "${AETHER_PBR_SHADER_SRC}"
             "${AETHER_SKYBOX_SHADER_SRC}" "${AETHER_IBL_SHADER_SRC}"
             "${AETHER_BRDFLUT_SHADER_SRC}" "${AETHER_SHADOW_SHADER_SRC}"
+            ${AETHER_STAGE7_SHADER_SRCS}
     COMMENT "Copying engine shaders into build directory"
 )
 add_custom_target(AetherEngineShaders
     DEPENDS "${AETHER_BASIC_SHADER_OUT}" "${AETHER_PBR_SHADER_OUT}"
             "${AETHER_SKYBOX_SHADER_OUT}" "${AETHER_IBL_SHADER_OUT}"
-            "${AETHER_BRDFLUT_SHADER_OUT}" "${AETHER_SHADOW_SHADER_OUT}")
+            "${AETHER_BRDFLUT_SHADER_OUT}" "${AETHER_SHADOW_SHADER_OUT}"
+            ${AETHER_STAGE7_SHADER_OUTS})
 
 add_library(AetherRenderer STATIC
     Engine/Renderer/Shader/ShaderCompiler.cpp
+    Engine/Renderer/Graph/RenderGraph.cpp
+    Engine/Renderer/PostProcess/FullscreenPass.cpp
+    Engine/Renderer/PostProcess/ModernPipeline.cpp
     Engine/Renderer/Geometry/Mesh.cpp
     Engine/Renderer/Lighting/Light.h
     Engine/Renderer/Material/BasicMaterial.cpp
@@ -231,6 +256,13 @@ target_compile_definitions(AetherRenderer
         AETHER_IBL_SHADER_PATH="${AETHER_IBL_SHADER_OUT}"
         AETHER_BRDFLUT_SHADER_PATH="${AETHER_BRDFLUT_SHADER_OUT}"
         AETHER_SHADOW_SHADER_PATH="${AETHER_SHADOW_SHADER_OUT}"
+        AETHER_FULLSCREEN_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Fullscreen.hlsl"
+        AETHER_GBUFFER_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GBuffer.hlsl"
+        AETHER_DEFERRED_LIGHTING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/DeferredLighting.hlsl"
+        AETHER_SSAO_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/SSAO.hlsl"
+        AETHER_BLOOM_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Bloom.hlsl"
+        AETHER_TAA_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/TAAResolve.hlsl"
+        AETHER_POST_FINAL_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/PostFinal.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -366,12 +398,15 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/MathTests.cpp
         Tests/UnitTests/SceneTests.cpp
         Tests/UnitTests/Stage6SceneTests.cpp
+        Tests/UnitTests/Stage7RenderGraphTests.cpp
     )
 
     target_link_libraries(AetherUnitTests
         PRIVATE
             AetherCore
             AetherPlatform
+            AetherRHI
+            AetherRenderer
             AetherResource
             AetherScene
             GTest::gtest_main
@@ -391,6 +426,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/PointLightShadowTest.cpp
         Tests/IntegrationTests/ContactShadowTest.cpp
         Tests/IntegrationTests/Stage6SceneIntegrationTest.cpp
+        Tests/IntegrationTests/Stage7ModernPipelineTest.cpp
     )
 
     target_link_libraries(AetherIntegrationTests
