@@ -132,7 +132,7 @@ protected:
         stage7Config.ToneMappingMode = 1; // ACES filmic
         stage7Config.Exposure = 0.88f;
         stage7Config.ColorGradingEnabled = true;
-        stage7Config.Contrast = 1.14f;
+        stage7Config.Contrast = 1.18f;
         stage7Config.Saturation = 1.18f;
         stage7Config.Temperature = 0.12f;
         stage7Config.Gamma = 2.2f;
@@ -143,7 +143,7 @@ protected:
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
         skyParams.SunDirection = { 0.45f, 0.62f, -0.64f };
-        skyParams.SkyIntensity = 0.85f;
+        skyParams.SkyIntensity = 0.58f;
         skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =
             Aether::Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);

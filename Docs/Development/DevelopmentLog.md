@@ -184,6 +184,6 @@
 
 ## 2026-12-27 — Demo 视觉调优：sRGB Gamma 编码与高对比庄园纹理
 
-- **灰暗根因**：`Stage7Config::Gamma` 默认 1.0，而 Narkowicz ACES 色调映射输出的是线性显示值，未做 sRGB OETF 编码，导致整体画面明显偏暗偏灰；同时 `SkyIntensity` 偏高、SSAO 0.8 与环境 IBL 压制了方向光的明暗层次。修复为默认 `Gamma = 2.2f`（`ModernPipeline.h`），Editor/Runtime 调整为 `Exposure = 0.88`、`Contrast = 1.14`、`Saturation = 1.18`、`Temperature = 0.12`、`SSAOStrength = 0.65`、`BloomIntensity = 0.25`，天空 `SkyIntensity = 0.85` / `SunIntensity = 8.0`，SunLight 暖色增强至 `7.80`。
+- **灰暗根因**：`Stage7Config::Gamma` 默认 1.0，而 Narkowicz ACES 色调映射输出的是线性显示值，未做 sRGB OETF 编码，导致整体画面明显偏暗偏灰；同时 `SkyIntensity` 偏高、SSAO 0.8 与环境 IBL 压制了方向光的明暗层次。修复为默认 `Gamma = 2.2f`（`ModernPipeline.h`），Editor/Runtime 调整为 `Exposure = 0.88`、`Contrast = 1.18`、`Saturation = 1.18`、`Temperature = 0.12`、`SSAOStrength = 0.65`、`BloomIntensity = 0.25`，天空 `SkyIntensity = 0.58` / `SunIntensity = 8.0`，SunLight 暖色增强至 `7.80`。
 - **纹理不显根因**：`Tools/GenerateManorTextures.py` 原贴图均为近白色低对比遮罩（石墙标准差约 10/255，灰缝仅 2px），在米级 UV 平铺下几乎不可见。重写为真正的 PBR 细节贴图：加宽灰缝/瓦缝至 3px、加深灰缝与窗棂、逐块/逐瓦/逐木板色调扰动、檐口凹槽雕线、窗格天空反射斜光、草丛/碎石/树叶对比，并增强石墙与屋瓦法线凹凸；保留均值约 0.78–0.82 以匹配 `baseColorFactor`。重新生成 12 张 PNG、`ManorEstate.gltf`/`.glb` 与 `ManorEstate.scene.json`（45 实体 / 37 资产记录）。
 - **回归测试**：新增 `Stage7ModernPipeline.GammaEncodingBrightensACESDisplayOutput`，验证 Gamma 2.2 相比 1.0 显著提高显示亮度。Debug/Release `/W4` 零警告、`ctest` 112/112、12 组持续渲染冒烟 12/12 通过；Demo 实际画面石块、屋瓦、檐口与窗格纹理清晰可见，光照与天空层次明显改善。
