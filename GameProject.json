@@ -63,7 +63,16 @@
     "pcssMaxPenumbraTexels": 3.5,
     "volumetricShafts": true,
     "volumetricShaftsShadowStrength": 0.9,
-    "volumetricShaftsBoost": 1.6
+    "volumetricShaftsBoost": 1.6,
+    "rayTracing": true,
+    "rayTracedReflection": true,
+    "rayTracedReflectionStrength": 0.6,
+    "rayTracedShadows": true,
+    "rayTracedShadowStrength": 0.75,
+    "globalIllumination": true,
+    "giStrength": 0.45,
+    "giRayCount": 2,
+    "giMaxDistance": 24.0
   },
   "physics": {
     "gravity": [ 0.0, -9.81, 0.0 ],

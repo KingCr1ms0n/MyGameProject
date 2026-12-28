@@ -211,7 +211,9 @@ int main(int argc, char* argv[])
     {
         std::cout << "Usage: AetherGamePackager --project=<GameProject.json> "
                      "--out=<PackageDir> [--exe=<AetherRuntime.exe>] "
-                     "[--shaders=<ShadersDir>] [--dxc=<dxcompiler.dll>] [--verify]\n";
+                     "[--shaders=<ShadersDir>] [--dxc=<dxcompiler.dll>] [--verify-only]\n"
+                     "  Packaging always verifies the generated manifest; "
+                     "--verify-only checks an existing package without repackaging.\n";
         return args.empty() ? 1 : 0;
     }
     const std::string projectArg = OptionValue(args, "project");
@@ -223,7 +225,7 @@ int main(int argc, char* argv[])
     }
     const fs::path projectFile = fs::path(projectArg);
     const fs::path outDir = fs::path(outArg);
-    if (HasFlag(args, "verify"))
+    if (HasFlag(args, "verify-only"))
     {
         return VerifyPackage(outDir) ? 0 : 1;
     }
@@ -379,10 +381,17 @@ int main(int argc, char* argv[])
     manifest["fileCount"] = Json(static_cast<double>(files.Size()));
     manifest["totalBytes"] = Json(static_cast<double>(totalBytes));
     manifest["files"] = files;
-    std::ofstream manifestFile(outDir / "manifest.json", std::ios::binary | std::ios::trunc);
-    manifestFile << manifest.Dump(2) << '\n';
+    {
+        std::ofstream manifestFile(outDir / "manifest.json", std::ios::binary | std::ios::trunc);
+        manifestFile << manifest.Dump(2) << '\n';
+        if (!manifestFile)
+        {
+            std::cerr << "Cannot write manifest.json\n";
+            return 1;
+        }
+    }
 
     std::cout << "PACKAGED " << outDir.generic_string() << " (" << files.Size()
               << " files, " << totalBytes << " bytes, project '" << project.Name << "')\n";
-    return 0;
+    return VerifyPackage(outDir) ? 0 : 1;
 }
