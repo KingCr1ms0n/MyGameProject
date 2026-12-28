@@ -173,7 +173,7 @@ protected:
 
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
-        skyParams.SunDirection = { 0.759f, 0.375f, -0.532f };
+        skyParams.SunDirection = { 0.5000f, 0.6634f, -0.5567f };
         skyParams.SkyIntensity = 0.58f;
         skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =

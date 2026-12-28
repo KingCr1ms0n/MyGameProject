@@ -51,9 +51,9 @@ struct RenderConfig
     float HighlightWarmth = 0.0f;
     float ShadowCoolness = 0.0f;
     float FilmicContrast = 0.0f;
-    float SunDirectionX = 0.759f;
-    float SunDirectionY = 0.375f;
-    float SunDirectionZ = -0.532f;
+    float SunDirectionX = 0.5000f;
+    float SunDirectionY = 0.6634f;
+    float SunDirectionZ = -0.5567f;
     // Stage 11: camera motion blur and circle-of-confusion depth of field
     bool MotionBlurEnabled = false;
     float MotionBlurStrength = 0.5f;

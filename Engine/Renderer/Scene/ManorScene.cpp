@@ -103,10 +103,9 @@ void ManorScene::BuildFrame(ManorFrameData& out) const
         out.Items.push_back(item);
     }
 
-    // Low warm sun hitting the front facade (travel direction), matching the
-    // glTF manor so deep roof overhangs cast eave shadows without blacking out
-    // the full facade.
-    out.LightDirection = { -0.759f, -0.375f, 0.532f, 0.0f };
+    // 10:00 AM sun (altitude 41.56 deg, azimuth 138.07 deg, south-east).
+    // Travel direction = -(0.5000, 0.6634, -0.5567), matching the glTF manor.
+    out.LightDirection = { -0.5000f, -0.6634f, 0.5567f, 0.0f };
     out.LightColor = { 2.00f, 1.75f, 1.40f, 0.0f };
     out.AmbientLight = { 0.05f, 0.05f, 0.06f, 0.0f };
 

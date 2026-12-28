@@ -238,3 +238,9 @@
 - **参数与回退**：`PostConstants` 尾部追加 `Params10/11`（432→464 B）；`Stage7Config`、`GameConfig::Render`、`GameProject.json`、`Editor/Main`、`Runtime/Main` 同步支持 `sunShafts`、`sunShaftsStrength`、`sunShaftsDensity`、`sunShaftsDecay`，默认关闭 opt-in，Editor/Runtime 与示例项目启用 0.35/0.9/0.94。
 - **关键修复**：`addPass("LightShafts", { colorSource, "Depth" }, { "LightShafts" })` 初版把 `colorSource` 在启用光柱时设为 `"LightShafts"`，与写目标同名导致 RenderGraph 拒绝该通道（AddPass 返回 false 且未记录错误）；改为区分 `atmosphereSource`（输入）与 `colorSource`（下游输出）后解决。
 - **测试与验收**：新增 `Stage11AtmosphereTests` 1 项（LightShafts 依赖链与自读写 hazard）与 `Stage11CinematicTests` 1 项 GPU 像素回读（逆光遮挡物下开启光柱画面亮度由 35438 升至 49836 且 0 Debug Layer 错误）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 137/137 全部通过；17/17 冒烟与 Debug/Release 打包清单校验通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
+
+## 2026-12-28 — 太阳位置调整为上午 10:00
+
+- **天文基准**：北纬 40°、春分（δ=0°）、地方太阳时 10:00（时角 -30°）→ 太阳高度角 41.56°、方位角 138.07°（东南偏南）。按引擎坐标约定（+X=东、-Z=南、+Y=上，太阳方向指向太阳本体），求得 `sunDirection = (0.5000, 0.6634, -0.5567)`；对应场景 `SunLight` 光传播方向 `(-0.5000, -0.6634, 0.5567)` 与欧拉旋转 `(0.725372, -0.731818, 0)`。
+- **同步范围**：`Content/Scenes/ManorEstate.scene.json`（SunLight 旋转与色温调至 `(1.00, 0.92, 0.80)`，接近上午阳光）、`Tools/ManorSceneBuilder/main.cpp`（场景生成器）、`Engine/Renderer/Scene/ManorScene.cpp`、`GameProject.json`、`Runtime/Game/GameConfig.h` 默认值、`Editor/Main/main.cpp` 程序化 IBL 天空，以及 `GLTFManorSceneTest`/`Stage8ManorFullSceneTest` 的 IBL 太阳方向，保证 CSM 阴影、Deferred PBR、大气散射、体积雾、光柱与 IBL 反射的太阳一致。
+- **实机核对**：Editor 最大化截图确认屋檐投影更短、立面仍受东南斜射光，天空更亮，符合上午 10 点光照；Debug/Release `/W4` 零警告，全量 ctest 与 17 项冒烟通过，Debug/Release 打包清单 47 文件 VERIFIED。

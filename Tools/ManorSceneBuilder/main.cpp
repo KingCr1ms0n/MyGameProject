@@ -107,15 +107,15 @@ int main(int argc, char** argv)
     world.AddComponent<Scene::CameraComponent>(camera.GetId());
     world.AddComponent<Scene::AudioListenerComponent>(camera.GetId());
 
-    // Low warm sun: the manor roof has a deep overhang, so a steep noon
-    // angle would bury the entire facade in shadow. This travel direction
-    // (-0.759, -0.375, 0.532) rakes across the front facade from the side,
-    // clearing the deep overhang while leaving crisp eave and column shadows.
+    // 10:00 AM sun (40 deg N, equinox): altitude 41.56 deg, azimuth 138.07 deg
+    // (south-east). With +X=east, -Z=south, +Y=up the direction toward the sun
+    // is (0.5000, 0.6634, -0.5567), so the light travel direction is
+    // (-0.5000, -0.6634, 0.5567) and the Euler rotation is (0.725372, -0.731818, 0).
     Scene::Entity sun = AddEntity(
-        world, "SunLight", { 0.0f, 0.0f, 0.0f }, { 0.384f, -0.960f, 0.0f });
+        world, "SunLight", { 0.0f, 0.0f, 0.0f }, { 0.725372f, -0.731818f, 0.0f });
     Scene::LightComponent sunLight;
     sunLight.LightType = Scene::LightComponent::Type::Directional;
-    sunLight.Color = { 1.00f, 0.86f, 0.66f };
+    sunLight.Color = { 1.00f, 0.92f, 0.80f };
     sunLight.Intensity = 7.80f;
     sunLight.CastShadow = false;
     world.AddComponent<Scene::LightComponent>(sun.GetId(), sunLight);
