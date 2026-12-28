@@ -77,6 +77,11 @@ struct RenderConfig
     bool VolumetricShaftsEnabled = false;
     float VolumetricShaftsShadowStrength = 0.9f;
     float VolumetricShaftsBoost = 1.6f;
+    bool RayTracingEnabled = false;
+    bool RayTracedReflection = true;
+    float RayTracedReflectionStrength = 0.6f;
+    bool RayTracedShadows = false;
+    float RayTracedShadowStrength = 0.75f;
 };
 
 struct PhysicsConfig

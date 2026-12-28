@@ -45,7 +45,7 @@ void PrintUsage()
         << "  --tolerance-p95=N        Max 95th percentile channel diff (default 6)\n"
         << "  --tolerance-outlier=N    Max percent of outlier pixels (default 0.5)\n"
         << "  --warmup=N               Warm-up frames before capture (default 4)\n"
-        << "  --preset=atmosphere|shadow  Fixed camera preset (default atmosphere)\n"
+        << "  --preset=atmosphere|shadow|raytracing  Fixed camera preset (default atmosphere)\n"
         << "  --help                   Show this help\n";
 }
 
@@ -119,6 +119,11 @@ int main(int argc, char** argv)
                 preset = AtmosphereGoldenScene::CameraPreset::Atmosphere;
                 baselinePath = DefaultBaselinePath(preset);
             }
+            else if (value == "raytracing")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::RayTracing;
+                baselinePath = DefaultBaselinePath(preset);
+            }
             else
             {
                 std::cerr << "Unknown preset: " << value << "\n";
@@ -141,10 +146,20 @@ int main(int argc, char** argv)
     }
     scene.SetCameraPreset(preset);
 
+    if (preset == AtmosphereGoldenScene::CameraPreset::RayTracing &&
+        !scene.IsRayTracingSupported())
+    {
+        std::cerr << "DXR Ray Tracing is unavailable on this device\n";
+        scene.Shutdown();
+        return 3;
+    }
+
     std::vector<uint8_t> rgba;
+    const auto& config = preset == AtmosphereGoldenScene::CameraPreset::RayTracing
+        ? AtmosphereGoldenScene::RayTracingConfig()
+        : AtmosphereGoldenScene::GoldenConfig();
     const bool rendered = scene.RenderWithConfig(
-        AtmosphereGoldenScene::GoldenConfig(),
-        AtmosphereGoldenScene::LightDirection(), rgba, warmupFrames);
+        config, AtmosphereGoldenScene::LightDirection(), rgba, warmupFrames);
     const uint32_t debugErrors = scene.GetDebugErrorCount();
     scene.Shutdown();
 

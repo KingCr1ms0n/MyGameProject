@@ -290,6 +290,11 @@ protected:
         stage7Config.VolumetricShaftsEnabled = rc.VolumetricShaftsEnabled;
         stage7Config.VolumetricShaftsShadowStrength = rc.VolumetricShaftsShadowStrength;
         stage7Config.VolumetricShaftsBoost = rc.VolumetricShaftsBoost;
+        stage7Config.RayTracingEnabled = rc.RayTracingEnabled;
+        stage7Config.RayTracedReflection = rc.RayTracedReflection;
+        stage7Config.RayTracedReflectionStrength = rc.RayTracedReflectionStrength;
+        stage7Config.RayTracedShadows = rc.RayTracedShadows;
+        stage7Config.RayTracedShadowStrength = rc.RayTracedShadowStrength;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

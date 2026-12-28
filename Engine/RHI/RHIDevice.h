@@ -20,6 +20,7 @@ class RHISwapChain;
 class RHIBuffer;
 class RHITexture;
 class RHITimestampQuery;
+class RHIRayTracing;
 
 // Lifetime contract: an RHIDevice must outlive every object created from it.
 // The backend can be created and destroyed independently of any renderer or
@@ -47,6 +48,9 @@ public:
     {
         return nullptr;
     }
+    virtual bool IsRayTracingSupported() const { return false; }
+    virtual uint32_t GetRayTracingTier() const { return 0; }
+    virtual std::unique_ptr<RHIRayTracing> CreateRayTracing() = 0;
     virtual bool IsDebugLayerEnabled() const = 0;
 
     // Cumulative count of Corruption/Error messages emitted by the debug layer.

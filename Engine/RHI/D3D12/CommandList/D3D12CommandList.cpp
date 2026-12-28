@@ -63,6 +63,8 @@ bool D3D12CommandList::Initialize(ID3D12Device* device, RHICommandQueueType type
         return false;
     }
 
+    m_list.As(&m_list4);
+
     // A newly created command list starts open; close it so Reset() works.
     if (FAILED(m_list->Close()))
     {

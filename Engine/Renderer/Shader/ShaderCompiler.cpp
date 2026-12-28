@@ -228,7 +228,7 @@ ShaderCompileResult ShaderCompiler::CompileSource(
     std::string_view sourceName) const
 {
     ShaderCompileResult result;
-    if (!IsInitialized() || source.empty() || entryPoint.empty() || targetProfile.empty())
+    if (!IsInitialized() || source.empty() || targetProfile.empty())
     {
         result.Diagnostics = "ShaderCompiler is not initialized or arguments are empty";
         return result;
@@ -248,13 +248,17 @@ ShaderCompileResult ShaderCompiler::CompileSource(
 
     const std::wstring entry = Utf8ToWide(entryPoint);
     const std::wstring target = Utf8ToWide(targetProfile);
-    const std::wstring args[] = { L"-E", entry.c_str(), L"-T", target.c_str(), L"-O3" };
+    // An empty entryPoint compiles a DXIL library (e.g. lib_6_3) that exports
+    // all [shader("...")] functions, used by the DXR ray generation pipeline.
     std::vector<LPCWSTR> argPointers;
-    argPointers.reserve(std::size(args));
-    for (const std::wstring& arg : args)
+    if (!entryPoint.empty())
     {
-        argPointers.push_back(arg.c_str());
+        argPointers.push_back(L"-E");
+        argPointers.push_back(entry.c_str());
     }
+    argPointers.push_back(L"-T");
+    argPointers.push_back(target.c_str());
+    argPointers.push_back(L"-O3");
 
     DxcBuffer sourceBuffer{};
     sourceBuffer.Ptr = source.data();

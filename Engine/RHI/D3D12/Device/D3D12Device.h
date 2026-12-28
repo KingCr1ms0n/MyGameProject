@@ -31,6 +31,12 @@ public:
     }
     std::unique_ptr<RHITimestampQuery> CreateTimestampQuery(
         uint32_t frameSlots, double timestampFrequency) override;
+    bool IsRayTracingSupported() const override
+    {
+        return m_rayTracingTier >= D3D12_RAYTRACING_TIER_1_0 && m_device5 != nullptr;
+    }
+    uint32_t GetRayTracingTier() const override { return m_rayTracingTier; }
+    std::unique_ptr<RHIRayTracing> CreateRayTracing() override;
     bool IsDebugLayerEnabled() const override { return m_debugLayerEnabled; }
     uint32_t GetDebugErrorCount() const override { return m_totalDebugErrors; }
     uint32_t FlushDebugMessages() override;
@@ -55,7 +61,9 @@ public:
 
     // Backend-internal accessors used by D3D12 resource implementations.
     ID3D12Device* GetNativeDevice() const { return m_device.Get(); }
+    ID3D12Device5* GetNativeDevice5() const { return m_device5.Get(); }
     IDXGIFactory2* GetNativeFactory() const { return m_factory.Get(); }
+    std::shared_ptr<GpuMemoryTracker> GetMemoryTracker() const { return m_memoryTracker; }
     bool IsGpuBasedValidationEnabled() const { return m_gpuBasedValidation; }
 
 private:
@@ -68,6 +76,7 @@ private:
     Microsoft::WRL::ComPtr<IDXGIFactory6> m_factory;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> m_adapter;
     Microsoft::WRL::ComPtr<ID3D12Device> m_device;
+    Microsoft::WRL::ComPtr<ID3D12Device5> m_device5;
     Microsoft::WRL::ComPtr<ID3D12InfoQueue> m_infoQueue;
     std::shared_ptr<GpuMemoryTracker> m_memoryTracker;
 
@@ -75,6 +84,7 @@ private:
     std::string m_adapterName;
     uint64_t m_dedicatedVideoMemory = 0;
     uint32_t m_totalDebugErrors = 0;
+    uint32_t m_rayTracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
     bool m_debugLayerEnabled = false;
     bool m_gpuBasedValidation = false;
     bool m_initialized = false;

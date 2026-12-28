@@ -19,6 +19,7 @@
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
 #include "RHI/RHIDevice.h"
+#include "RHI/RHIRayTracing.h"
 #include "RHI/RHITypes.h"
 
 namespace Aether::Renderer
@@ -92,6 +93,12 @@ struct Stage7Config
     bool VolumetricShaftsEnabled = false;
     float VolumetricShaftsShadowStrength = 0.9f;
     float VolumetricShaftsBoost = 1.6f;
+    // Stage 11: DXR ray traced reflection and shadow (requires DeferredEnabled)
+    bool RayTracingEnabled = false;
+    bool RayTracedReflection = true;
+    float RayTracedReflectionStrength = 0.6f;
+    bool RayTracedShadows = false;
+    float RayTracedShadowStrength = 0.75f;
 };
 
 // PostConstants layout shared with PostCommon.hlsl (464 bytes).
@@ -115,6 +122,20 @@ struct PostConstants
     Math::Vector4 Params10; // x=sunShaftsEnabled, y=strength, z=density, w=decay
     Math::Vector4 Params11; // x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
 };
+
+// Stage 11 ray tracing constants shared with RayTracing.hlsl (224 bytes).
+struct RayTracingConstants
+{
+    Math::Matrix4x4 InvViewProjection;
+    Math::Matrix4x4 ViewProjection;
+    Math::Vector4 CameraPosition;
+    Math::Vector4 LightDirection;
+    Math::Vector4 LightColorIntensity;
+    Math::Vector4 AmbientLight;
+    Math::Vector4 RTParams;
+    Math::Vector4 ScreenSize;
+};
+static_assert(sizeof(RayTracingConstants) == 224, "RayTracingConstants layout mismatch");
 
 // Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (432 bytes).
 struct AtmosphereConstants
@@ -182,6 +203,7 @@ private:
         SSAORaw = 0,
         SSAOBlur,
         DeferredLighting,
+        RayTracing,
         AtmosphereFog,
         LightShafts,
         BloomBright,
@@ -226,7 +248,15 @@ private:
         const Camera& jitteredCamera,
         const std::vector<RenderItem>& items,
         const float clearColor[4]);
-    void BindAtmosphereFogSRVs(uint32_t frameIndex);
+    bool InitializeRayTracing();
+    bool UpdateRayTracingScene(const std::vector<RenderItem>& items);
+    void WriteRayTracingConstants(
+        uint32_t frameIndex, const Camera& camera,
+        const Math::Vector4& lightDirection,
+        const Math::Vector4& lightColor,
+        const Math::Vector4& ambientLight);
+    void BindAtmosphereFogSRVs(
+        uint32_t frameIndex, const RHI::RHITexture& source);
     void BindLightShaftsSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive);
     void BindSSAORawSRVs(uint32_t frameIndex);
@@ -260,7 +290,17 @@ private:
     std::array<std::unique_ptr<RHI::RHITexture>, 2> m_history;
     std::unique_ptr<RHI::RHITexture> m_motionBlur;
     std::unique_ptr<RHI::RHITexture> m_depthOfField;
+    std::unique_ptr<RHI::RHITexture> m_rayTracingOutput;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_rtvHeap;
+
+    // Stage 11 DXR ray tracing state (null when hardware DXR is unavailable).
+    std::unique_ptr<RHI::RHIRayTracing> m_rayTracing;
+    std::unique_ptr<RHI::RHIRayTracingPipeline> m_rtPipeline;
+    std::unique_ptr<RHI::RHIRayTracingScene> m_rtScene;
+    std::vector<uint8_t> m_rtLibraryBytecode;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtConstants;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtMaterials;
+    std::string m_rtSceneSignature;
 
     // Per-frame-in-flight descriptor heaps: with two frames in flight the CPU
     // may record frame N+1 while frame N is still executing, so sharing one

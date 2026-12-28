@@ -16,6 +16,7 @@
 #include "RHI/D3D12/SwapChain/D3D12SwapChain.h"
 #include "RHI/D3D12/Texture/D3D12Texture.h"
 #include "RHI/D3D12/Timing/D3D12TimestampQuery.h"
+#include "RHI/D3D12/RayTracing/D3D12RayTracing.h"
 
 namespace Aether::RHI
 {
@@ -204,11 +205,30 @@ bool D3D12Device::Initialize()
     m_device.As(&m_infoQueue);
     m_memoryTracker = std::make_shared<GpuMemoryTracker>();
 
+    D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5{};
+    if (SUCCEEDED(m_device->CheckFeatureSupport(
+            D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))))
+    {
+        m_rayTracingTier = options5.RaytracingTier;
+        if (m_rayTracingTier >= D3D12_RAYTRACING_TIER_1_0)
+        {
+            m_device.As(&m_device5);
+        }
+    }
+    if (!IsRayTracingSupported())
+    {
+        m_rayTracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+    }
+
     m_initialized = true;
 
     AETHER_LOG_INFO("D3D12", "Adapter: ", m_adapterName,
         " (dedicated VRAM = ", m_dedicatedVideoMemory / (1024ULL * 1024ULL), " MB)");
-    AETHER_LOG_INFO("D3D12", "Feature Level: ", FeatureLevelName(m_featureLevel));
+    AETHER_LOG_INFO("D3D12", "Feature Level: ", FeatureLevelName(m_featureLevel),
+        ", Ray Tracing = ", IsRayTracingSupported()
+            ? ("Tier 1." + std::to_string(
+                  static_cast<uint32_t>(m_rayTracingTier) - 10u))
+            : "unavailable");
     return true;
 }
 
@@ -280,6 +300,7 @@ void D3D12Device::Shutdown()
 
     m_infoQueue.Reset();
     m_memoryTracker.reset();
+    m_device5.Reset();
     m_device.Reset();
     m_adapter.Reset();
     m_factory.Reset();
@@ -342,6 +363,16 @@ std::unique_ptr<RHITimestampQuery> D3D12Device::CreateTimestampQuery(
     return query->Initialize(
         m_device.Get(), timestampFrequency, frameSlots, m_memoryTracker)
         ? std::move(query) : nullptr;
+}
+
+std::unique_ptr<RHIRayTracing> D3D12Device::CreateRayTracing()
+{
+    if (!IsRayTracingSupported())
+    {
+        return nullptr;
+    }
+    return std::make_unique<D3D12RayTracing>(
+        m_device5.Get(), m_memoryTracker, m_rayTracingTier);
 }
 
 std::unique_ptr<RHIBuffer> D3D12Device::CreateBuffer(const RHIBufferDesc& desc)

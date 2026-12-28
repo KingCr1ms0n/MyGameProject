@@ -84,7 +84,9 @@ enum class RHIBufferUsage : uint32_t
     Structured = 1u << 3,
     CopyDest = 1u << 4,
     CopySource = 1u << 5,
-    Readback = 1u << 6
+    Readback = 1u << 6,
+    RayTracing = 1u << 7,
+    RayTracingScratch = 1u << 8
 };
 AETHER_RHI_DECLARE_FLAGS(RHIBufferUsage)
 

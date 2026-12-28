@@ -64,7 +64,8 @@ bool ModernPipeline::IsActive() const
            m_config.ColorGradingEnabled || m_config.TAAEnabled ||
            m_config.SSAOEnabled || m_config.AtmosphereEnabled ||
            m_config.VolumetricFogEnabled || m_config.MotionBlurEnabled ||
-           m_config.DepthOfFieldEnabled || m_config.SunShaftsEnabled;
+           m_config.DepthOfFieldEnabled || m_config.SunShaftsEnabled ||
+           m_config.RayTracingEnabled;
 }
 
 bool ModernPipeline::Initialize(
@@ -142,7 +143,78 @@ bool ModernPipeline::Initialize(
         return false;
     }
 
+    InitializeRayTracing();
     m_initialized = true;
+    return true;
+}
+
+bool ModernPipeline::InitializeRayTracing()
+{
+    if (!m_device || !m_compiler || !m_device->IsRayTracingSupported())
+    {
+        return false;
+    }
+    m_rayTracing = m_device->CreateRayTracing();
+    if (!m_rayTracing || !m_rayTracing->IsSupported())
+    {
+        m_rayTracing.reset();
+        return false;
+    }
+
+    // Inline RayQuery requires Shader Model 6.6+ (DXR 1.1).
+    const ShaderCompileResult library = m_compiler->CompileFile(
+        AETHER_RAY_TRACING_SHADER_PATH, "", "lib_6_6");
+    if (!library.Success)
+    {
+        AETHER_LOG_WARNING("Renderer", "RayTracing library compile failed: ",
+            library.Diagnostics);
+        m_rayTracing.reset();
+        return false;
+    }
+    m_rtLibraryBytecode = library.Bytecode;
+
+    RHI::RHIRayTracingPipelineDesc pipelineDesc{};
+    pipelineDesc.LibraryBytecode = m_rtLibraryBytecode;
+    pipelineDesc.RayGenEntry = "RayGen";
+    pipelineDesc.MaxRecursionDepth = 1;
+    m_rtPipeline = m_rayTracing->CreatePipeline(pipelineDesc);
+    if (!m_rtPipeline || !m_rtPipeline->IsValid())
+    {
+        AETHER_LOG_WARNING("Renderer", "RayTracing pipeline creation failed");
+        m_rtLibraryBytecode.clear();
+        m_rayTracing.reset();
+        return false;
+    }
+
+    for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
+    {
+        RHI::RHIBufferDesc constantDesc{};
+        constantDesc.SizeInBytes = sizeof(RayTracingConstants);
+        constantDesc.Usage = RHI::RHIBufferUsage::Constant;
+        constantDesc.CPUAccessible = true;
+        constantDesc.DebugName = "Stage11RayTracingConstants";
+        auto constants = m_device->CreateBuffer(constantDesc);
+        if (!constants)
+        {
+            return false;
+        }
+        m_rtConstants.push_back(std::move(constants));
+
+        RHI::RHIBufferDesc materialDesc{};
+        materialDesc.SizeInBytes = 32u * 64u;
+        materialDesc.Usage = RHI::RHIBufferUsage::Structured;
+        materialDesc.CPUAccessible = true;
+        materialDesc.DebugName = "Stage11RayTracingMaterials";
+        auto materials = m_device->CreateBuffer(materialDesc);
+        if (!materials)
+        {
+            return false;
+        }
+        m_rtMaterials.push_back(std::move(materials));
+    }
+
+    AETHER_LOG_INFO("Renderer", "DXR Ray Tracing initialized (Tier 1.",
+        m_rayTracing->GetTier() - 10u, ", inline RayQuery reflection & shadow)");
     return true;
 }
 
@@ -334,6 +406,7 @@ bool ModernPipeline::EnsureSize(
     for (auto& texture : m_history) texture.reset();
     m_motionBlur.reset();
     m_depthOfField.reset();
+    m_rayTracingOutput.reset();
 
     RHI::RHIDescriptorHeapDesc rtvDesc{};
     rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
@@ -411,8 +484,18 @@ bool ModernPipeline::EnsureSize(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11MotionBlur"));
     m_depthOfField = m_device->CreateTexture(MakeColorDesc(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11DepthOfField"));
+    RHI::RHITextureDesc rtOutputDesc{};
+    rtOutputDesc.Width = width;
+    rtOutputDesc.Height = height;
+    rtOutputDesc.Format = RHI::RHIFormat::R16G16B16A16_FLOAT;
+    rtOutputDesc.Usage = RHI::RHITextureUsage::UnorderedAccess |
+                         RHI::RHITextureUsage::ShaderResource;
+    rtOutputDesc.InitialState = RHI::RHIResourceState::UnorderedAccess;
+    rtOutputDesc.DebugName = "Stage11RayTracingOutput";
+    m_rayTracingOutput = m_device->CreateTexture(rtOutputDesc);
 
     const bool allValid = m_hdr && m_atmosphere && m_lightShafts &&
+        m_rayTracingOutput &&
         m_ssaoRaw && m_ssaoBlur &&
         m_bloomA && m_bloomB && m_history[0] && m_history[1] &&
         m_motionBlur && m_depthOfField &&
@@ -484,6 +567,14 @@ void ModernPipeline::Shutdown()
     for (auto& texture : m_history) texture.reset();
     m_motionBlur.reset();
     m_depthOfField.reset();
+    m_rayTracingOutput.reset();
+    m_rtScene.reset();
+    m_rtPipeline.reset();
+    m_rtLibraryBytecode.clear();
+    m_rtConstants.clear();
+    m_rtMaterials.clear();
+    m_rtSceneSignature.clear();
+    m_rayTracing.reset();
     m_hdrPBRPipelines.clear();
     m_hdrBasicPipelines.clear();
     m_hdrSkyboxPipeline.reset();
@@ -705,10 +796,157 @@ void ModernPipeline::WriteAtmosphereConstants(
     }
 }
 
-void ModernPipeline::BindAtmosphereFogSRVs(uint32_t frameIndex)
+bool ModernPipeline::UpdateRayTracingScene(const std::vector<RenderItem>& items)
+{
+    if (!m_rayTracing || !m_context || !m_context->GetQueue() ||
+        m_rtMaterials.size() < RHI::RHIContext::kFramesInFlight)
+    {
+        return false;
+    }
+
+    struct InstanceMaterial
+    {
+        Math::Vector4 BaseColor;
+        float Metallic = 0.0f;
+        float Roughness = 0.5f;
+    };
+
+    std::vector<InstanceMaterial> materials;
+    std::string signature;
+    RHI::RHIRayTracingSceneDesc sceneDesc;
+    materials.reserve(items.size());
+    sceneDesc.Geometries.reserve(items.size());
+    sceneDesc.Instances.reserve(items.size());
+
+    for (const auto& item : items)
+    {
+        if (!item.Mesh || !item.Mesh->IsInitialized())
+        {
+            continue;
+        }
+        InstanceMaterial material{ item.BaseColor, 0.0f, 0.5f };
+        if (item.PBR)
+        {
+            const auto& params = item.PBR->GetParameters();
+            material.BaseColor = Math::Vector4{
+                params.BaseColor.X * item.BaseColor.X,
+                params.BaseColor.Y * item.BaseColor.Y,
+                params.BaseColor.Z * item.BaseColor.Z,
+                params.BaseColor.W * item.BaseColor.W };
+            material.Metallic = params.Metallic;
+            material.Roughness = params.Roughness;
+        }
+
+        signature.append(reinterpret_cast<const char*>(&item.Mesh), sizeof(item.Mesh));
+        signature.append(reinterpret_cast<const char*>(item.Model.Data()), 16u * sizeof(float));
+        signature.append(reinterpret_cast<const char*>(&material.BaseColor.X), 4u * sizeof(float));
+        signature.append(reinterpret_cast<const char*>(&material.Metallic), sizeof(float));
+        signature.append(reinterpret_cast<const char*>(&material.Roughness), sizeof(float));
+
+        RHI::RHIRayTracingGeometryDesc geometry{};
+        geometry.VertexBuffer = &item.Mesh->GetVertexBuffer();
+        geometry.IndexBuffer = &item.Mesh->GetIndexBuffer();
+        geometry.VertexCount = item.Mesh->GetVertexCount();
+        geometry.IndexCount = item.Mesh->GetIndexCount();
+        geometry.VertexStrideInBytes = Mesh::kVertexStrideInBytes;
+        geometry.VertexFormat = RHI::RHIFormat::R32G32B32_FLOAT;
+        geometry.IndexFormat = RHI::RHIFormat::R32_UINT;
+        geometry.MaterialIndex = static_cast<uint32_t>(materials.size());
+        sceneDesc.Geometries.push_back(geometry);
+
+        RHI::RHIRayTracingInstanceDesc instance{};
+        std::memcpy(instance.Transform, item.Model.Data(), sizeof(instance.Transform));
+        instance.GeometryIndex = geometry.MaterialIndex;
+        instance.InstanceId = geometry.MaterialIndex;
+        sceneDesc.Instances.push_back(instance);
+        materials.push_back(material);
+    }
+
+    if (sceneDesc.Instances.empty())
+    {
+        m_rtScene.reset();
+        m_rtSceneSignature.clear();
+        return false;
+    }
+    if (m_rtScene && m_rtSceneSignature == signature)
+    {
+        return true;
+    }
+
+    auto scene = m_rayTracing->CreateScene(sceneDesc, *m_context->GetQueue());
+    if (!scene)
+    {
+        AETHER_LOG_WARNING("Renderer", "RayTracing: failed to build acceleration structures");
+        return false;
+    }
+    m_rtScene = std::move(scene);
+    m_rtSceneSignature = std::move(signature);
+
+    // Upload one 32-byte RTMaterial per instance (matches StructuredBuffer stride).
+    for (auto& buffer : m_rtMaterials)
+    {
+        void* mapped = buffer->Map();
+        if (!mapped)
+        {
+            return false;
+        }
+        std::memset(mapped, 0, buffer->GetSizeInBytes());
+        float* dst = static_cast<float*>(mapped);
+        for (uint32_t i = 0; i < materials.size(); ++i)
+        {
+            const auto& mat = materials[i];
+            dst[i * 8u + 0u] = mat.BaseColor.X;
+            dst[i * 8u + 1u] = mat.BaseColor.Y;
+            dst[i * 8u + 2u] = mat.BaseColor.Z;
+            dst[i * 8u + 3u] = mat.BaseColor.W;
+            dst[i * 8u + 4u] = mat.Metallic;
+            dst[i * 8u + 5u] = mat.Roughness;
+        }
+        buffer->Unmap();
+    }
+    return true;
+}
+
+void ModernPipeline::WriteRayTracingConstants(
+    uint32_t frameIndex, const Camera& camera,
+    const Math::Vector4& lightDirection,
+    const Math::Vector4& lightColor,
+    const Math::Vector4& ambientLight)
+{
+    if (frameIndex >= m_rtConstants.size() || m_width == 0 || m_height == 0)
+    {
+        return;
+    }
+    RayTracingConstants constants{};
+    constants.ViewProjection = camera.GetViewProjectionMatrix();
+    constants.InvViewProjection = constants.ViewProjection.Invert();
+    constants.CameraPosition = Math::Vector4(camera.Position, 1.0f);
+    constants.LightDirection = lightDirection;
+    constants.LightColorIntensity = lightColor;
+    constants.AmbientLight = ambientLight;
+    constants.RTParams = {
+        m_config.RayTracedReflection ? 1.0f : 0.0f,
+        m_config.RayTracedReflectionStrength,
+        m_config.RayTracedShadows ? 1.0f : 0.0f,
+        m_config.RayTracedShadowStrength
+    };
+    constants.ScreenSize = {
+        static_cast<float>(m_width), static_cast<float>(m_height),
+        1.0f / static_cast<float>(m_width), 1.0f / static_cast<float>(m_height)
+    };
+    void* mapped = m_rtConstants[frameIndex]->Map();
+    if (mapped)
+    {
+        std::memcpy(mapped, &constants, sizeof(constants));
+        m_rtConstants[frameIndex]->Unmap();
+    }
+}
+
+void ModernPipeline::BindAtmosphereFogSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source)
 {
     auto& heap = GetPassSRVHeap(frameIndex, PassIndex::AtmosphereFog);
-    CreateSRV(heap, 0, *m_hdr);
+    CreateSRV(heap, 0, const_cast<RHI::RHITexture&>(source));
     CreateSRV(heap, 1, *m_depth);
     Renderer& r = *m_renderer;
     const bool cascadeActive =
@@ -1049,6 +1287,17 @@ void ModernPipeline::Render(
     WritePostConstants(frameIndex, jitteredCamera, clearColor);
 
     const bool deferred = m_config.DeferredEnabled;
+    const bool rtAvailable = deferred && m_config.RayTracingEnabled &&
+        m_rayTracing && m_rtPipeline && m_rayTracingOutput &&
+        m_rtConstants.size() >= RHI::RHIContext::kFramesInFlight &&
+        m_rtMaterials.size() >= RHI::RHIContext::kFramesInFlight;
+    const bool rayTracing = rtAvailable && UpdateRayTracingScene(items) &&
+        m_rtScene != nullptr;
+    if (rayTracing)
+    {
+        WriteRayTracingConstants(
+            frameIndex, jitteredCamera, lightDirection, lightColor, ambientLight);
+    }
     const bool ssao = m_config.SSAOEnabled && deferred;
     const bool bloom = m_config.BloomEnabled;
     const bool taa = m_config.TAAEnabled;
@@ -1057,9 +1306,12 @@ void ModernPipeline::Render(
     const bool atmosphere =
         m_config.AtmosphereEnabled || m_config.VolumetricFogEnabled;
     const bool lightShafts = m_config.SunShaftsEnabled;
-    const std::string atmosphereSource = atmosphere ? "Atmosphere" : "HDR";
+    const std::string rtSource = rayTracing ? "RayTracing" : "HDR";
+    const RHI::RHITexture& rtTexture =
+        rayTracing ? *m_rayTracingOutput : *m_hdr;
+    const std::string atmosphereSource = atmosphere ? "Atmosphere" : rtSource;
     const RHI::RHITexture& atmosphereTexture =
-        atmosphere ? *m_atmosphere : *m_hdr;
+        atmosphere ? *m_atmosphere : rtTexture;
     const std::string colorSource = lightShafts ? "LightShafts" : atmosphereSource;
     const RHI::RHITexture& colorTexture =
         lightShafts ? *m_lightShafts : atmosphereTexture;
@@ -1100,15 +1352,26 @@ void ModernPipeline::Render(
     addResource("MotionBlur", *m_motionBlur, RHI::RHIResourceState::ShaderResource);
     addResource("DepthOfField", *m_depthOfField,
                 RHI::RHIResourceState::ShaderResource);
+    if (rayTracing)
+    {
+        RenderGraphResource resource;
+        resource.Name = "RayTracing";
+        resource.Resource = m_rayTracingOutput.get();
+        resource.InitialState = RHI::RHIResourceState::UnorderedAccess;
+        resource.ReadState = RHI::RHIResourceState::ShaderResource;
+        m_graph.AddResource(resource);
+    }
 
     const auto addPass = [this](const char* name,
         std::vector<std::string> reads, std::vector<std::string> writes,
-        std::function<void(RHI::RHICommandList&)> execute)
+        std::function<void(RHI::RHICommandList&)> execute,
+        RHI::RHIResourceState writeState = RHI::RHIResourceState::RenderTarget)
     {
         RenderGraphPass pass;
         pass.Name = name;
         pass.Reads = std::move(reads);
         pass.Writes = std::move(writes);
+        pass.WriteState = writeState;
         pass.Execute = std::move(execute);
         m_graph.AddPass(pass);
     };
@@ -1162,12 +1425,43 @@ void ModernPipeline::Render(
             });
     }
 
+    if (rayTracing)
+    {
+        addPass("RayTracing", { "GBuffer0", "GBuffer1", "Depth", "HDR" },
+            { "RayTracing" },
+            [this, frameIndex, rtCB = m_rtConstants[frameIndex].get()](
+                RHI::RHICommandList& list)
+            {
+                RHI::RHIRayTracingDispatchDesc rtDesc{};
+                rtDesc.Pipeline = m_rtPipeline.get();
+                rtDesc.DescriptorHeap = &GetPassSRVHeap(frameIndex, PassIndex::RayTracing);
+                rtDesc.Constants = rtCB;
+                rtDesc.Bindings.GBuffer0 = m_gbuffer[0].get();
+                rtDesc.Bindings.GBuffer1 = m_gbuffer[1].get();
+                rtDesc.Bindings.Depth = m_depth.get();
+                rtDesc.Bindings.HDR = m_hdr.get();
+                rtDesc.Bindings.Output = m_rayTracingOutput.get();
+                rtDesc.Bindings.Scene = m_rtScene.get();
+                rtDesc.Bindings.MaterialBuffer = m_rtMaterials[frameIndex].get();
+                rtDesc.Width = m_width;
+                rtDesc.Height = m_height;
+                rtDesc.FrameIndex = frameIndex;
+                rtDesc.RebuildTLAS = false;
+                if (!m_rayTracing->Dispatch(list, rtDesc))
+                {
+                    AETHER_LOG_ERROR("Renderer", "RayTracing DispatchRays failed");
+                }
+            },
+            RHI::RHIResourceState::UnorderedAccess);
+    }
+
     if (atmosphere)
     {
-        addPass("AtmosphereFog", { "HDR", "Depth" }, { "Atmosphere" },
-            [this, postCB, atmoCB, frameIndex](RHI::RHICommandList& list)
+        addPass("AtmosphereFog", { rtSource, "Depth" }, { "Atmosphere" },
+            [this, postCB, atmoCB, frameIndex, rtTexture = &rtTexture](
+                RHI::RHICommandList& list)
             {
-                BindAtmosphereFogSRVs(frameIndex);
+                BindAtmosphereFogSRVs(frameIndex, *rtTexture);
                 list.SetRenderTarget(m_rtvHeap->GetCPUHandle(10));
                 m_passes[static_cast<uint32_t>(PassIndex::AtmosphereFog)].Draw(
                     list, { const_cast<RHI::RHIBuffer*>(postCB),

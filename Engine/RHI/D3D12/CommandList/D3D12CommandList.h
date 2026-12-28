@@ -70,10 +70,12 @@ public:
         uint32_t subresourceIndex = 0) override;
 
     ID3D12GraphicsCommandList* GetNativeList() const { return m_list.Get(); }
+    ID3D12GraphicsCommandList4* GetNativeList4() const { return m_list4.Get(); }
 
 private:
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> m_allocator;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> m_list;
+    Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList4> m_list4;
     RHICommandQueueType m_type = RHICommandQueueType::Direct;
     uint32_t m_vertexStrideInBytes = 0;
 };

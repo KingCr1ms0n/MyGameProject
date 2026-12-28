@@ -35,17 +35,24 @@ public:
     static constexpr uint32_t kWarmupFrames = 4u;
     static constexpr const char* kAtmosphereBaselineFileName = "AtmosphereGolden.png";
     static constexpr const char* kShadowBaselineFileName = "ShadowGolden.png";
+    static constexpr const char* kRayTracingBaselineFileName = "RayTracingGolden.png";
 
     enum class CameraPreset
     {
         Atmosphere, // back-lit sun, sky scattering, volumetric fog and light shafts
         Shadow,     // receiver board with visible PCSS / CSM shadow footprints
+        RayTracing, // DXR ray traced reflection and ray traced sun shadow
     };
 
     static const char* BaselineFileName(CameraPreset preset)
     {
-        return preset == CameraPreset::Shadow
-            ? kShadowBaselineFileName : kAtmosphereBaselineFileName;
+        switch (preset)
+        {
+        case CameraPreset::Shadow: return kShadowBaselineFileName;
+        case CameraPreset::RayTracing: return kRayTracingBaselineFileName;
+        case CameraPreset::Atmosphere:
+        default: return kAtmosphereBaselineFileName;
+        }
     }
 
     // 10:00 AM solar position at 40N equinox (direction toward the sun),
@@ -89,6 +96,15 @@ public:
         csm.ShadowStrength = 1.0f;
         csm.PCFRadius = 1.25f;
         csm.PCSSMaxPenumbraTexels = 3.5f;
+        return csm;
+    }
+
+    static Renderer::CascadeShadowMapConfig RayTracingCascadeConfig()
+    {
+        Renderer::CascadeShadowMapConfig csm = CascadeConfig();
+        // Let the ray traced sun shadow provide the direct-light occlusion
+        // while CSM still drives cascade-occluded volumetric shafts.
+        csm.ShadowStrength = 0.15f;
         return csm;
     }
 
@@ -140,6 +156,19 @@ public:
         config.VolumetricShaftsEnabled = true;
         config.VolumetricShaftsShadowStrength = 0.9f;
         config.VolumetricShaftsBoost = 2.5f;
+        return config;
+    }
+
+    // Enables DXR one-bounce reflection and ray traced sun shadow on top of
+    // the fixed golden configuration. Falls back cleanly when DXR is absent.
+    static Renderer::Stage7Config RayTracingConfig()
+    {
+        Renderer::Stage7Config config = GoldenConfig();
+        config.RayTracingEnabled = true;
+        config.RayTracedReflection = true;
+        config.RayTracedReflectionStrength = 0.8f;
+        config.RayTracedShadows = true;
+        config.RayTracedShadowStrength = 0.9f;
         return config;
     }
 
@@ -261,6 +290,14 @@ public:
             m_camera.LookAt({ 0.0f, -1.0f, -2.0f });
             m_camera.FovY = Aether::Math::DegreesToRadians(55.0f);
         }
+        else if (preset == CameraPreset::RayTracing)
+        {
+            // Frames the receiver plane, reflective sphere and caster shadows so
+            // both ray traced reflection and ray traced sun shadow are visible.
+            m_camera.Position = { -1.5f, 4.0f, -7.0f };
+            m_camera.LookAt({ 0.3f, -0.3f, -2.5f });
+            m_camera.FovY = Aether::Math::DegreesToRadians(60.0f);
+        }
         else
         {
             m_camera.Position = { -4.0f, 3.0f, 3.0f };
@@ -277,6 +314,11 @@ public:
         return RenderWithConfig(GoldenConfig(), LightDirection(), rgbaOut);
     }
 
+    bool RenderRayTracing(std::vector<uint8_t>& rgbaOut)
+    {
+        return RenderWithConfig(RayTracingConfig(), LightDirection(), rgbaOut);
+    }
+
     bool RenderWithConfig(
         const Renderer::Stage7Config& config,
         const Math::Vector4& lightDirection,
@@ -285,6 +327,12 @@ public:
     {
         if (!m_probe || m_items.empty()) return false;
         m_renderer.SetStage7Config(config);
+        // Keep the CSM / ray traced shadow split stable across RT on/off
+        // perturbation tests so the diff isolates the ray traced contribution.
+        if (config.RayTracingEnabled || config.RayTracedShadows)
+        {
+            m_renderer.SetCascadeShadowConfig(RayTracingCascadeConfig());
+        }
         std::optional<PixelImage> last;
         for (uint32_t frame = 0; frame < warmupFrames; ++frame)
         {
@@ -309,6 +357,10 @@ public:
     }
 
     uint32_t GetDebugErrorCount() const { return m_context.GetDebugErrorCount(); }
+    bool IsRayTracingSupported() const
+    {
+        return m_device && m_device->IsRayTracingSupported();
+    }
     Renderer::Renderer& GetRenderer() { return m_renderer; }
     const Renderer::Camera& GetCamera() const { return m_camera; }
 

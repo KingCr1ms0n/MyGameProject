@@ -292,6 +292,18 @@ void GameConfig::Load(const Json& root)
         Render.VolumetricShaftsBoost = std::clamp(
             ParseFloat(render->Find("volumetricShaftsBoost"),
                        Render.VolumetricShaftsBoost), 0.0f, 4.0f);
+        Render.RayTracingEnabled = ParseBool(
+            render->Find("rayTracing"), Render.RayTracingEnabled);
+        Render.RayTracedReflection = ParseBool(
+            render->Find("rayTracedReflection"), Render.RayTracedReflection);
+        Render.RayTracedReflectionStrength = std::clamp(
+            ParseFloat(render->Find("rayTracedReflectionStrength"),
+                       Render.RayTracedReflectionStrength), 0.0f, 1.0f);
+        Render.RayTracedShadows = ParseBool(
+            render->Find("rayTracedShadows"), Render.RayTracedShadows);
+        Render.RayTracedShadowStrength = std::clamp(
+            ParseFloat(render->Find("rayTracedShadowStrength"),
+                       Render.RayTracedShadowStrength), 0.0f, 1.0f);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -383,6 +395,13 @@ Json GameConfig::ToJson() const
     render["volumetricShaftsShadowStrength"] =
         Json(static_cast<double>(Render.VolumetricShaftsShadowStrength));
     render["volumetricShaftsBoost"] = Json(static_cast<double>(Render.VolumetricShaftsBoost));
+    render["rayTracing"] = Json(Render.RayTracingEnabled);
+    render["rayTracedReflection"] = Json(Render.RayTracedReflection);
+    render["rayTracedReflectionStrength"] =
+        Json(static_cast<double>(Render.RayTracedReflectionStrength));
+    render["rayTracedShadows"] = Json(Render.RayTracedShadows);
+    render["rayTracedShadowStrength"] =
+        Json(static_cast<double>(Render.RayTracedShadowStrength));
     root["render"] = render;
 
     Json physics = Json::Object();

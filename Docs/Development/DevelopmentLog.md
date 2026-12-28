@@ -271,3 +271,18 @@
 - **工具**：新增 `Tools/RenderBaseline/main.cpp`（`AetherRenderBaseline.exe`），支持 `--capture`/`--compare`/`--preset=atmosphere|shadow`/`--tolerance-*`/`--warmup`；基准图 `Tests/Baselines/AtmosphereGolden.png` 与 `ShadowGolden.png` 纳入版本管理。Debug 捕获后 Debug/Release 两配置比较均为 MAE=0，0 Debug Layer 错误。
 - **关键修正**：`ComputeImageDiff` 初版将行步长与像素内步长混用导致越界读取与行内错位采样；拆分为独立 `rowStrideA/B` 与 `pixelStride` 后重捕获基准图并复测。另发现内置 `MeshFactory::CreatePlane` 位于 XY 平面朝向 -Z，将其按面向太阳的竖直受影板布置后，阴影机位可稳定呈现 PCSS/CSM 投影。
 - **测试与验收**：新增 `Stage11RenderRegressionTests` 6 项单元测试（差异指标、容差、噪声、全局/局部回归、padded stride、PNG 往返）与 2 项 GPU 集成测试（双机位基准图匹配 + SunShafts/Atmosphere/Exposure/SunDirection/VolumetricFog/CSM Shadow/VolumetricShafts/PCSS 扰动检出），Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 153/153 全部通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
+
+## 2026-12-28 — Stage 11 第七批：DXR 光线追踪与基准图回归
+
+- **背景与文档核对**：文档 11.4 为「性能测试」、11.3 为「Render Test」，均已在第五/六批完成；Ray Tracing 属于 Stage 11 第 6 项高级功能。本批实现 DXR Ray Traced Reflection / Ray Traced Shadow，并纳入固定场景基准图回归保护。
+- **DXR 能力与 RHI**：`D3D12Device` 查询 `D3D12_FEATURE_DATA_D3D12_OPTIONS5::RaytracingTier`（本机 Tier 1.2，日志格式 `Tier 1.2`），获取 `ID3D12Device5`；新增 `RHIRayTracing.h` 与 `D3D12RayTracing.{h,cpp}` 实现每行 BLAS、双缓冲 TLAS / Scratch / InstanceUpload、RayGen State Object、Shader Table 与 `DispatchRays`。`RHIBufferUsage` 增加 `RayTracing` 与 `RayTracingScratch`；`D3D12CommandList` 增加 `GetNativeList4()`；`ShaderCompiler::CompileSource` 在 `entryPoint` 为空时省略 `-E` 以编译 DXIL library。
+- **着色器与管线**：`RayTracing.hlsl` 以 `lib_6_6` 编译（inline `RayQuery` 不支持 `lib_6_3`），读取 GBuffer/Depth/HDR 与 TLAS，输出单次反射（含天空回退与粗糙度能量补偿的 Fresnel 混合）和太阳阴影，在 `DeferredLighting` 后、`AtmosphereFog` 前合成。配置贯通 `Stage7Config`、`GameConfig`、`Runtime/Main`，全部默认关闭 opt-in，无 DXR 设备时静默回退。
+- **关键修复**：
+  1. `D3D12RayTracingScene::Initialize` 使用与传入 queue 一致的 command list type；BLAS 与 TLAS 构建之间补 UAV barrier；`m_blasScratch` 保留所有 BLAS scratch 至命令执行完成，避免 Debug Layer 报资源提前释放。
+  2. `Dispatch` 补 `SetPipelineState1`；AS buffer 初始状态设为 `RAYTRACING_ACCELERATION_STRUCTURE` 且 flags 含 `ALLOW_UNORDERED_ACCESS`；scratch 维持 COMMON 并在 build 前后显式 barrier 到 UAV。
+  3. `D3D12_RAYTRACING_INSTANCE_DESC::Transform[3][4]` 是常规仿射矩阵的转置（平移在第 4 列），而 `Matrix4x4::Data()` 为行向量行主序（平移在 `[12..14]`），修正为 `native.Transform[row][col] = instance.Transform[col * 4 + row]`；此前调试日志误读 `[3],[7],[11]` 才误判平移全零。
+  4. `RayTracing.hlsl` 的两个矩阵补 `row_major` 限定符——此前 HLSL 按列主序解读 C++ 行主序上传的矩阵，导致 `worldPos` 重建错误、阴影射线几乎不命中。修正后 RT 阴影清晰可见，`RayTracedShadows=false` 检出 MAE 4.59 / 离群 10.19%。
+  5. 非金属材质 Fresnel 基值 0.04 使单次反射权重仅约 2%；为单射线近似补充 `(1 - roughness) * 0.45` 清漆能量补偿，`RayTracedReflection=false` 检出 MAE 1.40 / 离群 0.64%。
+  6. `AtmosphereGoldenScene::RenderWithConfig` 在 RT 开关扰动中保持相同的 CSM/RT 阴影强度分配，确保差异只来自 RT 通道。
+- **基准图与回归**：新增 `CameraPreset::RayTracing` 与 `Tests/Baselines/RayTracingGolden.png`，`AetherRenderBaseline.exe` 支持 `--preset=raytracing`；`Stage11RenderRegressionTests` 新增 `RayTracingSceneMatchesGoldenImage` 与 `DetectsRayTracingRegressions`（关闭 RT、关闭反射、关闭阴影、降低反射强度 4 类扰动，均超过默认容差）。Debug 捕获基准图在 Debug 工具下 MAE=0、Release 工具下 MAE≈8.7e-6，0 Debug Layer 错误。
+- **测试与验收**：Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 155/155 全部通过；12/12 + 17/17 冒烟全通过；Debug/Release 打包清单 47 文件 VERIFIED。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。

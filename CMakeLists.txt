@@ -88,6 +88,7 @@ add_library(AetherRHID3D12 STATIC
     Engine/RHI/D3D12/Descriptor/D3D12DescriptorHeap.cpp
     Engine/RHI/D3D12/Pipeline/D3D12Pipeline.cpp
     Engine/RHI/D3D12/Timing/D3D12TimestampQuery.cpp
+    Engine/RHI/D3D12/RayTracing/D3D12RayTracing.cpp
 )
 
 target_include_directories(AetherRHID3D12
@@ -183,7 +184,7 @@ set(AETHER_SHADOW_SHADER_SRC
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
     Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal
-    AtmosphereFog MotionBlur DepthOfField LightShafts)
+    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -293,6 +294,7 @@ target_compile_definitions(AetherRenderer
         AETHER_MOTION_BLUR_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/MotionBlur.hlsl"
         AETHER_DEPTH_OF_FIELD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/DepthOfField.hlsl"
         AETHER_LIGHT_SHAFTS_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/LightShafts.hlsl"
+        AETHER_RAY_TRACING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/RayTracing.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll

@@ -172,3 +172,83 @@ TEST(Stage11RenderRegression, DetectsAtmosphereAndShadowRegressions)
     EXPECT_EQ(scene.GetDebugErrorCount(), debugErrorsBefore);
     scene.Shutdown();
 }
+
+TEST(Stage11RenderRegression, RayTracingSceneMatchesGoldenImage)
+{
+    const Resource::Rgba8Image golden =
+        LoadGolden(AtmosphereGoldenScene::CameraPreset::RayTracing);
+    ASSERT_TRUE(golden.Valid());
+
+    AtmosphereGoldenScene scene;
+    ASSERT_TRUE(scene.Initialize());
+    if (!scene.IsRayTracingSupported())
+    {
+        scene.Shutdown();
+        GTEST_SKIP() << "DXR Ray Tracing is unavailable on this device";
+    }
+    const uint32_t debugErrorsBefore = scene.GetDebugErrorCount();
+    scene.SetCameraPreset(AtmosphereGoldenScene::CameraPreset::RayTracing);
+
+    std::vector<uint8_t> rgba;
+    ASSERT_TRUE(scene.RenderRayTracing(rgba));
+    const auto metrics = CompareWithGolden(rgba, golden);
+    const Imaging::ImageDiffTolerance tolerance;
+    EXPECT_TRUE(Imaging::IsWithinTolerance(metrics, tolerance))
+        << "RayTracingGolden.png: " << Imaging::FormatImageDiff(metrics, tolerance);
+    EXPECT_EQ(scene.GetDebugErrorCount(), debugErrorsBefore);
+    scene.Shutdown();
+}
+
+TEST(Stage11RenderRegression, DetectsRayTracingRegressions)
+{
+    const Resource::Rgba8Image golden =
+        LoadGolden(AtmosphereGoldenScene::CameraPreset::RayTracing);
+    ASSERT_TRUE(golden.Valid());
+
+    AtmosphereGoldenScene scene;
+    ASSERT_TRUE(scene.Initialize());
+    if (!scene.IsRayTracingSupported())
+    {
+        scene.Shutdown();
+        GTEST_SKIP() << "DXR Ray Tracing is unavailable on this device";
+    }
+    const uint32_t debugErrorsBefore = scene.GetDebugErrorCount();
+    scene.SetCameraPreset(AtmosphereGoldenScene::CameraPreset::RayTracing);
+
+    const Imaging::ImageDiffTolerance tolerance;
+    const auto lightDir = AtmosphereGoldenScene::LightDirection();
+    std::vector<uint8_t> rgba;
+
+    auto noRayTracing = AtmosphereGoldenScene::RayTracingConfig();
+    noRayTracing.RayTracingEnabled = false;
+    auto noReflection = AtmosphereGoldenScene::RayTracingConfig();
+    noReflection.RayTracedReflection = false;
+    auto noShadow = AtmosphereGoldenScene::RayTracingConfig();
+    noShadow.RayTracedShadows = false;
+    auto weakReflection = AtmosphereGoldenScene::RayTracingConfig();
+    weakReflection.RayTracedReflectionStrength = 0.15f;
+
+    struct Perturbation
+    {
+        const char* Name;
+        Renderer::Stage7Config Config;
+    };
+    const std::vector<Perturbation> cases = {
+        { "RayTracingEnabled=false", noRayTracing },
+        { "RayTracedReflection=false", noReflection },
+        { "RayTracedShadows=false", noShadow },
+        { "RayTracedReflectionStrength=0.15", weakReflection },
+    };
+    for (const auto& item : cases)
+    {
+        ASSERT_TRUE(scene.RenderWithConfig(item.Config, lightDir, rgba))
+            << item.Name;
+        const auto metrics = CompareWithGolden(rgba, golden);
+        std::cout << "[RegressionProbe] " << item.Name << " -> "
+                  << Imaging::FormatImageDiff(metrics, tolerance) << std::endl;
+        EXPECT_FALSE(Imaging::IsWithinTolerance(metrics, tolerance))
+            << item.Name << " was not detected as a regression";
+    }
+    EXPECT_EQ(scene.GetDebugErrorCount(), debugErrorsBefore);
+    scene.Shutdown();
+}
