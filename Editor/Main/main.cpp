@@ -157,6 +157,14 @@ protected:
         stage7Config.HighlightWarmth = 0.65f;
         stage7Config.ShadowCoolness = 0.40f;
         stage7Config.FilmicContrast = 0.55f;
+        stage7Config.MotionBlurEnabled = true;
+        stage7Config.MotionBlurStrength = 0.45f;
+        stage7Config.MotionBlurMaxVelocity = 0.03f;
+        stage7Config.DepthOfFieldEnabled = true;
+        stage7Config.DOFFocusDistance = 18.0f;
+        stage7Config.DOFFocusRange = 10.0f;
+        stage7Config.DOFMaxBlurRadius = 5.0f;
+        stage7Config.DOFStrength = 0.55f;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();
@@ -279,7 +287,7 @@ protected:
         }
 
         AETHER_LOG_INFO("Editor",
-            "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7 Modern Rendering -> Stage 9 Editor UI)");
+            "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7/11 Atmosphere / Volumetric Fog / DOF / Motion Blur -> Stage 9 Editor UI)");
         AETHER_LOG_INFO("Editor", "Controls: WASD/QE move, RMB drag look, LMB pick/gizmo, Esc/Close exit");
         return true;
     }

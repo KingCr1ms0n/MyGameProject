@@ -54,6 +54,15 @@ struct RenderConfig
     float SunDirectionX = 0.759f;
     float SunDirectionY = 0.375f;
     float SunDirectionZ = -0.532f;
+    // Stage 11: camera motion blur and circle-of-confusion depth of field
+    bool MotionBlurEnabled = false;
+    float MotionBlurStrength = 0.5f;
+    float MotionBlurMaxVelocity = 0.04f;
+    bool DepthOfFieldEnabled = false;
+    float DOFFocusDistance = 20.0f;
+    float DOFFocusRange = 12.0f;
+    float DOFMaxBlurRadius = 6.0f;
+    float DOFStrength = 0.6f;
 };
 
 struct PhysicsConfig

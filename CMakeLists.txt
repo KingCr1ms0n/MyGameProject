@@ -179,7 +179,8 @@ set(AETHER_SHADOW_SHADER_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Shadow.hlsl")
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
-    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal AtmosphereFog)
+    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal
+    AtmosphereFog MotionBlur DepthOfField)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -286,6 +287,8 @@ target_compile_definitions(AetherRenderer
         AETHER_TAA_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/TAAResolve.hlsl"
         AETHER_POST_FINAL_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/PostFinal.hlsl"
         AETHER_ATMOSPHERE_FOG_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/AtmosphereFog.hlsl"
+        AETHER_MOTION_BLUR_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/MotionBlur.hlsl"
+        AETHER_DEPTH_OF_FIELD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/DepthOfField.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -677,6 +680,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/GLTFManorSceneTest.cpp
         Tests/IntegrationTests/Stage8AnimationRenderTest.cpp
         Tests/IntegrationTests/Stage8ManorFullSceneTest.cpp
+        Tests/IntegrationTests/Stage11CinematicTests.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

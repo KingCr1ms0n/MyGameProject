@@ -36,7 +36,15 @@ Aether::Scene::Serialization::JsonValue MakeAtmosphereJson()
             "highlightWarmth": 0.6,
             "shadowCoolness": 0.3,
             "filmicContrast": 0.4,
-            "sunDirection": [ 0.8, 0.25, -0.54 ]
+            "sunDirection": [ 0.8, 0.25, -0.54 ],
+            "motionBlur": true,
+            "motionBlurStrength": 0.65,
+            "motionBlurMaxVelocity": 0.025,
+            "depthOfField": true,
+            "dofFocusDistance": 16.5,
+            "dofFocusRange": 8.0,
+            "dofMaxBlurRadius": 7.5,
+            "dofStrength": 0.8
         }
     })", value, error)) << error;
     return value;
@@ -78,6 +86,14 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_FLOAT_EQ(config.Render.SunDirectionX, 0.8f);
     EXPECT_FLOAT_EQ(config.Render.SunDirectionY, 0.25f);
     EXPECT_FLOAT_EQ(config.Render.SunDirectionZ, -0.54f);
+    EXPECT_TRUE(config.Render.MotionBlurEnabled);
+    EXPECT_FLOAT_EQ(config.Render.MotionBlurStrength, 0.65f);
+    EXPECT_FLOAT_EQ(config.Render.MotionBlurMaxVelocity, 0.025f);
+    EXPECT_TRUE(config.Render.DepthOfFieldEnabled);
+    EXPECT_FLOAT_EQ(config.Render.DOFFocusDistance, 16.5f);
+    EXPECT_FLOAT_EQ(config.Render.DOFFocusRange, 8.0f);
+    EXPECT_FLOAT_EQ(config.Render.DOFMaxBlurRadius, 7.5f);
+    EXPECT_FLOAT_EQ(config.Render.DOFStrength, 0.8f);
 
     const auto serialized = config.ToJson();
     GameConfig reloaded;
@@ -88,6 +104,28 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_FLOAT_EQ(reloaded.Render.FogAnisotropy, 0.8f);
     EXPECT_EQ(reloaded.Render.FogStepCount, 48);
     EXPECT_FLOAT_EQ(reloaded.Render.SunDirectionY, 0.25f);
+    EXPECT_TRUE(reloaded.Render.MotionBlurEnabled);
+    EXPECT_FLOAT_EQ(reloaded.Render.MotionBlurStrength, 0.65f);
+    EXPECT_TRUE(reloaded.Render.DepthOfFieldEnabled);
+    EXPECT_FLOAT_EQ(reloaded.Render.DOFFocusDistance, 16.5f);
+    EXPECT_FLOAT_EQ(reloaded.Render.DOFStrength, 0.8f);
+}
+
+TEST(Stage11Atmosphere, LensEffectsDefaultOptInAndConstantLayout)
+{
+    Aether::Renderer::Stage7Config config;
+    EXPECT_FALSE(config.MotionBlurEnabled);
+    EXPECT_FALSE(config.DepthOfFieldEnabled);
+    EXPECT_FLOAT_EQ(config.MotionBlurStrength, 0.5f);
+    EXPECT_FLOAT_EQ(config.MotionBlurMaxVelocity, 0.04f);
+    EXPECT_FLOAT_EQ(config.DOFFocusDistance, 20.0f);
+    EXPECT_FLOAT_EQ(config.DOFFocusRange, 12.0f);
+    EXPECT_FLOAT_EQ(config.DOFMaxBlurRadius, 6.0f);
+    EXPECT_FLOAT_EQ(config.DOFStrength, 0.6f);
+    EXPECT_EQ(sizeof(Aether::Renderer::PostConstants), 432u);
+    GameConfig gameConfig;
+    EXPECT_FALSE(gameConfig.Render.MotionBlurEnabled);
+    EXPECT_FALSE(gameConfig.Render.DepthOfFieldEnabled);
 }
 
 TEST(Stage11Atmosphere, RenderGraphAcceptsAtmosphereFogPassDependencies)
@@ -150,4 +188,59 @@ TEST(Stage11Atmosphere, RenderGraphAcceptsAtmosphereFogPassDependencies)
     badPass.Writes = { "HDR" };
     badPass.Execute = [](RHICommandList&) {};
     EXPECT_FALSE(badGraph.AddPass(badPass));
+}
+
+TEST(Stage11Atmosphere, RenderGraphAcceptsMotionBlurAndDepthOfFieldChain)
+{
+    using namespace Aether::Renderer;
+    using namespace Aether::RHI;
+
+    RHITexture* fakeTexture = reinterpret_cast<RHITexture*>(0x1000);
+    RenderGraph graph;
+    RenderGraphResource history{ "History0", fakeTexture,
+                                 RHIResourceState::ShaderResource };
+    RenderGraphResource depth{ "Depth", fakeTexture, RHIResourceState::DepthWrite };
+    RenderGraphResource mb{ "MotionBlur", fakeTexture,
+                            RHIResourceState::ShaderResource };
+    RenderGraphResource dof{ "DepthOfField", fakeTexture,
+                             RHIResourceState::ShaderResource };
+    ASSERT_TRUE(graph.AddResource(history));
+    ASSERT_TRUE(graph.AddResource(depth));
+    ASSERT_TRUE(graph.AddResource(mb));
+    ASSERT_TRUE(graph.AddResource(dof));
+
+    RenderGraphPass motionBlur;
+    motionBlur.Name = "MotionBlur";
+    motionBlur.Reads = { "History0", "Depth" };
+    motionBlur.Writes = { "MotionBlur" };
+    motionBlur.Execute = [](RHICommandList&) {};
+    ASSERT_TRUE(graph.AddPass(motionBlur));
+
+    RenderGraphPass depthOfField;
+    depthOfField.Name = "DepthOfField";
+    depthOfField.Reads = { "MotionBlur", "Depth" };
+    depthOfField.Writes = { "DepthOfField" };
+    depthOfField.Execute = [](RHICommandList&) {};
+    ASSERT_TRUE(graph.AddPass(depthOfField));
+
+    RenderGraphPass finalPass;
+    finalPass.Name = "PostFinal";
+    finalPass.Reads = { "DepthOfField" };
+    finalPass.Execute = [](RHICommandList&) {};
+    ASSERT_TRUE(graph.AddPass(finalPass));
+    ASSERT_TRUE(graph.Compile());
+    EXPECT_EQ(graph.GetDependencyCount(), 2u);
+
+    // MotionBlur must precede DepthOfField in the compiled step order.
+    const auto steps = graph.GetStepDescriptions();
+    uint32_t mbIndex = ~0u;
+    uint32_t dofIndex = ~0u;
+    for (uint32_t i = 0u; i < steps.size(); ++i)
+    {
+        if (steps[i].PassName == "MotionBlur") mbIndex = i;
+        if (steps[i].PassName == "DepthOfField") dofIndex = i;
+    }
+    ASSERT_NE(mbIndex, ~0u);
+    ASSERT_NE(dofIndex, ~0u);
+    EXPECT_LT(mbIndex, dofIndex);
 }

@@ -73,9 +73,19 @@ struct Stage7Config
     float HighlightWarmth = 0.0f;
     float ShadowCoolness = 0.0f;
     float FilmicContrast = 0.0f;
+    // Stage 11: camera motion blur
+    bool MotionBlurEnabled = false;
+    float MotionBlurStrength = 0.5f;
+    float MotionBlurMaxVelocity = 0.04f;
+    // Stage 11: circle-of-confusion depth of field
+    bool DepthOfFieldEnabled = false;
+    float DOFFocusDistance = 20.0f;
+    float DOFFocusRange = 12.0f;
+    float DOFMaxBlurRadius = 6.0f;
+    float DOFStrength = 0.6f;
 };
 
-// PostConstants layout shared with PostCommon.hlsl (400 bytes).
+// PostConstants layout shared with PostCommon.hlsl (432 bytes).
 struct PostConstants
 {
     Math::Matrix4x4 InvViewProjection;
@@ -91,6 +101,8 @@ struct PostConstants
     Math::Vector4 Params5;
     Math::Vector4 Params6;
     Math::Vector4 Params7;
+    Math::Vector4 Params8; // x=motionBlurEnabled, y=strength, z=maxVelocity, w=dofStrength
+    Math::Vector4 Params9; // x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
 };
 
 // Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (80 bytes).
@@ -160,6 +172,8 @@ private:
         BloomBlurH,
         BloomBlurV,
         TAAResolve,
+        MotionBlur,
+        DepthOfField,
         PostFinal,
         Count
     };
@@ -203,6 +217,8 @@ private:
     void BindBloomSRVs(uint32_t frameIndex, bool useAtmosphere);
     void BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex,
                      bool useAtmosphere);
+    void BindMotionBlurSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
+    void BindDOFSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindFinalSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
                        const RHI::RHITexture& bloom, float bloomIntensity);
     void UpdateJitter(uint32_t width, uint32_t height);
@@ -224,6 +240,8 @@ private:
     std::unique_ptr<RHI::RHITexture> m_bloomA;
     std::unique_ptr<RHI::RHITexture> m_bloomB;
     std::array<std::unique_ptr<RHI::RHITexture>, 2> m_history;
+    std::unique_ptr<RHI::RHITexture> m_motionBlur;
+    std::unique_ptr<RHI::RHITexture> m_depthOfField;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_rtvHeap;
 
     // Per-frame-in-flight descriptor heaps: with two frames in flight the CPU

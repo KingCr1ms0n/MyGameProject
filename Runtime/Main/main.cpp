@@ -274,6 +274,14 @@ protected:
         stage7Config.HighlightWarmth = rc.HighlightWarmth;
         stage7Config.ShadowCoolness = rc.ShadowCoolness;
         stage7Config.FilmicContrast = rc.FilmicContrast;
+        stage7Config.MotionBlurEnabled = rc.MotionBlurEnabled;
+        stage7Config.MotionBlurStrength = rc.MotionBlurStrength;
+        stage7Config.MotionBlurMaxVelocity = rc.MotionBlurMaxVelocity;
+        stage7Config.DepthOfFieldEnabled = rc.DepthOfFieldEnabled;
+        stage7Config.DOFFocusDistance = rc.DOFFocusDistance;
+        stage7Config.DOFFocusRange = rc.DOFFocusRange;
+        stage7Config.DOFMaxBlurRadius = rc.DOFMaxBlurRadius;
+        stage7Config.DOFStrength = rc.DOFStrength;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();
@@ -420,7 +428,7 @@ protected:
 
         AETHER_LOG_INFO("Runtime", "AetherRuntime started (",
             (m_options.HasProject ? m_options.Project.Name : "StandaloneScene"),
-            ", GameProject -> Scene -> Stage 7/8 -> Lua 5.4)");
+            ", GameProject -> Scene -> Stage 7/8/11 -> Lua 5.4)");
         return true;
     }
 

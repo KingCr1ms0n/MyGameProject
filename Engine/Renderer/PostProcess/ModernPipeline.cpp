@@ -63,7 +63,8 @@ bool ModernPipeline::IsActive() const
            m_config.BloomEnabled || m_config.ToneMappingEnabled ||
            m_config.ColorGradingEnabled || m_config.TAAEnabled ||
            m_config.SSAOEnabled || m_config.AtmosphereEnabled ||
-           m_config.VolumetricFogEnabled;
+           m_config.VolumetricFogEnabled || m_config.MotionBlurEnabled ||
+           m_config.DepthOfFieldEnabled;
 }
 
 bool ModernPipeline::Initialize(
@@ -253,6 +254,12 @@ bool ModernPipeline::InitializePasses()
         !setupPass(PassIndex::TAAResolve, "TAAResolve",
             AETHER_TAA_SHADER_PATH, "TAAResolvePS",
             { hdrFormat }, 1, 4, linearSampler) ||
+        !setupPass(PassIndex::MotionBlur, "MotionBlur",
+            AETHER_MOTION_BLUR_SHADER_PATH, "MotionBlurPS",
+            { hdrFormat }, 1, 2, linearSampler) ||
+        !setupPass(PassIndex::DepthOfField, "DepthOfField",
+            AETHER_DEPTH_OF_FIELD_SHADER_PATH, "DepthOfFieldPS",
+            { hdrFormat }, 1, 2, linearSampler) ||
         !setupPass(PassIndex::PostFinal, "PostFinal",
             AETHER_POST_FINAL_SHADER_PATH, "PostFinalPS",
             { m_context->GetSwapChain()->GetFormat() }, 1, 2, linearSampler))
@@ -315,10 +322,12 @@ bool ModernPipeline::EnsureSize(
     m_bloomA.reset();
     m_bloomB.reset();
     for (auto& texture : m_history) texture.reset();
+    m_motionBlur.reset();
+    m_depthOfField.reset();
 
     RHI::RHIDescriptorHeapDesc rtvDesc{};
     rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
-    rtvDesc.Capacity = 11;
+    rtvDesc.Capacity = 13;
     m_rtvHeap = m_device->CreateDescriptorHeap(rtvDesc);
     RHI::RHIDescriptorHeapDesc dsvDesc{};
     dsvDesc.Type = RHI::RHIDescriptorHeapType::DSV;
@@ -386,9 +395,14 @@ bool ModernPipeline::EnsureSize(
             width, height, RHI::RHIFormat::R16G16B16A16_FLOAT,
             i == 0 ? "Stage7TAAHistory0" : "Stage7TAAHistory1"));
     }
+    m_motionBlur = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11MotionBlur"));
+    m_depthOfField = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11DepthOfField"));
 
     const bool allValid = m_hdr && m_atmosphere && m_ssaoRaw && m_ssaoBlur &&
         m_bloomA && m_bloomB && m_history[0] && m_history[1] &&
+        m_motionBlur && m_depthOfField &&
         m_gbuffer[0] && m_gbuffer[1] && m_gbuffer[2] &&
         m_rtvHeap->CreateRenderTargetView(*m_gbuffer[0], 0).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_gbuffer[1], 1).Valid &&
@@ -400,7 +414,9 @@ bool ModernPipeline::EnsureSize(
         m_rtvHeap->CreateRenderTargetView(*m_bloomB, 7).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_history[0], 8).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_history[1], 9).Valid &&
-        m_rtvHeap->CreateRenderTargetView(*m_atmosphere, 10).Valid;
+        m_rtvHeap->CreateRenderTargetView(*m_atmosphere, 10).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_motionBlur, 11).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_depthOfField, 12).Valid;
     if (!allValid)
     {
         AETHER_LOG_ERROR("Renderer", "Failed to create Stage 7 render targets (",
@@ -451,6 +467,8 @@ void ModernPipeline::Shutdown()
     m_bloomA.reset();
     m_bloomB.reset();
     for (auto& texture : m_history) texture.reset();
+    m_motionBlur.reset();
+    m_depthOfField.reset();
     m_hdrPBRPipelines.clear();
     m_hdrBasicPipelines.clear();
     m_hdrSkyboxPipeline.reset();
@@ -538,6 +556,18 @@ void ModernPipeline::WritePostConstants(
     };
     constants.Params7 = {
         clearColor[0], clearColor[1], clearColor[2], clearColor[3]
+    };
+    constants.Params8 = {
+        m_config.MotionBlurEnabled ? 1.0f : 0.0f,
+        m_config.MotionBlurStrength,
+        m_config.MotionBlurMaxVelocity,
+        m_config.DOFStrength
+    };
+    constants.Params9 = {
+        m_config.DepthOfFieldEnabled ? 1.0f : 0.0f,
+        m_config.DOFFocusDistance,
+        m_config.DOFFocusRange,
+        m_config.DOFMaxBlurRadius
     };
 
     void* mapped = m_postConstants[frameIndex]->Map();
@@ -680,6 +710,22 @@ void ModernPipeline::BindTAASRVs(
         ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture());
     CreateSRV(heap, 2, *m_history[prevHistoryIndex]);
     CreateSRV(heap, 3, *m_depth);
+}
+
+void ModernPipeline::BindMotionBlurSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::MotionBlur);
+    CreateSRV(heap, 0, source);
+    CreateSRV(heap, 1, *m_depth);
+}
+
+void ModernPipeline::BindDOFSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::DepthOfField);
+    CreateSRV(heap, 0, source);
+    CreateSRV(heap, 1, *m_depth);
 }
 
 void ModernPipeline::BindFinalSRVs(
@@ -917,6 +963,8 @@ void ModernPipeline::Render(
     const bool ssao = m_config.SSAOEnabled && deferred;
     const bool bloom = m_config.BloomEnabled;
     const bool taa = m_config.TAAEnabled;
+    const bool motionBlur = m_config.MotionBlurEnabled;
+    const bool dof = m_config.DepthOfFieldEnabled;
     const bool atmosphere =
         m_config.AtmosphereEnabled || m_config.VolumetricFogEnabled;
     const std::string colorSource = atmosphere ? "Atmosphere" : "HDR";
@@ -952,6 +1000,9 @@ void ModernPipeline::Render(
     addResource("BloomB", *m_bloomB, RHI::RHIResourceState::ShaderResource);
     addResource("History0", *m_history[0], RHI::RHIResourceState::ShaderResource);
     addResource("History1", *m_history[1], RHI::RHIResourceState::ShaderResource);
+    addResource("MotionBlur", *m_motionBlur, RHI::RHIResourceState::ShaderResource);
+    addResource("DepthOfField", *m_depthOfField,
+                RHI::RHIResourceState::ShaderResource);
 
     const auto addPass = [this](const char* name,
         std::vector<std::string> reads, std::vector<std::string> writes,
@@ -1057,7 +1108,7 @@ void ModernPipeline::Render(
             });
     }
 
-    const std::string finalSource = taa
+    std::string taaSource = taa
         ? (currentHistoryIndex == 0 ? "History0" : "History1") : colorSource;
     if (taa)
     {
@@ -1065,7 +1116,7 @@ void ModernPipeline::Render(
         BindTAASRVs(frameIndex, prevHistoryIndex, atmosphere);
         std::vector<std::string> reads = { colorSource, prevSource, "Depth" };
         if (bloom) reads.push_back("BloomA");
-        addPass("TAAResolve", std::move(reads), { finalSource },
+        addPass("TAAResolve", std::move(reads), { taaSource },
             [this, postCB, currentHistoryIndex, frameIndex](RHI::RHICommandList& list)
             {
                 list.SetRenderTarget(m_rtvHeap->GetCPUHandle(
@@ -1076,23 +1127,48 @@ void ModernPipeline::Render(
             });
     }
 
-    // Restore the display viewport/scissor before the final target draw.
-    const auto finalExecute = [this, postCB, displayRTV, taa, bloom, atmosphere,
-                               currentHistoryIndex, frameIndex](
-        RHI::RHICommandList& list)
+    // Stage 11 cinematic lens effects run after TAA on the resolved HDR image:
+    // TAA keeps a sharp temporal history, while motion blur and DOF blur the
+    // resolved frame before exposure/tone mapping in PostFinal.
+    const RHI::RHITexture* lensSource = taa
+        ? m_history[currentHistoryIndex].get()
+        : (atmosphere ? m_atmosphere.get() : m_hdr.get());
+    if (motionBlur)
     {
-        if (taa)
-        {
-            BindFinalSRVs(frameIndex, *m_history[currentHistoryIndex],
-                          m_renderer->m_whiteTexture->GetTexture(), 0.0f);
-        }
-        else
-        {
-            BindFinalSRVs(frameIndex,
-                atmosphere ? *m_atmosphere : *m_hdr,
-                bloom ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture(),
-                bloom ? m_config.BloomIntensity : 0.0f);
-        }
+        BindMotionBlurSRVs(frameIndex, *lensSource);
+        addPass("MotionBlur", { taaSource, "Depth" }, { "MotionBlur" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(11));
+                m_passes[static_cast<uint32_t>(PassIndex::MotionBlur)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::MotionBlur), 0);
+            });
+        taaSource = "MotionBlur";
+        lensSource = m_motionBlur.get();
+    }
+    if (dof)
+    {
+        BindDOFSRVs(frameIndex, *lensSource);
+        addPass("DepthOfField", { taaSource, "Depth" }, { "DepthOfField" },
+            [this, postCB, frameIndex](RHI::RHICommandList& list)
+            {
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(12));
+                m_passes[static_cast<uint32_t>(PassIndex::DepthOfField)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::DepthOfField), 0);
+            });
+        taaSource = "DepthOfField";
+        lensSource = m_depthOfField.get();
+    }
+
+    // Restore the display viewport/scissor before the final target draw.
+    const auto finalExecute = [this, postCB, displayRTV, taa, bloom, lensSource,
+                               frameIndex](RHI::RHICommandList& list)
+    {
+        BindFinalSRVs(frameIndex, *lensSource,
+            bloom && !taa ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture(),
+            bloom && !taa ? m_config.BloomIntensity : 0.0f);
         list.SetRenderTarget(displayRTV);
         list.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
                          static_cast<float>(m_height));
@@ -1102,7 +1178,7 @@ void ModernPipeline::Render(
             list, { const_cast<RHI::RHIBuffer*>(postCB) },
             GetPassSRVHeap(frameIndex, PassIndex::PostFinal), 0);
     };
-    std::vector<std::string> finalReads = { finalSource };
+    std::vector<std::string> finalReads = { taaSource };
     if (bloom && !taa) finalReads.push_back("BloomA");
     addPass("PostFinal", std::move(finalReads), {}, finalExecute);
 

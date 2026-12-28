@@ -13,8 +13,10 @@
 //   g_PostParams3 : x=temperature, y=tint, z=vignette, w=gamma
 //   g_PostParams4 : x=taaEnabled, y=jitterX, z=jitterY, w=taaBlend
 //   g_PostParams5 : x=ssaoEnabled, y=ssaoRadius, z=ssaoStrength, w=ssaoBias
-//   g_PostParams6 : x=frameIndex, y=nearZ, z=farZ, w=unused
-//   g_PostParams7 : reserved
+//   g_PostParams6 : x=frameIndex, y=highlightWarmth, z=shadowCoolness, w=filmicContrast
+//   g_PostParams7 : rgb=clearColor
+//   g_PostParams8 : x=motionBlurEnabled, y=strength, z=maxVelocity, w=dofStrength
+//   g_PostParams9 : x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
 
 struct FullscreenVSOut
 {

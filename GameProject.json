@@ -44,7 +44,15 @@
     "highlightWarmth": 0.65,
     "shadowCoolness": 0.40,
     "filmicContrast": 0.55,
-    "sunDirection": [ 0.759, 0.375, -0.532 ]
+    "sunDirection": [ 0.759, 0.375, -0.532 ],
+    "motionBlur": true,
+    "motionBlurStrength": 0.45,
+    "motionBlurMaxVelocity": 0.03,
+    "depthOfField": true,
+    "dofFocusDistance": 18.0,
+    "dofFocusRange": 10.0,
+    "dofMaxBlurRadius": 5.0,
+    "dofStrength": 0.55
   },
   "physics": {
     "gravity": [ 0.0, -9.81, 0.0 ],

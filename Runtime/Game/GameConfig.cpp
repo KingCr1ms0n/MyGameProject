@@ -264,6 +264,14 @@ void GameConfig::Load(const Json& root)
             Render.SunDirectionY = sun->GetArray()[1].AsFloat(Render.SunDirectionY);
             Render.SunDirectionZ = sun->GetArray()[2].AsFloat(Render.SunDirectionZ);
         }
+        Render.MotionBlurEnabled = ParseBool(render->Find("motionBlur"), Render.MotionBlurEnabled);
+        Render.MotionBlurStrength = ParseFloat(render->Find("motionBlurStrength"), Render.MotionBlurStrength);
+        Render.MotionBlurMaxVelocity = ParseFloat(render->Find("motionBlurMaxVelocity"), Render.MotionBlurMaxVelocity);
+        Render.DepthOfFieldEnabled = ParseBool(render->Find("depthOfField"), Render.DepthOfFieldEnabled);
+        Render.DOFFocusDistance = ParseFloat(render->Find("dofFocusDistance"), Render.DOFFocusDistance);
+        Render.DOFFocusRange = ParseFloat(render->Find("dofFocusRange"), Render.DOFFocusRange);
+        Render.DOFMaxBlurRadius = ParseFloat(render->Find("dofMaxBlurRadius"), Render.DOFMaxBlurRadius);
+        Render.DOFStrength = ParseFloat(render->Find("dofStrength"), Render.DOFStrength);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -335,6 +343,14 @@ Json GameConfig::ToJson() const
     sunDirection.PushBack(Json(static_cast<double>(Render.SunDirectionY)));
     sunDirection.PushBack(Json(static_cast<double>(Render.SunDirectionZ)));
     render["sunDirection"] = sunDirection;
+    render["motionBlur"] = Json(Render.MotionBlurEnabled);
+    render["motionBlurStrength"] = Json(static_cast<double>(Render.MotionBlurStrength));
+    render["motionBlurMaxVelocity"] = Json(static_cast<double>(Render.MotionBlurMaxVelocity));
+    render["depthOfField"] = Json(Render.DepthOfFieldEnabled);
+    render["dofFocusDistance"] = Json(static_cast<double>(Render.DOFFocusDistance));
+    render["dofFocusRange"] = Json(static_cast<double>(Render.DOFFocusRange));
+    render["dofMaxBlurRadius"] = Json(static_cast<double>(Render.DOFMaxBlurRadius));
+    render["dofStrength"] = Json(static_cast<double>(Render.DOFStrength));
     root["render"] = render;
 
     Json physics = Json::Object();
