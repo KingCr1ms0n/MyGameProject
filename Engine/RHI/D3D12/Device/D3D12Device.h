@@ -58,6 +58,8 @@ public:
         const RHIRootSignatureDesc& desc) override;
     std::unique_ptr<RHIPipelineState> CreateGraphicsPipeline(
         const RHIGraphicsPipelineDesc& desc) override;
+    std::unique_ptr<RHIPipelineState> CreateComputePipeline(
+        const RHIComputePipelineDesc& desc) override;
 
     // Backend-internal accessors used by D3D12 resource implementations.
     ID3D12Device* GetNativeDevice() const { return m_device.Get(); }

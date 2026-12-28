@@ -85,6 +85,7 @@ inline D3D12_RESOURCE_STATES ToResourceState(RHIResourceState state)
     case RHIResourceState::UnorderedAccess: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     case RHIResourceState::CopyDest: return D3D12_RESOURCE_STATE_COPY_DEST;
     case RHIResourceState::CopySource: return D3D12_RESOURCE_STATE_COPY_SOURCE;
+    case RHIResourceState::IndirectArgument: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
     case RHIResourceState::Present: return D3D12_RESOURCE_STATE_PRESENT;
     case RHIResourceState::Common:
     default: return D3D12_RESOURCE_STATE_COMMON;

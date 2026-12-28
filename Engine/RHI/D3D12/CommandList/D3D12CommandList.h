@@ -19,6 +19,7 @@ public:
 
     void TransitionBarrier(
         RHIResource& resource, RHIResourceState before, RHIResourceState after) override;
+    void UavBarrier(RHIResource* resource = nullptr) override;
     void ClearRenderTarget(RHIDescriptorHandle rtv, const float color[4]) override;
     void ClearDepthStencil(
         RHIDescriptorHandle dsv, float depth, uint8_t stencil = 0) override;
@@ -45,6 +46,19 @@ public:
     void SetGraphicsRootDescriptorTable(
         uint32_t parameterIndex, RHIDescriptorHeap& heap,
         uint32_t descriptorOffset = 0) override;
+    void SetComputePipelineState(RHIPipelineState& pipelineState) override;
+    void SetComputeRootSignature(RHIRootSignature& rootSignature) override;
+    void SetComputeRootConstantBuffer(
+        uint32_t parameterIndex, RHIBuffer& buffer, uint64_t offset = 0) override;
+    void SetComputeRootDescriptorTable(
+        uint32_t parameterIndex, RHIDescriptorHeap& heap,
+        uint32_t descriptorOffset = 0) override;
+    void DispatchCompute(
+        uint32_t groupsX, uint32_t groupsY = 1, uint32_t groupsZ = 1) override;
+    void ExecuteIndirectDrawIndexed(
+        RHIBuffer& commandBuffer, uint64_t commandOffset,
+        uint32_t maxCommandCount,
+        RHIBuffer* countBuffer = nullptr, uint64_t countOffset = 0) override;
 
     void Draw(
         uint32_t vertexCount, uint32_t instanceCount = 1,
@@ -76,6 +90,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> m_allocator;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> m_list;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList4> m_list4;
+    Microsoft::WRL::ComPtr<ID3D12CommandSignature> m_indirectDrawSignature;
     RHICommandQueueType m_type = RHICommandQueueType::Direct;
     uint32_t m_vertexStrideInBytes = 0;
 };

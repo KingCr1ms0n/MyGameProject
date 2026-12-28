@@ -65,6 +65,19 @@ bool D3D12CommandList::Initialize(ID3D12Device* device, RHICommandQueueType type
 
     m_list.As(&m_list4);
 
+    D3D12_COMMAND_SIGNATURE_DESC signatureDesc{};
+    signatureDesc.ByteStride = sizeof(D3D12_DRAW_INDEXED_ARGUMENTS);
+    signatureDesc.NumArgumentDescs = 1;
+    D3D12_INDIRECT_ARGUMENT_DESC argDesc{};
+    argDesc.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+    signatureDesc.pArgumentDescs = &argDesc;
+    if (FAILED(device->CreateCommandSignature(
+            &signatureDesc, nullptr, IID_PPV_ARGS(&m_indirectDrawSignature))))
+    {
+        AETHER_LOG_ERROR("D3D12", "Failed to create DrawIndexed command signature");
+        return false;
+    }
+
     // A newly created command list starts open; close it so Reset() works.
     if (FAILED(m_list->Close()))
     {
@@ -119,6 +132,22 @@ void D3D12CommandList::TransitionBarrier(
     barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     barrier.Transition.StateBefore = D3D12Compat::ToResourceState(before);
     barrier.Transition.StateAfter = D3D12Compat::ToResourceState(after);
+    m_list->ResourceBarrier(1, &barrier);
+}
+
+void D3D12CommandList::UavBarrier(RHIResource* resource)
+{
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+    barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+    if (resource)
+    {
+        auto* adapter = dynamic_cast<D3D12ResourceAdapter*>(resource);
+        if (adapter)
+        {
+            barrier.UAV.pResource = adapter->GetNativeResource();
+        }
+    }
     m_list->ResourceBarrier(1, &barrier);
 }
 
@@ -260,6 +289,57 @@ void D3D12CommandList::SetGraphicsRootDescriptorTable(
     D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle{};
     gpuHandle.ptr = handle.GPUHandle;
     m_list->SetGraphicsRootDescriptorTable(parameterIndex, gpuHandle);
+}
+
+void D3D12CommandList::SetComputePipelineState(RHIPipelineState& pipelineState)
+{
+    auto& native = static_cast<D3D12PipelineState&>(pipelineState);
+    m_list->SetPipelineState(native.GetNativePipelineState());
+}
+
+void D3D12CommandList::SetComputeRootSignature(RHIRootSignature& rootSignature)
+{
+    auto& native = static_cast<D3D12RootSignature&>(rootSignature);
+    m_list->SetComputeRootSignature(native.GetNativeRootSignature());
+}
+
+void D3D12CommandList::SetComputeRootConstantBuffer(
+    uint32_t parameterIndex, RHIBuffer& buffer, uint64_t offset)
+{
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    m_list->SetComputeRootConstantBufferView(
+        parameterIndex,
+        native.GetNativeResource()->GetGPUVirtualAddress() + offset);
+}
+
+void D3D12CommandList::SetComputeRootDescriptorTable(
+    uint32_t parameterIndex, RHIDescriptorHeap& heap, uint32_t descriptorOffset)
+{
+    auto& native = static_cast<D3D12DescriptorHeap&>(heap);
+    const RHIDescriptorHandle handle = native.GetGPUHandle(descriptorOffset);
+    D3D12_GPU_DESCRIPTOR_HANDLE gpuHandle{};
+    gpuHandle.ptr = handle.GPUHandle;
+    m_list->SetComputeRootDescriptorTable(parameterIndex, gpuHandle);
+}
+
+void D3D12CommandList::DispatchCompute(
+    uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ)
+{
+    m_list->Dispatch(groupsX, groupsY, groupsZ);
+}
+
+void D3D12CommandList::ExecuteIndirectDrawIndexed(
+    RHIBuffer& commandBuffer, uint64_t commandOffset,
+    uint32_t maxCommandCount, RHIBuffer* countBuffer, uint64_t countOffset)
+{
+    auto& commands = static_cast<D3D12Buffer&>(commandBuffer);
+    ID3D12Resource* nativeCount = countBuffer
+        ? static_cast<D3D12Buffer&>(*countBuffer).GetNativeResource()
+        : nullptr;
+    m_list->ExecuteIndirect(
+        m_indirectDrawSignature.Get(), maxCommandCount,
+        commands.GetNativeResource(), commandOffset,
+        nativeCount, countOffset);
 }
 
 void D3D12CommandList::Draw(

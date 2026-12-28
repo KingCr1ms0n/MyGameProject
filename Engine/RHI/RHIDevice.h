@@ -76,6 +76,8 @@ public:
         const RHIRootSignatureDesc& desc) = 0;
     virtual std::unique_ptr<RHIPipelineState> CreateGraphicsPipeline(
         const RHIGraphicsPipelineDesc& desc) = 0;
+    virtual std::unique_ptr<RHIPipelineState> CreateComputePipeline(
+        const RHIComputePipelineDesc& desc) = 0;
 };
 
 // Factory declared in the backend-neutral RHI interface; implemented by

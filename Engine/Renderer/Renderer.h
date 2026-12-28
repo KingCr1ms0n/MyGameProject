@@ -14,6 +14,8 @@
 #include "Renderer/Material/BasicMaterial.h"
 #include "Renderer/Material/PBRMaterial.h"
 #include "Renderer/Material/SkyboxMaterial.h"
+#include "Renderer/Optimization/LargeScaleOptimizer.h"
+#include "Renderer/Optimization/MemoryBudgetManager.h"
 #include "Renderer/PostProcess/ModernPipeline.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/RenderItem.h"
@@ -166,6 +168,8 @@ public:
     // Stage 7 modern rendering pipeline (opt-in; all effects off by default).
     void SetStage7Config(const Stage7Config& config)
     {
+        m_baseStage7Config = config;
+        m_memoryConfigDirty = true;
         if (m_modern) m_modern->SetConfig(config);
     }
     const Stage7Config& GetStage7Config() const
@@ -175,6 +179,45 @@ public:
     }
     ModernPipeline& GetModernPipeline() { return *m_modern; }
     const ModernPipeline& GetModernPipeline() const { return *m_modern; }
+
+    // Stage 11.10 large-scale scene optimization (LOD, culling, batching).
+    void SetLargeScaleConfig(const LargeScaleConfig& config)
+    {
+        m_largeScaleConfig = config;
+    }
+    const LargeScaleConfig& GetLargeScaleConfig() const { return m_largeScaleConfig; }
+    void RegisterLodChain(const Mesh* lod0, const Mesh* lod1, const Mesh* lod2)
+    {
+        m_largeScaleOptimizer.RegisterLodChain(lod0, lod1, lod2);
+    }
+    const LargeScaleStats& GetLargeScaleStats() const
+    {
+        return m_largeScaleOptimizer.GetLastStats();
+    }
+
+    // Stage 11.12 memory optimization (VRAM budget, upload-buffer pool,
+    // budget-driven quality degradation).
+    void SetMemoryOptimizationConfig(const MemoryOptimizationConfig& config)
+    {
+        m_memoryOptimizationConfig = config;
+        m_memoryConfigDirty = true;
+    }
+    const MemoryOptimizationConfig& GetMemoryOptimizationConfig() const
+    {
+        return m_memoryOptimizationConfig;
+    }
+    const MemoryOptimizationStats& GetMemoryOptimizationStats() const
+    {
+        return m_memoryBudget.GetStats();
+    }
+    bool RegisterMemoryAllocation(const std::string& id, uint64_t bytes)
+    {
+        return m_memoryBudget.Register(id, bytes);
+    }
+    bool UnregisterMemoryAllocation(const std::string& id)
+    {
+        return m_memoryBudget.Unregister(id);
+    }
     RHI::RHIDescriptorHandle GetModernDepthStencilView() const;
 
     BasicMaterial& GetDefaultMaterial() { return m_defaultMaterial; }
@@ -214,6 +257,9 @@ private:
                              const std::vector<Light>& localLights) const;
     void WriteObjectConstants(uint32_t frameIndex, uint32_t itemIndex,
                               const RenderItem& item) const;
+    void ApplyMemoryOptimization();
+    static Stage7Config ApplyMemoryDegrade(
+        const Stage7Config& base, uint32_t degradeLevel);
 
     RHI::RHIDevice* m_device = nullptr;
     RHI::RHIContext* m_context = nullptr;
@@ -256,6 +302,12 @@ private:
     std::unique_ptr<RHI::RHITexture> m_depthTexture;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthHeap;
     std::unique_ptr<ModernPipeline> m_modern;
+    LargeScaleConfig m_largeScaleConfig;
+    LargeScaleOptimizer m_largeScaleOptimizer;
+    MemoryOptimizationConfig m_memoryOptimizationConfig;
+    MemoryBudgetManager m_memoryBudget;
+    Stage7Config m_baseStage7Config;
+    bool m_memoryConfigDirty = true;
     RHI::RHIDescriptorHandle m_displayRTV;
     Math::Vector4 m_lastLightDirection = { 0.4f, -0.8f, 0.4f, 0.0f };
     Math::Vector4 m_lastLightColor = { 1.0f, 1.0f, 1.0f, 0.0f };

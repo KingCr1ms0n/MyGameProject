@@ -72,6 +72,7 @@ enum class RHIResourceState : uint32_t
     UnorderedAccess,
     CopyDest,
     CopySource,
+    IndirectArgument,
     Present
 };
 
@@ -86,7 +87,9 @@ enum class RHIBufferUsage : uint32_t
     CopySource = 1u << 5,
     Readback = 1u << 6,
     RayTracing = 1u << 7,
-    RayTracingScratch = 1u << 8
+    RayTracingScratch = 1u << 8,
+    Indirect = 1u << 9,
+    UnorderedAccess = 1u << 10
 };
 AETHER_RHI_DECLARE_FLAGS(RHIBufferUsage)
 
@@ -172,6 +175,8 @@ struct RHIBufferDesc
     uint64_t SizeInBytes = 0;
     RHIBufferUsage Usage = RHIBufferUsage::None;
     bool CPUAccessible = false;
+    // Non-zero for structured buffers (SRV/UAV element stride).
+    uint32_t StructureByteStride = 0;
     const char* DebugName = nullptr;
 };
 
@@ -285,5 +290,23 @@ struct RHIGraphicsPipelineDesc
     int32_t DepthBias = 0;
     float SlopeScaledDepthBias = 0.0f;
 };
+
+struct RHIComputePipelineDesc
+{
+    const class RHIRootSignature* RootSignature = nullptr;
+    RHIShaderBytecode ComputeShader;
+};
+
+// Matches D3D12_DRAW_INDEXED_ARGUMENTS (20 bytes, 4-byte aligned).
+struct RHIIndirectDrawIndexedArgs
+{
+    uint32_t IndexCountPerInstance = 0;
+    uint32_t InstanceCount = 0;
+    uint32_t StartIndexLocation = 0;
+    int32_t BaseVertexLocation = 0;
+    uint32_t StartInstanceLocation = 0;
+};
+static_assert(sizeof(RHIIndirectDrawIndexedArgs) == 20,
+    "RHIIndirectDrawIndexedArgs layout mismatch");
 
 } // namespace Aether::RHI

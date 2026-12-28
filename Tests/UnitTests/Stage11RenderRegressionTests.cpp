@@ -1,13 +1,21 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "Core/Imaging/ImageDiff.h"
+#include "Renderer/Scene/Camera.h"
+#include "Renderer/Geometry/Mesh.h"
+#include "Renderer/Optimization/MemoryBudgetManager.h"
+#include "Renderer/Optimization/LargeScaleOptimizer.h"
+#include "Renderer/Renderer.h"
 #include "Resource/Import/ImageCodec.h"
+#include "Resource/Streaming/ResourceStreamer.h"
 
 namespace
 {
@@ -156,4 +164,297 @@ TEST(Stage11RenderRegression, PngRoundTripPreservesRgbaPixels)
     const Resource::Rgba8Image missing =
         Resource::LoadPngRGBA8(std::filesystem::path(AETHER_TEST_TEMP_DIR) / "NoSuchBaseline.png");
     EXPECT_FALSE(missing.Valid());
+}
+
+TEST(Stage11RenderRegression, LargeScaleLodSelectionByDistance)
+{
+    using namespace Aether::Renderer;
+    Mesh lod0, lod1, lod2;
+    LargeScaleOptimizer optimizer;
+    optimizer.RegisterLodChain(&lod0, &lod1, &lod2);
+
+    Camera camera;
+    camera.Position = { 0.0f, 0.0f, 0.0f };
+    camera.LookAt({ 0.0f, 0.0f, -1.0f });
+    camera.SetAspect(4.0f / 3.0f);
+
+    LargeScaleConfig config;
+    config.Enabled = true;
+    config.LodDistance0 = 12.0f;
+    config.LodDistance1 = 26.0f;
+    config.MaxDistance = 120.0f;
+
+    std::vector<RenderItem> input;
+    for (float z : { -5.0f, -18.0f, -40.0f })
+    {
+        RenderItem item;
+        item.Mesh = &lod0;
+        item.Model = Math::Matrix4x4::Translation(0.0f, 0.0f, z);
+        input.push_back(item);
+    }
+    std::vector<RenderItem> output;
+    std::vector<uint32_t> indices;
+    optimizer.Optimize(camera, input, config, output, indices);
+    ASSERT_EQ(output.size(), 3u);
+    // Batching groups by mesh pointer, whose relative order is build-config
+    // dependent; verify each original item received its distance-based LOD.
+    std::vector<uint32_t> sortedIndices = indices;
+    std::sort(sortedIndices.begin(), sortedIndices.end());
+    EXPECT_EQ(sortedIndices, (std::vector<uint32_t>{ 0, 1, 2 }));
+    for (std::size_t i = 0; i < output.size(); ++i)
+    {
+        const Mesh* expected = indices[i] == 0u ? &lod0
+            : (indices[i] == 1u ? &lod1 : &lod2);
+        EXPECT_EQ(output[i].Mesh, expected);
+    }
+
+    config.LodEnabled = false;
+    optimizer.Optimize(camera, input, config, output, indices);
+    ASSERT_EQ(output.size(), 3u);
+    for (const auto& item : output)
+    {
+        EXPECT_EQ(item.Mesh, &lod0);
+    }
+}
+
+TEST(Stage11RenderRegression, LargeScaleDistanceAndScreenSizeCulling)
+{
+    using namespace Aether::Renderer;
+    Mesh lod0, lod1, lod2;
+    LargeScaleOptimizer optimizer;
+    optimizer.RegisterLodChain(&lod0, &lod1, &lod2);
+
+    Camera camera;
+    camera.Position = { 0.0f, 0.0f, 0.0f };
+    camera.LookAt({ 0.0f, 0.0f, -1.0f });
+    camera.SetAspect(4.0f / 3.0f);
+
+    LargeScaleConfig config;
+    config.Enabled = true;
+    config.LodDistance0 = 12.0f;
+    config.LodDistance1 = 26.0f;
+    config.MaxDistance = 40.0f;
+
+    std::vector<RenderItem> input;
+    for (float z : { -8.0f, -30.0f, -80.0f })
+    {
+        RenderItem item;
+        item.Mesh = &lod0;
+        item.Model = Math::Matrix4x4::Translation(0.0f, 0.0f, z);
+        input.push_back(item);
+    }
+    std::vector<RenderItem> output;
+    std::vector<uint32_t> indices;
+    optimizer.Optimize(camera, input, config, output, indices);
+    ASSERT_EQ(output.size(), 2u);
+    EXPECT_EQ(indices[0], 0u);
+    EXPECT_EQ(indices[1], 1u);
+
+    config.ScreenSizeThreshold = 0.3f;
+    optimizer.Optimize(camera, input, config, output, indices);
+    ASSERT_EQ(output.size(), 1u);
+    EXPECT_EQ(indices[0], 0u);
+}
+
+TEST(Stage11RenderRegression, LargeScaleBatchSortingAndStats)
+{
+    using namespace Aether::Renderer;
+    Mesh meshA, meshB;
+    LargeScaleOptimizer optimizer;
+    Camera camera;
+    camera.Position = { 0.0f, 0.0f, 0.0f };
+    camera.LookAt({ 0.0f, 0.0f, -1.0f });
+    camera.SetAspect(4.0f / 3.0f);
+
+    LargeScaleConfig config;
+    config.Enabled = true;
+    config.BatchByMesh = true;
+
+    std::vector<RenderItem> input;
+    for (int i = 0; i < 4; ++i)
+    {
+        RenderItem item;
+        item.Mesh = (i % 2 == 0) ? &meshA : &meshB;
+        item.Model = Math::Matrix4x4::Translation(
+            static_cast<float>(i) * 2.0f - 3.0f, 0.0f, -8.0f);
+        input.push_back(item);
+    }
+    std::vector<RenderItem> output;
+    std::vector<uint32_t> indices;
+    LargeScaleStats stats;
+    optimizer.Optimize(camera, input, config, output, indices, stats);
+    ASSERT_EQ(output.size(), 4u);
+    EXPECT_EQ(stats.InputCount, 4u);
+    EXPECT_EQ(stats.VisibleCount, 4u);
+    // Verify contiguous mesh groups without assuming pointer ordering.
+    EXPECT_EQ(output[0].Mesh, output[1].Mesh);
+    EXPECT_EQ(output[2].Mesh, output[3].Mesh);
+    EXPECT_NE(output[0].Mesh, output[2].Mesh);
+    std::vector<uint32_t> groupAIndices = { indices[0], indices[1] };
+    std::vector<uint32_t> groupBIndices = { indices[2], indices[3] };
+    std::sort(groupAIndices.begin(), groupAIndices.end());
+    std::sort(groupBIndices.begin(), groupBIndices.end());
+    if (output[0].Mesh == &meshA)
+    {
+        EXPECT_EQ(groupAIndices, (std::vector<uint32_t>{ 0, 2 }));
+        EXPECT_EQ(groupBIndices, (std::vector<uint32_t>{ 1, 3 }));
+    }
+    else
+    {
+        EXPECT_EQ(groupAIndices, (std::vector<uint32_t>{ 1, 3 }));
+        EXPECT_EQ(groupBIndices, (std::vector<uint32_t>{ 0, 2 }));
+    }
+}
+
+void PumpStreamingFrames(Aether::Resource::ResourceStreamer& streamer,
+    const Aether::Math::Vector3& camera,
+    const Aether::Resource::StreamingConfig& config,
+    uint32_t frames)
+{
+    for (uint32_t i = 0; i < frames; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        streamer.Update(camera, config);
+    }
+}
+
+TEST(Stage11RenderRegression, StreamingPriorityBudgetAndEviction)
+{
+    using namespace Aether::Resource;
+    ResourceStreamer streamer;
+    constexpr uint64_t kEntryBytes = 1024u;
+    int32_t committed = 0;
+    int32_t released = 0;
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        StreamingResourceDesc desc;
+        desc.Id = "res_" + std::to_string(i);
+        desc.SizeBytes = kEntryBytes;
+        desc.WorldPosition = { 0.0f, 0.0f, -static_cast<float>(i) * 10.0f };
+        desc.Prepare = []() -> std::shared_ptr<void>
+        {
+            return std::make_shared<uint32_t>(0x1234u);
+        };
+        desc.Commit = [&committed](const std::shared_ptr<void>& payload)
+        {
+            if (payload && *static_cast<const uint32_t*>(payload.get()) == 0x1234u)
+            {
+                ++committed;
+                return true;
+            }
+            return false;
+        };
+        desc.Release = [&released]() { ++released; };
+        ASSERT_TRUE(streamer.Register(desc));
+    }
+
+    StreamingConfig config;
+    config.Enabled = true;
+    config.BudgetBytes = kEntryBytes * 4u;
+    config.MaxLoadsPerFrame = 4;
+    config.MaxEvictionsPerFrame = 4;
+    config.LoadDistance = 100.0f;
+    config.UnloadDistance = 120.0f;
+    config.CooldownFrames = 0;
+
+    const Math::Vector3 camera{ 0.0f, 0.0f, 0.0f };
+    PumpStreamingFrames(streamer, camera, config, 2u);
+    EXPECT_EQ(committed, 4);
+    EXPECT_EQ(streamer.GetStats().ResidentCount, 4u);
+
+    config.BudgetBytes = kEntryBytes * 2u;
+    PumpStreamingFrames(streamer, camera, config, 1u);
+    EXPECT_EQ(streamer.GetStats().ResidentCount, 2u);
+    EXPECT_EQ(streamer.GetStats().ResidentBytes, kEntryBytes * 2u);
+    EXPECT_EQ(released, 2);
+    const auto resident = streamer.GetResidentIds();
+    ASSERT_EQ(resident.size(), 2u);
+    EXPECT_EQ(resident[0], "res_0");
+    EXPECT_EQ(resident[1], "res_1");
+
+    config.Enabled = false;
+    streamer.Update(camera, config);
+    EXPECT_EQ(streamer.GetStats().ResidentCount, 0u);
+    EXPECT_EQ(released, 4);
+    EXPECT_EQ(streamer.GetState("res_0"), StreamingResourceState::Unloaded);
+}
+
+TEST(Stage11RenderRegression, StreamingLoadDistanceAndFrameThrottle)
+{
+    using namespace Aether::Resource;
+    ResourceStreamer streamer;
+    auto registerEntry = [&streamer](const std::string& id, float z)
+    {
+        StreamingResourceDesc desc;
+        desc.Id = id;
+        desc.SizeBytes = 64u;
+        desc.WorldPosition = { 0.0f, 0.0f, z };
+        desc.Prepare = []() -> std::shared_ptr<void>
+        {
+            return std::make_shared<uint32_t>(7u);
+        };
+        desc.Commit = [](const std::shared_ptr<void>&) { return true; };
+        desc.Release = []() {};
+        EXPECT_TRUE(streamer.Register(desc));
+    };
+    registerEntry("near", -5.0f);
+    registerEntry("mid", -20.0f);
+    registerEntry("far", -200.0f);
+
+    StreamingConfig config;
+    config.Enabled = true;
+    config.BudgetBytes = 1024u;
+    config.MaxLoadsPerFrame = 1;
+    config.LoadDistance = 50.0f;
+    config.CooldownFrames = 0;
+
+    const Math::Vector3 camera{ 0.0f, 0.0f, 0.0f };
+    PumpStreamingFrames(streamer, camera, config, 1u); // start near
+    EXPECT_EQ(streamer.GetStats().LoadsThisFrame, 1u);
+    EXPECT_EQ(streamer.GetState("far"), StreamingResourceState::Unloaded);
+    PumpStreamingFrames(streamer, camera, config, 1u); // commit near, start mid
+    EXPECT_EQ(streamer.GetState("near"), StreamingResourceState::Resident);
+    EXPECT_EQ(streamer.GetState("far"), StreamingResourceState::Unloaded);
+    PumpStreamingFrames(streamer, camera, config, 1u); // commit mid
+    EXPECT_EQ(streamer.GetStats().ResidentCount, 2u);
+    EXPECT_EQ(streamer.GetState("far"), StreamingResourceState::Unloaded);
+}
+
+TEST(Stage11RenderRegression, MemoryBudgetDegradeLevels)
+{
+    using namespace Aether::Renderer;
+    MemoryBudgetManager budget;
+    ASSERT_TRUE(budget.Register("Shadows", 64u * 1024u * 1024u));
+    ASSERT_TRUE(budget.Register("Targets", 32u * 1024u * 1024u));
+    EXPECT_TRUE(budget.Unregister("Targets"));
+
+    MemoryOptimizationConfig config;
+    config.Enabled = true;
+    config.BudgetBytes = 128u * 1024u * 1024u;
+    config.ExternalPressureBytes = 0;
+    budget.Evaluate(config);
+    EXPECT_EQ(budget.GetStats().TrackedBytes, 64u * 1024u * 1024u);
+    EXPECT_EQ(budget.GetStats().AllocationCount, 1u);
+    EXPECT_EQ(budget.GetDegradeLevel(), 0u);
+
+    config.ExternalPressureBytes = 60u * 1024u * 1024u; // 124/128 = 0.969
+    budget.Evaluate(config);
+    EXPECT_EQ(budget.GetDegradeLevel(), 1u);
+
+    config.ExternalPressureBytes = 80u * 1024u * 1024u; // 144/128 > 1.0
+    budget.Evaluate(config);
+    EXPECT_EQ(budget.GetDegradeLevel(), 2u);
+
+    config.EnableDegrade = false;
+    budget.Evaluate(config);
+    EXPECT_EQ(budget.GetDegradeLevel(), 0u);
+
+    config.EnableDegrade = true;
+    config.Enabled = false;
+    budget.Evaluate(config);
+    EXPECT_EQ(budget.GetDegradeLevel(), 0u);
+
+    budget.Clear();
+    EXPECT_EQ(budget.GetStats().TrackedBytes, 0u);
+    EXPECT_EQ(budget.GetStats().AllocationCount, 0u);
 }

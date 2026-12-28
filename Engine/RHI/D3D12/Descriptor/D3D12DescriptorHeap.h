@@ -32,6 +32,14 @@ public:
     RHIDescriptorHandle CreateConstantBufferView(
         RHIBuffer& buffer, uint32_t index,
         uint64_t offsetInBytes = 0, uint64_t sizeInBytes = 0) override;
+    RHIDescriptorHandle CreateStructuredBufferSRV(
+        RHIBuffer& buffer, uint32_t index,
+        uint32_t firstElement = 0, uint32_t elementCount = 0) override;
+    RHIDescriptorHandle CreateStructuredBufferUAV(
+        RHIBuffer& buffer, uint32_t index,
+        uint32_t firstElement = 0, uint32_t elementCount = 0) override;
+    RHIDescriptorHandle CreateRawBufferUAV(
+        RHIBuffer& buffer, uint32_t index) override;
 
     ID3D12DescriptorHeap* GetNativeHeap() const { return m_heap.Get(); }
     D3D12_DESCRIPTOR_HEAP_TYPE GetNativeType() const { return m_nativeType; }

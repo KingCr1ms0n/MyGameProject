@@ -196,6 +196,14 @@ bool Renderer::Initialize(
         return false;
     }
 
+    // Baseline accounting for renderer-owned persistent GPU allocations.
+    m_memoryBudget.Register("RendererShadows",
+        1024ull * 1024ull * 4ull * 3ull + 6ull * 512ull * 512ull * 4ull * 2ull);
+    m_memoryBudget.Register("RendererIBL", 4ull * 1024ull * 1024ull);
+    m_memoryBudget.Register("RendererTargets",
+        static_cast<uint64_t>(context.GetWidth()) *
+        static_cast<uint64_t>(context.GetHeight()) * 4ull * 12ull);
+
     m_initialized = true;
     AETHER_LOG_INFO("Renderer", "Forward renderer initialized (",
         m_triangle.GetVertexCount(), " triangle vertices, ",
@@ -219,6 +227,7 @@ void Renderer::Shutdown()
         m_modern->Shutdown();
         m_modern.reset();
     }
+    m_memoryBudget.Clear();
     m_objectConstantBuffers.clear();
     m_frameConstantBuffers.clear();
     m_skyboxConstantBuffers.clear();
@@ -795,22 +804,31 @@ void Renderer::RenderFrame(
         return;
     }
 
-    PrepareShadowPass(camera, items, lightDirection, localLights);
+    std::vector<RenderItem> optimizedItems;
+    std::vector<uint32_t> optimizedIndices;
+    const std::vector<RenderItem>& sceneItems = m_largeScaleConfig.Enabled
+        ? (m_largeScaleOptimizer.Optimize(camera, items, m_largeScaleConfig,
+                                          optimizedItems, optimizedIndices),
+           optimizedItems)
+        : items;
+
+    PrepareShadowPass(camera, sceneItems, lightDirection, localLights);
     RHI::RHIContext::FramePrePass prePass;
-    if (!items.empty() &&
+    if (!sceneItems.empty() &&
         ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
          (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized()) ||
          (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
           m_pointShadowFrame.Count > 0u) ||
          (m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer())))
     {
-        prePass = [this, &camera, &items](RHI::RHICommandList& commandList)
+        prePass = [this, &camera, &sceneItems](RHI::RHICommandList& commandList)
         {
             RenderShadowPass(
-                commandList, m_context->GetCurrentFrameIndex(), camera, items);
+                commandList, m_context->GetCurrentFrameIndex(), camera, sceneItems);
         };
     }
 
+    ApplyMemoryOptimization();
     const bool modern = m_modern && m_modern->IsActive();
     if (modern)
     {
@@ -834,12 +852,12 @@ void Renderer::RenderFrame(
     if (modern)
     {
         m_modern->Render(*commandList, m_context->GetCurrentFrameIndex(),
-            m_displayRTV, camera, items, clearColor, lightDirection, lightColor,
+            m_displayRTV, camera, sceneItems, clearColor, lightDirection, lightColor,
             ambientLight, localLights);
     }
     else
     {
-        Render(*commandList, camera, items, lightDirection, lightColor,
+        Render(*commandList, camera, sceneItems, lightDirection, lightColor,
                ambientLight, localLights);
     }
     m_context->EndFrame();
@@ -861,22 +879,31 @@ void Renderer::RenderFrameToTarget(
         return;
     }
 
-    PrepareShadowPass(camera, items, lightDirection, localLights);
+    std::vector<RenderItem> optimizedItems;
+    std::vector<uint32_t> optimizedIndices;
+    const std::vector<RenderItem>& sceneItems = m_largeScaleConfig.Enabled
+        ? (m_largeScaleOptimizer.Optimize(camera, items, m_largeScaleConfig,
+                                          optimizedItems, optimizedIndices),
+           optimizedItems)
+        : items;
+
+    PrepareShadowPass(camera, sceneItems, lightDirection, localLights);
     RHI::RHIContext::FramePrePass prePass;
-    if (!items.empty() &&
+    if (!sceneItems.empty() &&
         ((m_shadowsEnabled && m_shadowMap.IsInitialized()) ||
          (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized()) ||
          (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
           m_pointShadowFrame.Count > 0u) ||
          (m_contactShadowsEnabled && m_contactShadow.HasDepthBuffer())))
     {
-        prePass = [this, &camera, &items](RHI::RHICommandList& commandList)
+        prePass = [this, &camera, &sceneItems](RHI::RHICommandList& commandList)
         {
             RenderShadowPass(
-                commandList, m_context->GetCurrentFrameIndex(), camera, items);
+                commandList, m_context->GetCurrentFrameIndex(), camera, sceneItems);
         };
     }
 
+    ApplyMemoryOptimization();
     const bool modern = m_modern && m_modern->IsActive();
     if (modern && !m_modern->EnsureSize(target.Width, target.Height, clearColor))
     {
@@ -895,12 +922,12 @@ void Renderer::RenderFrameToTarget(
     if (modern)
     {
         m_modern->Render(*commandList, m_context->GetCurrentFrameIndex(),
-            m_displayRTV, camera, items, clearColor, lightDirection, lightColor,
+            m_displayRTV, camera, sceneItems, clearColor, lightDirection, lightColor,
             ambientLight, localLights);
     }
     else
     {
-        Render(*commandList, camera, items, lightDirection, lightColor,
+        Render(*commandList, camera, sceneItems, lightDirection, lightColor,
                ambientLight, localLights);
     }
     m_context->EndFrame();
@@ -1106,6 +1133,61 @@ void Renderer::Render(
             BasicMaterial::kObjectConstantsParameter,
             *m_objectConstantBuffers[frameIndex * kMaxRenderItems + i]);
         commandList.DrawIndexed(item.Mesh->GetIndexCount());
+    }
+}
+
+Stage7Config Renderer::ApplyMemoryDegrade(
+    const Stage7Config& base, uint32_t degradeLevel)
+{
+    Stage7Config effective = base;
+    if (degradeLevel >= 1u)
+    {
+        // Drop the highest-VRAM optional features first (DXR acceleration
+        // structures, CSM-occluded shafts, DOF and full-resolution bloom).
+        effective.RayTracingEnabled = false;
+        effective.GlobalIlluminationEnabled = false;
+        effective.VolumetricShaftsEnabled = false;
+        effective.DepthOfFieldEnabled = false;
+        effective.BloomScale = 0.25f;
+    }
+    if (degradeLevel >= 2u)
+    {
+        effective.SunShaftsEnabled = false;
+        effective.MotionBlurEnabled = false;
+        effective.BloomEnabled = false;
+        effective.SSAOEnabled = false;
+        effective.TAAEnabled = false;
+        effective.FogStepCount = 8u;
+    }
+    return effective;
+}
+
+void Renderer::ApplyMemoryOptimization()
+{
+    m_memoryBudget.Evaluate(m_memoryOptimizationConfig);
+    if (!m_modern)
+    {
+        return;
+    }
+    const Stage7Config effective =
+        ApplyMemoryDegrade(m_baseStage7Config, m_memoryBudget.GetDegradeLevel());
+    const Stage7Config& current = m_modern->GetConfig();
+    const bool same =
+        effective.RayTracingEnabled == current.RayTracingEnabled &&
+        effective.GlobalIlluminationEnabled == current.GlobalIlluminationEnabled &&
+        effective.VolumetricShaftsEnabled == current.VolumetricShaftsEnabled &&
+        effective.DepthOfFieldEnabled == current.DepthOfFieldEnabled &&
+        effective.BloomScale == current.BloomScale &&
+        effective.SunShaftsEnabled == current.SunShaftsEnabled &&
+        effective.MotionBlurEnabled == current.MotionBlurEnabled &&
+        effective.BloomEnabled == current.BloomEnabled &&
+        effective.SSAOEnabled == current.SSAOEnabled &&
+        effective.TAAEnabled == current.TAAEnabled &&
+        effective.FogStepCount == current.FogStepCount;
+    if (m_memoryConfigDirty || !same)
+    {
+        m_modern->SetConfig(effective);
+        m_memoryConfigDirty = false;
     }
 }
 

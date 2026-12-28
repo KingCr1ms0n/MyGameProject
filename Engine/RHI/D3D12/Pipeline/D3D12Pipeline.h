@@ -22,6 +22,7 @@ class D3D12PipelineState final : public RHIPipelineState
 {
 public:
     bool Initialize(ID3D12Device* device, const RHIGraphicsPipelineDesc& desc);
+    bool InitializeCompute(ID3D12Device* device, const RHIComputePipelineDesc& desc);
     ID3D12PipelineState* GetNativePipelineState() const { return m_pipeline.Get(); }
     uint32_t GetVertexStrideInBytes() const { return m_vertexStrideInBytes; }
     RHIPrimitiveTopology GetTopology() const { return m_topology; }

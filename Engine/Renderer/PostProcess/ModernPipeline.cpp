@@ -65,7 +65,8 @@ bool ModernPipeline::IsActive() const
            m_config.SSAOEnabled || m_config.AtmosphereEnabled ||
            m_config.VolumetricFogEnabled || m_config.MotionBlurEnabled ||
            m_config.DepthOfFieldEnabled || m_config.SunShaftsEnabled ||
-           m_config.RayTracingEnabled;
+           m_config.RayTracingEnabled || m_config.GlobalIlluminationEnabled ||
+           m_config.GpuCullingEnabled || m_config.GpuDrivenRenderingEnabled;
 }
 
 bool ModernPipeline::Initialize(
@@ -144,6 +145,12 @@ bool ModernPipeline::Initialize(
     }
 
     InitializeRayTracing();
+    m_gpuCulling = std::make_unique<GpuCulling>();
+    if (!m_gpuCulling->Initialize(device, context, compiler))
+    {
+        AETHER_LOG_WARNING("Renderer", "GPU culling pipeline unavailable; opt-in disabled");
+        m_gpuCulling.reset();
+    }
     m_initialized = true;
     return true;
 }
@@ -575,6 +582,12 @@ void ModernPipeline::Shutdown()
     m_rtMaterials.clear();
     m_rtSceneSignature.clear();
     m_rayTracing.reset();
+    if (m_gpuCulling)
+    {
+        m_gpuCulling->Shutdown();
+        m_gpuCulling.reset();
+    }
+    m_lastVisibleIndices.clear();
     m_hdrPBRPipelines.clear();
     m_hdrBasicPipelines.clear();
     m_hdrSkyboxPipeline.reset();
@@ -934,6 +947,13 @@ void ModernPipeline::WriteRayTracingConstants(
         static_cast<float>(m_width), static_cast<float>(m_height),
         1.0f / static_cast<float>(m_width), 1.0f / static_cast<float>(m_height)
     };
+    constants.GIParams = {
+        m_config.GlobalIlluminationEnabled ? 1.0f : 0.0f,
+        m_config.GIStrength,
+        static_cast<float>(std::clamp<uint32_t>(m_config.GIRayCount, 1u, 4u)),
+        m_config.GIMaxDistance
+    };
+    constants.FrameParams = { static_cast<float>(frameIndex & 0xFFFFu), 0.0f, 0.0f, 0.0f };
     void* mapped = m_rtConstants[frameIndex]->Map();
     if (mapped)
     {
@@ -1069,7 +1089,8 @@ void ModernPipeline::DrawDeferredGeometry(
     RHI::RHICommandList& commandList,
     uint32_t frameIndex,
     const Camera& jitteredCamera,
-    const std::vector<RenderItem>& items)
+    const std::vector<RenderItem>& items,
+    const std::vector<uint32_t>* itemIndices)
 {
     Renderer& r = *m_renderer;
     const float zeroClear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
@@ -1121,8 +1142,20 @@ void ModernPipeline::DrawDeferredGeometry(
     }
 
     const Mesh* boundMesh = nullptr;
-    for (uint32_t i = 0; i < items.size() && i < Renderer::kMaxRenderItems; ++i)
+    const uint32_t itemCount = itemIndices
+        ? std::min<uint32_t>(static_cast<uint32_t>(itemIndices->size()),
+                             Renderer::kMaxRenderItems)
+        : std::min<uint32_t>(static_cast<uint32_t>(items.size()),
+                             Renderer::kMaxRenderItems);
+    for (uint32_t n = 0; n < itemCount; ++n)
     {
+        // Keep the original item index so object constant / per-item SRV slots
+        // stay aligned with the shadow pre-pass on the CPU upload buffers.
+        const uint32_t i = itemIndices ? (*itemIndices)[n] : n;
+        if (i >= items.size() || i >= Renderer::kMaxRenderItems)
+        {
+            continue;
+        }
         const RenderItem& item = items[i];
         if (!item.Mesh || !item.Mesh->IsInitialized())
         {
@@ -1233,6 +1266,75 @@ void ModernPipeline::DrawGeometry(
 {
     if (m_config.DeferredEnabled)
     {
+        const bool cullingActive =
+            (m_config.GpuCullingEnabled || m_config.GpuDrivenRenderingEnabled) &&
+            m_gpuCulling && m_gpuCulling->IsInitialized();
+        if (cullingActive)
+        {
+            GpuCullingConfig gpuConfig{};
+            gpuConfig.Enabled = m_config.GpuCullingEnabled;
+            gpuConfig.DrivenRendering = m_config.GpuDrivenRenderingEnabled;
+            gpuConfig.MaxDistance = m_config.GpuCullingMaxDistance;
+            gpuConfig.ScreenSizeThreshold = m_config.GpuCullingScreenSizeThreshold;
+            if (m_gpuCulling->BeginFrame(
+                    jitteredCamera, items, gpuConfig, m_width, m_height))
+            {
+                m_gpuCulling->Dispatch(commandList, frameIndex);
+                if (m_config.GpuDrivenRenderingEnabled)
+                {
+                    const float zeroClear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                    for (uint32_t i = 0; i < 3; ++i)
+                    {
+                        commandList.ClearRenderTarget(m_rtvHeap->GetCPUHandle(i), zeroClear);
+                    }
+                    commandList.ClearDepthStencil(m_depthDSVHeap->GetCPUHandle(0), 1.0f);
+                    commandList.SetRenderTargets(
+                        { m_rtvHeap->GetCPUHandle(0), m_rtvHeap->GetCPUHandle(1),
+                          m_rtvHeap->GetCPUHandle(2) },
+                        m_depthDSVHeap->GetCPUHandle(0));
+                    commandList.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                                            static_cast<float>(m_height));
+                    commandList.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                                               static_cast<int32_t>(m_height));
+                    m_renderer->WriteFrameConstants(
+                        frameIndex, jitteredCamera, m_renderer->m_lastLightDirection,
+                        m_renderer->m_lastLightColor, m_renderer->m_lastAmbientLight,
+                        m_renderer->m_lastLocalLights);
+                    m_gpuCulling->DrawIndirectGBuffer(commandList, frameIndex);
+                    if (m_config.GpuCullingEnabled)
+                    {
+                        m_gpuCulling->QueueReadback(commandList);
+                    }
+                    return;
+                }
+                if (m_config.GpuCullingEnabled)
+                {
+                    m_gpuCulling->QueueReadback(commandList);
+                    if (!m_lastVisibleIndices.empty())
+                    {
+                        std::vector<uint32_t> visibleIndices;
+                        visibleIndices.reserve(m_lastVisibleIndices.size());
+                        for (uint32_t index : m_lastVisibleIndices)
+                        {
+                            if (index < items.size())
+                            {
+                                visibleIndices.push_back(index);
+                            }
+                        }
+                        std::sort(visibleIndices.begin(), visibleIndices.end());
+                        visibleIndices.erase(
+                            std::unique(visibleIndices.begin(), visibleIndices.end()),
+                            visibleIndices.end());
+                        if (!visibleIndices.empty())
+                        {
+                            DrawDeferredGeometry(commandList, frameIndex,
+                                jitteredCamera, items, &visibleIndices);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
         DrawDeferredGeometry(commandList, frameIndex, jitteredCamera, items);
     }
     else
@@ -1287,7 +1389,8 @@ void ModernPipeline::Render(
     WritePostConstants(frameIndex, jitteredCamera, clearColor);
 
     const bool deferred = m_config.DeferredEnabled;
-    const bool rtAvailable = deferred && m_config.RayTracingEnabled &&
+    const bool rtAvailable = deferred &&
+        (m_config.RayTracingEnabled || m_config.GlobalIlluminationEnabled) &&
         m_rayTracing && m_rtPipeline && m_rayTracingOutput &&
         m_rtConstants.size() >= RHI::RHIContext::kFramesInFlight &&
         m_rtMaterials.size() >= RHI::RHIContext::kFramesInFlight;
@@ -1594,6 +1697,21 @@ void ModernPipeline::Render(
         return;
     }
     m_graph.Execute(commandList);
+
+    if (m_gpuCulling &&
+        (m_config.GpuCullingEnabled || m_config.GpuDrivenRenderingEnabled) &&
+        m_gpuCulling->GetInstanceCount() > 0)
+    {
+        m_gpuCulling->EndFrame(commandList);
+        if (m_config.GpuCullingEnabled && !m_config.GpuDrivenRenderingEnabled &&
+            m_context)
+        {
+            // CPU-driven culling mode consumes the previous frame's GPU-visible
+            // list. Wait on the already-submitted frame to avoid a stall here.
+            m_context->WaitForGPU();
+            m_gpuCulling->ReadVisibleIndices(m_lastVisibleIndices);
+        }
+    }
 
     m_prevViewProjection = jitteredCamera.GetViewProjectionMatrix();
     m_historyIndex = currentHistoryIndex;

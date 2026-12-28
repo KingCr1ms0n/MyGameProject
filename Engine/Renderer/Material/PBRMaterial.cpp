@@ -168,6 +168,17 @@ bool PBRMaterial::SetParameters(const PBRMaterialParams& params)
     return true;
 }
 
+bool PBRMaterial::SetBaseColorTexture(const Texture2D* texture)
+{
+    if (!m_constantBuffer)
+    {
+        return false;
+    }
+    m_baseColorTexture = texture;
+    m_desc.BaseColorTexture = texture;
+    return SetParameters(m_params);
+}
+
 std::unique_ptr<RHI::RHIPipelineState> PBRMaterial::CreatePipelineForFormat(
     RHI::RHIDevice& device, RHI::RHIFormat colorFormat,
     RHI::RHIFormat depthFormat) const

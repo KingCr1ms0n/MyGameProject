@@ -237,4 +237,106 @@ RHIDescriptorHandle D3D12DescriptorHeap::CreateConstantBufferView(
     return handle;
 }
 
+RHIDescriptorHandle D3D12DescriptorHeap::CreateStructuredBufferSRV(
+    RHIBuffer& buffer, uint32_t index, uint32_t firstElement, uint32_t elementCount)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    const uint32_t stride = buffer.GetStructureByteStride();
+    if (stride == 0)
+    {
+        return {};
+    }
+    const uint32_t totalElements = static_cast<uint32_t>(native.GetSizeInBytes() / stride);
+    if (firstElement >= totalElements)
+    {
+        return {};
+    }
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+    D3D12_SHADER_RESOURCE_VIEW_DESC viewDesc{};
+    viewDesc.Format = DXGI_FORMAT_UNKNOWN;
+    viewDesc.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+    viewDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    viewDesc.Buffer.FirstElement = firstElement;
+    viewDesc.Buffer.NumElements = elementCount > 0
+        ? std::min(elementCount, totalElements - firstElement)
+        : (totalElements - firstElement);
+    viewDesc.Buffer.StructureByteStride = stride;
+    viewDesc.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_NONE;
+    device->CreateShaderResourceView(
+        native.GetNativeResource(), &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateStructuredBufferUAV(
+    RHIBuffer& buffer, uint32_t index, uint32_t firstElement, uint32_t elementCount)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    const uint32_t stride = buffer.GetStructureByteStride();
+    if (stride == 0)
+    {
+        return {};
+    }
+    const uint32_t totalElements = static_cast<uint32_t>(native.GetSizeInBytes() / stride);
+    if (firstElement >= totalElements)
+    {
+        return {};
+    }
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+    D3D12_UNORDERED_ACCESS_VIEW_DESC viewDesc{};
+    viewDesc.Format = DXGI_FORMAT_UNKNOWN;
+    viewDesc.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+    viewDesc.Buffer.FirstElement = firstElement;
+    viewDesc.Buffer.NumElements = elementCount > 0
+        ? std::min(elementCount, totalElements - firstElement)
+        : (totalElements - firstElement);
+    viewDesc.Buffer.StructureByteStride = stride;
+    viewDesc.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_NONE;
+    device->CreateUnorderedAccessView(
+        native.GetNativeResource(), nullptr, &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
+RHIDescriptorHandle D3D12DescriptorHeap::CreateRawBufferUAV(
+    RHIBuffer& buffer, uint32_t index)
+{
+    const RHIDescriptorHandle handle = MakeHandle(index);
+    if (!handle.Valid)
+    {
+        return {};
+    }
+    auto& native = static_cast<D3D12Buffer&>(buffer);
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(m_heap->GetDevice(IID_PPV_ARGS(&device))))
+    {
+        return {};
+    }
+    D3D12_UNORDERED_ACCESS_VIEW_DESC viewDesc{};
+    viewDesc.Format = DXGI_FORMAT_R32_TYPELESS;
+    viewDesc.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
+    viewDesc.Buffer.FirstElement = 0;
+    viewDesc.Buffer.NumElements = static_cast<UINT>(native.GetSizeInBytes() / 4u);
+    viewDesc.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+    device->CreateUnorderedAccessView(
+        native.GetNativeResource(), nullptr, &viewDesc, D3D12Compat::ToCPUHandle(handle));
+    return handle;
+}
+
 } // namespace Aether::RHI

@@ -304,6 +304,56 @@ void GameConfig::Load(const Json& root)
         Render.RayTracedShadowStrength = std::clamp(
             ParseFloat(render->Find("rayTracedShadowStrength"),
                        Render.RayTracedShadowStrength), 0.0f, 1.0f);
+        Render.GlobalIlluminationEnabled = ParseBool(
+            render->Find("globalIllumination"), Render.GlobalIlluminationEnabled);
+        Render.GIStrength = std::clamp(
+            ParseFloat(render->Find("giStrength"), Render.GIStrength), 0.0f, 2.0f);
+        Render.GIRayCount = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("giRayCount"), static_cast<int32_t>(Render.GIRayCount)),
+            1, 4));
+        Render.GIMaxDistance = std::clamp(
+            ParseFloat(render->Find("giMaxDistance"), Render.GIMaxDistance), 1.0f, 128.0f);
+        Render.GpuCullingEnabled =
+            ParseBool(render->Find("gpuCulling"), Render.GpuCullingEnabled);
+        Render.GpuDrivenRenderingEnabled =
+            ParseBool(render->Find("gpuDrivenRendering"), Render.GpuDrivenRenderingEnabled);
+        Render.GpuCullingMaxDistance = std::clamp(
+            ParseFloat(render->Find("gpuCullingMaxDistance"), Render.GpuCullingMaxDistance),
+            1.0f, 2000.0f);
+        Render.GpuCullingScreenSizeThreshold = std::clamp(
+            ParseFloat(render->Find("gpuCullingScreenSizeThreshold"),
+                Render.GpuCullingScreenSizeThreshold), 0.0f, 1.0f);
+        Render.LargeScaleOptimizationEnabled = ParseBool(
+            render->Find("largeScaleOptimization"), Render.LargeScaleOptimizationEnabled);
+        Render.LargeScaleLodEnabled =
+            ParseBool(render->Find("largeScaleLod"), Render.LargeScaleLodEnabled);
+        Render.LargeScaleLodDistance0 = std::clamp(
+            ParseFloat(render->Find("largeScaleLodDistance0"), Render.LargeScaleLodDistance0),
+            1.0f, 500.0f);
+        Render.LargeScaleLodDistance1 = std::clamp(
+            ParseFloat(render->Find("largeScaleLodDistance1"), Render.LargeScaleLodDistance1),
+            2.0f, 1000.0f);
+        Render.LargeScaleMaxDistance = std::clamp(
+            ParseFloat(render->Find("largeScaleMaxDistance"), Render.LargeScaleMaxDistance),
+            5.0f, 5000.0f);
+        Render.ResourceStreamingEnabled =
+            ParseBool(render->Find("resourceStreaming"), Render.ResourceStreamingEnabled);
+        Render.StreamingBudgetMB = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("streamingBudgetMB"),
+                static_cast<int32_t>(Render.StreamingBudgetMB)), 1, 4096));
+        Render.StreamingMaxLoadsPerFrame = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("streamingMaxLoadsPerFrame"),
+                static_cast<int32_t>(Render.StreamingMaxLoadsPerFrame)), 1, 32));
+        Render.MemoryOptimizationEnabled =
+            ParseBool(render->Find("memoryOptimization"), Render.MemoryOptimizationEnabled);
+        Render.MemoryBudgetMB = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("memoryBudgetMB"),
+                static_cast<int32_t>(Render.MemoryBudgetMB)), 8, 65536));
+        Render.MemoryExternalPressureMB = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("memoryExternalPressureMB"),
+                static_cast<int32_t>(Render.MemoryExternalPressureMB)), 0, 65536));
+        Render.MemoryUploadBufferPool =
+            ParseBool(render->Find("memoryUploadBufferPool"), Render.MemoryUploadBufferPool);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -402,6 +452,33 @@ Json GameConfig::ToJson() const
     render["rayTracedShadows"] = Json(Render.RayTracedShadows);
     render["rayTracedShadowStrength"] =
         Json(static_cast<double>(Render.RayTracedShadowStrength));
+    render["globalIllumination"] = Json(Render.GlobalIlluminationEnabled);
+    render["giStrength"] = Json(static_cast<double>(Render.GIStrength));
+    render["giRayCount"] = Json(static_cast<double>(Render.GIRayCount));
+    render["giMaxDistance"] = Json(static_cast<double>(Render.GIMaxDistance));
+    render["gpuCulling"] = Json(Render.GpuCullingEnabled);
+    render["gpuDrivenRendering"] = Json(Render.GpuDrivenRenderingEnabled);
+    render["gpuCullingMaxDistance"] =
+        Json(static_cast<double>(Render.GpuCullingMaxDistance));
+    render["gpuCullingScreenSizeThreshold"] =
+        Json(static_cast<double>(Render.GpuCullingScreenSizeThreshold));
+    render["largeScaleOptimization"] = Json(Render.LargeScaleOptimizationEnabled);
+    render["largeScaleLod"] = Json(Render.LargeScaleLodEnabled);
+    render["largeScaleLodDistance0"] =
+        Json(static_cast<double>(Render.LargeScaleLodDistance0));
+    render["largeScaleLodDistance1"] =
+        Json(static_cast<double>(Render.LargeScaleLodDistance1));
+    render["largeScaleMaxDistance"] =
+        Json(static_cast<double>(Render.LargeScaleMaxDistance));
+    render["resourceStreaming"] = Json(Render.ResourceStreamingEnabled);
+    render["streamingBudgetMB"] = Json(static_cast<double>(Render.StreamingBudgetMB));
+    render["streamingMaxLoadsPerFrame"] =
+        Json(static_cast<double>(Render.StreamingMaxLoadsPerFrame));
+    render["memoryOptimization"] = Json(Render.MemoryOptimizationEnabled);
+    render["memoryBudgetMB"] = Json(static_cast<double>(Render.MemoryBudgetMB));
+    render["memoryExternalPressureMB"] =
+        Json(static_cast<double>(Render.MemoryExternalPressureMB));
+    render["memoryUploadBufferPool"] = Json(Render.MemoryUploadBufferPool);
     root["render"] = render;
 
     Json physics = Json::Object();

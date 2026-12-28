@@ -45,7 +45,7 @@ void PrintUsage()
         << "  --tolerance-p95=N        Max 95th percentile channel diff (default 6)\n"
         << "  --tolerance-outlier=N    Max percent of outlier pixels (default 0.5)\n"
         << "  --warmup=N               Warm-up frames before capture (default 4)\n"
-        << "  --preset=atmosphere|shadow|raytracing  Fixed camera preset (default atmosphere)\n"
+        << "  --preset=atmosphere|shadow|raytracing|globalillumination|gpuculling|gpudriven|largescale|streaming|memoryoptimization  Fixed camera preset (default atmosphere)\n"
         << "  --help                   Show this help\n";
 }
 
@@ -124,6 +124,36 @@ int main(int argc, char** argv)
                 preset = AtmosphereGoldenScene::CameraPreset::RayTracing;
                 baselinePath = DefaultBaselinePath(preset);
             }
+            else if (value == "globalillumination")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::GlobalIllumination;
+                baselinePath = DefaultBaselinePath(preset);
+            }
+            else if (value == "gpuculling")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::GpuCulling;
+                baselinePath = DefaultBaselinePath(preset);
+            }
+            else if (value == "gpudriven")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::GpuDriven;
+                baselinePath = DefaultBaselinePath(preset);
+            }
+            else if (value == "largescale")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::LargeScale;
+                baselinePath = DefaultBaselinePath(preset);
+            }
+            else if (value == "streaming")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::Streaming;
+                baselinePath = DefaultBaselinePath(preset);
+            }
+            else if (value == "memoryoptimization")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::MemoryOptimization;
+                baselinePath = DefaultBaselinePath(preset);
+            }
             else
             {
                 std::cerr << "Unknown preset: " << value << "\n";
@@ -146,8 +176,10 @@ int main(int argc, char** argv)
     }
     scene.SetCameraPreset(preset);
 
-    if (preset == AtmosphereGoldenScene::CameraPreset::RayTracing &&
-        !scene.IsRayTracingSupported())
+    const bool needsRayTracing =
+        preset == AtmosphereGoldenScene::CameraPreset::RayTracing ||
+        preset == AtmosphereGoldenScene::CameraPreset::GlobalIllumination;
+    if (needsRayTracing && !scene.IsRayTracingSupported())
     {
         std::cerr << "DXR Ray Tracing is unavailable on this device\n";
         scene.Shutdown();
@@ -155,11 +187,31 @@ int main(int argc, char** argv)
     }
 
     std::vector<uint8_t> rgba;
-    const auto& config = preset == AtmosphereGoldenScene::CameraPreset::RayTracing
-        ? AtmosphereGoldenScene::RayTracingConfig()
-        : AtmosphereGoldenScene::GoldenConfig();
-    const bool rendered = scene.RenderWithConfig(
-        config, AtmosphereGoldenScene::LightDirection(), rgba, warmupFrames);
+    Renderer::Stage7Config config = AtmosphereGoldenScene::GoldenConfig();
+    if (preset == AtmosphereGoldenScene::CameraPreset::RayTracing)
+    {
+        config = AtmosphereGoldenScene::RayTracingConfig();
+    }
+    else if (preset == AtmosphereGoldenScene::CameraPreset::GlobalIllumination)
+    {
+        config = AtmosphereGoldenScene::GlobalIlluminationConfig();
+    }
+    else if (preset == AtmosphereGoldenScene::CameraPreset::GpuCulling)
+    {
+        config = AtmosphereGoldenScene::GpuCullingConfig();
+    }
+    else if (preset == AtmosphereGoldenScene::CameraPreset::GpuDriven)
+    {
+        config = AtmosphereGoldenScene::GpuDrivenConfig();
+    }
+    const bool rendered = preset == AtmosphereGoldenScene::CameraPreset::LargeScale
+        ? scene.RenderLargeScale(rgba)
+        : (preset == AtmosphereGoldenScene::CameraPreset::Streaming
+            ? scene.RenderStreaming(rgba)
+            : (preset == AtmosphereGoldenScene::CameraPreset::MemoryOptimization
+                ? scene.RenderMemoryOptimization(rgba)
+                : scene.RenderWithConfig(
+                    config, AtmosphereGoldenScene::LightDirection(), rgba, warmupFrames)));
     const uint32_t debugErrors = scene.GetDebugErrorCount();
     scene.Shutdown();
 

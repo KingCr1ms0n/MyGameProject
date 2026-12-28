@@ -10,6 +10,7 @@
 #include "Core/Math/Matrix4x4.h"
 #include "Core/Math/Vector2.h"
 #include "Core/Math/Vector4.h"
+#include "Renderer/Culling/GpuCulling.h"
 #include "Renderer/Graph/RenderGraph.h"
 #include "Renderer/Lighting/Light.h"
 #include "Renderer/PostProcess/FullscreenPass.h"
@@ -99,6 +100,16 @@ struct Stage7Config
     float RayTracedReflectionStrength = 0.6f;
     bool RayTracedShadows = false;
     float RayTracedShadowStrength = 0.75f;
+    // Stage 11: ray traced one-bounce diffuse global illumination
+    bool GlobalIlluminationEnabled = false;
+    float GIStrength = 0.6f;
+    uint32_t GIRayCount = 2;
+    float GIMaxDistance = 24.0f;
+    // Stage 11: GPU frustum culling and GPU-driven indirect rendering
+    bool GpuCullingEnabled = false;
+    bool GpuDrivenRenderingEnabled = false;
+    float GpuCullingMaxDistance = 150.0f;
+    float GpuCullingScreenSizeThreshold = 0.0f;
 };
 
 // PostConstants layout shared with PostCommon.hlsl (464 bytes).
@@ -123,7 +134,7 @@ struct PostConstants
     Math::Vector4 Params11; // x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
 };
 
-// Stage 11 ray tracing constants shared with RayTracing.hlsl (224 bytes).
+// Stage 11 ray tracing constants shared with RayTracing.hlsl (256 bytes).
 struct RayTracingConstants
 {
     Math::Matrix4x4 InvViewProjection;
@@ -134,8 +145,10 @@ struct RayTracingConstants
     Math::Vector4 AmbientLight;
     Math::Vector4 RTParams;
     Math::Vector4 ScreenSize;
+    Math::Vector4 GIParams;    // x=enabled, y=strength, z=rayCount, w=maxDistance
+    Math::Vector4 FrameParams; // x=frameIndex, yzw=reserved
 };
-static_assert(sizeof(RayTracingConstants) == 224, "RayTracingConstants layout mismatch");
+static_assert(sizeof(RayTracingConstants) == 256, "RayTracingConstants layout mismatch");
 
 // Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (432 bytes).
 struct AtmosphereConstants
@@ -241,7 +254,8 @@ private:
         RHI::RHICommandList& commandList,
         uint32_t frameIndex,
         const Camera& jitteredCamera,
-        const std::vector<RenderItem>& items);
+        const std::vector<RenderItem>& items,
+        const std::vector<uint32_t>* itemIndices = nullptr);
     void DrawForwardGeometry(
         RHI::RHICommandList& commandList,
         uint32_t frameIndex,
@@ -301,6 +315,10 @@ private:
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtConstants;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtMaterials;
     std::string m_rtSceneSignature;
+
+    // Stage 11 GPU culling / GPU-driven indirect rendering state.
+    std::unique_ptr<GpuCulling> m_gpuCulling;
+    std::vector<uint32_t> m_lastVisibleIndices;
 
     // Per-frame-in-flight descriptor heaps: with two frames in flight the CPU
     // may record frame N+1 while frame N is still executing, so sharing one

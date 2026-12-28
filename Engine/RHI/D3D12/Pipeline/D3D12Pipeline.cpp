@@ -258,4 +258,31 @@ bool D3D12PipelineState::Initialize(
     return true;
 }
 
+bool D3D12PipelineState::InitializeCompute(
+    ID3D12Device* device, const RHIComputePipelineDesc& desc)
+{
+    if (!device || !desc.RootSignature || !desc.ComputeShader.Data ||
+        desc.ComputeShader.SizeInBytes == 0)
+    {
+        return false;
+    }
+    auto* root = static_cast<const D3D12RootSignature*>(desc.RootSignature);
+    D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
+    psoDesc.pRootSignature = root->GetNativeRootSignature();
+    psoDesc.CS.pShaderBytecode = desc.ComputeShader.Data;
+    psoDesc.CS.BytecodeLength = desc.ComputeShader.SizeInBytes;
+    psoDesc.NodeMask = 0;
+    psoDesc.Flags = D3D12_PIPELINE_STATE_FLAG_NONE;
+
+    const HRESULT hr = device->CreateComputePipelineState(&psoDesc, IID_PPV_ARGS(&m_pipeline));
+    if (FAILED(hr))
+    {
+        AETHER_LOG_ERROR("D3D12", "CreateComputePipelineState failed (hr=0x", std::hex,
+            static_cast<uint32_t>(hr), std::dec, ")");
+        return false;
+    }
+    m_topology = RHIPrimitiveTopology::TriangleList;
+    return true;
+}
+
 } // namespace Aether::RHI

@@ -5,10 +5,12 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "Core/Math/MathUtils.h"
 #include "Core/Math/Matrix4x4.h"
+#include "Core/Math/Vector3.h"
 #include "Core/Math/Vector4.h"
 #include "Platform/Windows/Win32Window.h"
 #include "Renderer/Material/PBRMaterial.h"
@@ -16,6 +18,8 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Texture/EnvironmentMap.h"
+#include "Renderer/Texture/Texture2D.h"
+#include "Resource/Streaming/ResourceStreamer.h"
 #include "RHI/RHIContext.h"
 #include "RHI/RHIDevice.h"
 #include "RenderProbe.h"
@@ -36,12 +40,25 @@ public:
     static constexpr const char* kAtmosphereBaselineFileName = "AtmosphereGolden.png";
     static constexpr const char* kShadowBaselineFileName = "ShadowGolden.png";
     static constexpr const char* kRayTracingBaselineFileName = "RayTracingGolden.png";
+    static constexpr const char* kGlobalIlluminationBaselineFileName = "GlobalIlluminationGolden.png";
+    static constexpr const char* kGpuCullingBaselineFileName = "GpuCullingGolden.png";
+    static constexpr const char* kGpuDrivenBaselineFileName = "GpuDrivenGolden.png";
+    static constexpr const char* kLargeScaleBaselineFileName = "LargeScaleGolden.png";
+    static constexpr const char* kStreamingBaselineFileName = "StreamingGolden.png";
+    static constexpr const char* kMemoryOptimizationBaselineFileName =
+        "MemoryOptimizationGolden.png";
 
     enum class CameraPreset
     {
-        Atmosphere, // back-lit sun, sky scattering, volumetric fog and light shafts
-        Shadow,     // receiver board with visible PCSS / CSM shadow footprints
-        RayTracing, // DXR ray traced reflection and ray traced sun shadow
+        Atmosphere,         // back-lit sun, sky scattering, volumetric fog and light shafts
+        Shadow,             // receiver board with visible PCSS / CSM shadow footprints
+        RayTracing,         // DXR ray traced reflection and ray traced sun shadow
+        GlobalIllumination, // DXR one-bounce diffuse indirect lighting
+        GpuCulling,         // compute frustum/distance culling drives CPU GBuffer draws
+        GpuDriven,          // compute culling + GPU-generated indirect GBuffer draws
+        LargeScale,         // 29-instance array with LOD, culling and batching
+        Streaming,          // distance-prioritized async detail texture streaming
+        MemoryOptimization, // VRAM budget, upload-buffer pool and quality degradation
     };
 
     static const char* BaselineFileName(CameraPreset preset)
@@ -50,6 +67,12 @@ public:
         {
         case CameraPreset::Shadow: return kShadowBaselineFileName;
         case CameraPreset::RayTracing: return kRayTracingBaselineFileName;
+        case CameraPreset::GlobalIllumination: return kGlobalIlluminationBaselineFileName;
+        case CameraPreset::GpuCulling: return kGpuCullingBaselineFileName;
+        case CameraPreset::GpuDriven: return kGpuDrivenBaselineFileName;
+        case CameraPreset::LargeScale: return kLargeScaleBaselineFileName;
+        case CameraPreset::Streaming: return kStreamingBaselineFileName;
+        case CameraPreset::MemoryOptimization: return kMemoryOptimizationBaselineFileName;
         case CameraPreset::Atmosphere:
         default: return kAtmosphereBaselineFileName;
         }
@@ -172,6 +195,97 @@ public:
         return config;
     }
 
+    // Enables DXR one-bounce diffuse global illumination while keeping direct
+    // lighting / shadowing on the raster path so GI perturbations are isolated.
+    static Renderer::Stage7Config GlobalIlluminationConfig()
+    {
+        Renderer::Stage7Config config = GoldenConfig();
+        config.RayTracingEnabled = true;
+        config.RayTracedReflection = false;
+        config.RayTracedShadows = false;
+        config.GlobalIlluminationEnabled = true;
+        config.GIStrength = 0.45f;
+        config.GIRayCount = 3;
+        config.GIMaxDistance = 24.0f;
+        return config;
+    }
+
+    static Renderer::Stage7Config GpuCullingConfig()
+    {
+        Renderer::Stage7Config config = GoldenConfig();
+        config.GpuCullingEnabled = true;
+        config.GpuCullingMaxDistance = 150.0f;
+        return config;
+    }
+
+    static Renderer::Stage7Config GpuDrivenConfig()
+    {
+        Renderer::Stage7Config config = GoldenConfig();
+        config.GpuCullingEnabled = true;
+        config.GpuDrivenRenderingEnabled = true;
+        config.GpuCullingMaxDistance = 150.0f;
+        return config;
+    }
+
+    static Renderer::LargeScaleConfig LargeScaleOptimizerConfig()
+    {
+        Renderer::LargeScaleConfig config;
+        config.Enabled = true;
+        config.LodEnabled = true;
+        config.LodDistance0 = 14.0f;
+        config.LodDistance1 = 26.0f;
+        config.MaxDistance = 180.0f;
+        config.ScreenSizeThreshold = 0.0f;
+        config.BatchByMesh = true;
+        return config;
+    }
+
+    static Renderer::Stage7Config LargeScaleConfig()
+    {
+        return GoldenConfig();
+    }
+
+    static constexpr uint32_t kStreamingTextureWidth = 64u;
+    static constexpr uint32_t kStreamingTextureHeight = 64u;
+    static constexpr uint32_t kStreamingTextureCount = 8u;
+    static constexpr uint32_t kStreamingTextureBytes =
+        kStreamingTextureWidth * kStreamingTextureHeight * 4u;
+
+    static Resource::StreamingConfig StreamingConfig()
+    {
+        Resource::StreamingConfig config;
+        config.Enabled = true;
+        config.BudgetBytes = kStreamingTextureCount * kStreamingTextureBytes * 2u;
+        config.MaxLoadsPerFrame = 4;
+        config.MaxEvictionsPerFrame = 4;
+        config.LoadDistance = 100.0f;
+        config.UnloadDistance = 120.0f;
+        config.CooldownFrames = 1;
+        return config;
+    }
+
+    static Renderer::Stage7Config StreamingStageConfig()
+    {
+        return GoldenConfig();
+    }
+
+    static Renderer::MemoryOptimizationConfig MemoryOptimizationConfig()
+    {
+        Renderer::MemoryOptimizationConfig config;
+        config.Enabled = true;
+        config.BudgetBytes = 512ull * 1024ull * 1024ull;
+        config.ExternalPressureBytes = 0;
+        config.DegradeThreshold = 0.9f;
+        config.EnableDegrade = true;
+        config.EnableUploadBufferPool = true;
+        return config;
+    }
+
+    static Renderer::Stage7Config MemoryStageConfig()
+    {
+        return RayTracingConfig();
+    }
+
     bool Initialize()
     {
         if (!m_window.Initialize(L"AetherEngine 11.3 Golden Render Test", kWidth, kHeight))
@@ -275,6 +389,141 @@ public:
         pillar.NormalMatrix = pillar.Model.NormalMatrix();
         m_items.push_back(pillar);
 
+        if (uploadFence &&
+            m_sphereLod0.Initialize(*m_device, *m_context.GetQueue(), *uploadFence,
+                Renderer::MeshFactory::CreateSphere(1.0f, 32, 16)) &&
+            m_sphereLod1.Initialize(*m_device, *m_context.GetQueue(), *uploadFence,
+                Renderer::MeshFactory::CreateSphere(1.0f, 16, 8)) &&
+            m_sphereLod2.Initialize(*m_device, *m_context.GetQueue(), *uploadFence,
+                Renderer::MeshFactory::CreateSphere(1.0f, 8, 4)))
+        {
+            m_renderer.RegisterLodChain(
+                &m_sphereLod0, &m_sphereLod1, &m_sphereLod2);
+        }
+
+        m_largeScaleItems = m_items;
+        for (uint32_t row = 0; row < 4; ++row)
+        {
+            for (uint32_t col = 0; col < 6; ++col)
+            {
+                Renderer::RenderItem item;
+                item.Mesh = m_sphereLod0.IsInitialized()
+                    ? &m_sphereLod0 : &m_renderer.GetSphereMesh();
+                item.PBR = ((row + col) % 2 == 0) ? &m_redMaterial : &m_greenMaterial;
+                item.Model = Math::Matrix4x4::Translation(
+                    -7.5f + static_cast<float>(col) * 3.0f,
+                    0.5f + static_cast<float>(row) * 0.7f,
+                    -4.0f - static_cast<float>(row) * 4.0f);
+                item.NormalMatrix = item.Model.NormalMatrix();
+                m_largeScaleItems.push_back(item);
+            }
+        }
+
+        // Stage 11 resource streaming: 8 procedural high-detail albedo maps
+        // stream in asynchronously and replace a shared low-detail fallback.
+        m_streamingItems = m_largeScaleItems;
+        m_streamUploadFence = m_device->CreateFence();
+        std::vector<uint8_t> fallbackPixels(
+            static_cast<std::size_t>(kStreamingTextureWidth) *
+            kStreamingTextureHeight * 4u, 112u);
+        for (std::size_t i = 3u; i < fallbackPixels.size(); i += 4u)
+        {
+            fallbackPixels[i] = 255u;
+        }
+        if (!m_streamUploadFence ||
+            !m_fallbackTexture.Initialize(*m_device, *m_context.GetQueue(),
+                *m_streamUploadFence, kStreamingTextureWidth, kStreamingTextureHeight,
+                fallbackPixels.data(), fallbackPixels.size(), "Stage11StreamingFallback"))
+        {
+            return false;
+        }
+        for (uint32_t i = 0; i < kStreamingTextureCount; ++i)
+        {
+            Renderer::PBRMaterialDesc streamedDesc = desc;
+            streamedDesc.BaseColorTexture = &m_fallbackTexture;
+            Renderer::PBRMaterialParams params;
+            params.BaseColor = Math::Vector4::One();
+            params.Roughness = 0.55f;
+            if (!m_streamedMaterials[i].Initialize(
+                    *m_device, m_renderer.GetShaderCompiler(),
+                    AETHER_PBR_SHADER_PATH, streamedDesc, params))
+            {
+                return false;
+            }
+        }
+        std::array<bool, kStreamingTextureCount> anchorSet{};
+        for (uint32_t row = 0; row < 4; ++row)
+        {
+            for (uint32_t col = 0; col < 6; ++col)
+            {
+                const uint32_t itemIndex = 5u + row * 6u + col;
+                const uint32_t materialIndex = (row * 6u + col) % kStreamingTextureCount;
+                m_streamingItems[itemIndex].PBR = &m_streamedMaterials[materialIndex];
+                if (!anchorSet[materialIndex])
+                {
+                    const auto& model = m_streamingItems[itemIndex].Model;
+                    m_streamAnchor[materialIndex] = {
+                        model.At(3, 0), model.At(3, 1), model.At(3, 2) };
+                    anchorSet[materialIndex] = true;
+                }
+            }
+        }
+        for (uint32_t i = 0; i < kStreamingTextureCount; ++i)
+        {
+            Resource::StreamingResourceDesc entry;
+            entry.Id = "detail_" + std::to_string(i);
+            entry.DebugName = entry.Id;
+            entry.SizeBytes = kStreamingTextureBytes;
+            entry.WorldPosition = m_streamAnchor[i];
+            entry.Prepare = [i]() -> std::shared_ptr<void>
+            {
+                auto pixels = std::make_shared<std::vector<uint8_t>>(
+                    static_cast<std::size_t>(kStreamingTextureWidth) *
+                    kStreamingTextureHeight * 4u);
+                const uint8_t r0 = static_cast<uint8_t>(45u + ((i * 61u) % 180u));
+                const uint8_t g0 = static_cast<uint8_t>(45u + ((i * 101u) % 180u));
+                const uint8_t b0 = static_cast<uint8_t>(45u + ((i * 149u) % 180u));
+                for (uint32_t y = 0; y < kStreamingTextureHeight; ++y)
+                {
+                    for (uint32_t x = 0; x < kStreamingTextureWidth; ++x)
+                    {
+                        const bool check = (((x / 8u) + (y / 8u) + i) % 2u) == 0u;
+                        const std::size_t offset =
+                            (static_cast<std::size_t>(y) * kStreamingTextureWidth + x) * 4u;
+                        (*pixels)[offset + 0u] = check ? r0 : static_cast<uint8_t>(255u - r0);
+                        (*pixels)[offset + 1u] = check ? g0 : static_cast<uint8_t>(255u - g0);
+                        (*pixels)[offset + 2u] = check ? b0 : static_cast<uint8_t>(255u - b0);
+                        (*pixels)[offset + 3u] = 255u;
+                    }
+                }
+                return pixels;
+            };
+            entry.Commit = [this, i](const std::shared_ptr<void>& payload)
+            {
+                const auto* pixels = static_cast<const std::vector<uint8_t>*>(payload.get());
+                if (!pixels) return false;
+                m_renderer.WaitForGPU();
+                if (!m_streamedTextures[i].Initialize(*m_device, *m_context.GetQueue(),
+                        *m_streamUploadFence, kStreamingTextureWidth,
+                        kStreamingTextureHeight, pixels->data(), pixels->size(),
+                        "Stage11StreamedDetail"))
+                {
+                    return false;
+                }
+                return m_streamedMaterials[i].SetBaseColorTexture(&m_streamedTextures[i]);
+            };
+            entry.Release = [this, i]()
+            {
+                m_renderer.WaitForGPU();
+                m_streamedMaterials[i].SetBaseColorTexture(&m_fallbackTexture);
+                m_streamedTextures[i].Shutdown();
+            };
+            if (!m_streamer.Register(entry))
+            {
+                return false;
+            }
+        }
+
         SetCameraPreset(CameraPreset::Atmosphere);
 
         m_probe = std::make_unique<RenderProbe>(
@@ -284,7 +533,9 @@ public:
 
     void SetCameraPreset(CameraPreset preset)
     {
-        if (preset == CameraPreset::Shadow)
+        if (preset == CameraPreset::Shadow ||
+            preset == CameraPreset::GpuCulling ||
+            preset == CameraPreset::GpuDriven)
         {
             m_camera.Position = { 0.0f, 5.0f, -6.5f };
             m_camera.LookAt({ 0.0f, -1.0f, -2.0f });
@@ -297,6 +548,22 @@ public:
             m_camera.Position = { -1.5f, 4.0f, -7.0f };
             m_camera.LookAt({ 0.3f, -0.3f, -2.5f });
             m_camera.FovY = Aether::Math::DegreesToRadians(60.0f);
+        }
+        else if (preset == CameraPreset::GlobalIllumination)
+        {
+            // Close framing of the colored objects and receiver board so
+            // diffuse color bleeding from GI is clearly visible.
+            m_camera.Position = { -1.5f, 3.0f, -6.5f };
+            m_camera.LookAt({ 0.3f, -0.2f, -2.5f });
+            m_camera.FovY = Aether::Math::DegreesToRadians(62.0f);
+        }
+        else if (preset == CameraPreset::LargeScale ||
+                 preset == CameraPreset::Streaming ||
+                 preset == CameraPreset::MemoryOptimization)
+        {
+            m_camera.Position = { 0.0f, 7.0f, 7.0f };
+            m_camera.LookAt({ 0.0f, 0.0f, -8.0f });
+            m_camera.FovY = Aether::Math::DegreesToRadians(70.0f);
         }
         else
         {
@@ -319,25 +586,91 @@ public:
         return RenderWithConfig(RayTracingConfig(), LightDirection(), rgbaOut);
     }
 
+    bool RenderGlobalIllumination(std::vector<uint8_t>& rgbaOut)
+    {
+        return RenderWithConfig(GlobalIlluminationConfig(), LightDirection(), rgbaOut);
+    }
+
+    bool RenderLargeScale(
+        std::vector<uint8_t>& rgbaOut,
+        const Renderer::LargeScaleConfig* optimizerConfig = nullptr)
+    {
+        const Renderer::LargeScaleConfig config = optimizerConfig
+            ? *optimizerConfig : LargeScaleOptimizerConfig();
+        return RenderWithConfig(LargeScaleConfig(), LightDirection(), rgbaOut,
+            kWarmupFrames, &m_largeScaleItems, &config);
+    }
+
+    bool RenderStreaming(
+        std::vector<uint8_t>& rgbaOut,
+        const Resource::StreamingConfig* streamingConfig = nullptr)
+    {
+        const Resource::StreamingConfig config = streamingConfig
+            ? *streamingConfig : StreamingConfig();
+        // Start each capture from a clean residency state so different
+        // streaming configs are isolated and deterministic.
+        m_streamer.ReleaseAll();
+        Renderer::LargeScaleConfig disabledLargeScale{};
+        constexpr uint32_t kStreamingWarmupFrames = 8u;
+        for (uint32_t frame = 0; frame < kStreamingWarmupFrames; ++frame)
+        {
+            m_streamer.Update(m_camera.Position, config);
+            if (!RenderWithConfig(StreamingStageConfig(), LightDirection(), rgbaOut,
+                    1u, &m_streamingItems, &disabledLargeScale))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool RenderMemoryOptimization(
+        std::vector<uint8_t>& rgbaOut,
+        const Renderer::MemoryOptimizationConfig* optimizationConfig = nullptr)
+    {
+        const Renderer::MemoryOptimizationConfig config = optimizationConfig
+            ? *optimizationConfig : MemoryOptimizationConfig();
+        m_renderer.SetMemoryOptimizationConfig(config);
+        const Renderer::LargeScaleConfig largeScale = LargeScaleOptimizerConfig();
+        return RenderWithConfig(MemoryStageConfig(), LightDirection(), rgbaOut,
+            kWarmupFrames, &m_largeScaleItems, &largeScale);
+    }
+
     bool RenderWithConfig(
         const Renderer::Stage7Config& config,
         const Math::Vector4& lightDirection,
         std::vector<uint8_t>& rgbaOut,
-        uint32_t warmupFrames = kWarmupFrames)
+        uint32_t warmupFrames = kWarmupFrames,
+        const std::vector<Renderer::RenderItem>* itemsOverride = nullptr,
+        const Renderer::LargeScaleConfig* largeScaleConfig = nullptr)
     {
-        if (!m_probe || m_items.empty()) return false;
+        const std::vector<Renderer::RenderItem>& items =
+            itemsOverride ? *itemsOverride : m_items;
+        if (!m_probe || items.empty()) return false;
         m_renderer.SetStage7Config(config);
+        Renderer::LargeScaleConfig disabledLargeScale{};
+        m_renderer.SetLargeScaleConfig(
+            largeScaleConfig ? *largeScaleConfig : disabledLargeScale);
         // Keep the CSM / ray traced shadow split stable across RT on/off
         // perturbation tests so the diff isolates the ray traced contribution.
-        if (config.RayTracingEnabled || config.RayTracedShadows)
+        // Only restore the standard CSM when a previous RT frame switched it,
+        // so manual CSM perturbations in tests are never overwritten.
+        const bool useRTCascade = config.RayTracingEnabled && config.RayTracedShadows;
+        if (useRTCascade && !m_cascadeUsingRT)
         {
             m_renderer.SetCascadeShadowConfig(RayTracingCascadeConfig());
+            m_cascadeUsingRT = true;
+        }
+        else if (!useRTCascade && m_cascadeUsingRT)
+        {
+            m_renderer.SetCascadeShadowConfig(CascadeConfig());
+            m_cascadeUsingRT = false;
         }
         std::optional<PixelImage> last;
         for (uint32_t frame = 0; frame < warmupFrames; ++frame)
         {
             m_renderer.RenderFrameToTarget(
-                m_probe->Target(), m_camera, m_items, ClearColor(),
+                m_probe->Target(), m_camera, items, ClearColor(),
                 lightDirection, LightColor(), AmbientLight());
             last = m_probe->ReadPixels(m_context.GetFrameCount());
         }
@@ -363,11 +696,32 @@ public:
     }
     Renderer::Renderer& GetRenderer() { return m_renderer; }
     const Renderer::Camera& GetCamera() const { return m_camera; }
+    const Resource::StreamingStats& GetStreamingStats() const
+    {
+        return m_streamer.GetStats();
+    }
+    const Renderer::MemoryOptimizationStats& GetMemoryOptimizationStats() const
+    {
+        return m_renderer.GetMemoryOptimizationStats();
+    }
 
     void Shutdown()
     {
+        m_streamer.Clear();
+        for (uint32_t i = 0; i < kStreamingTextureCount; ++i)
+        {
+            m_streamedMaterials[i].Shutdown();
+            m_streamedTextures[i].Shutdown();
+        }
+        m_fallbackTexture.Shutdown();
+        m_streamUploadFence.reset();
         m_probe.reset();
         m_items.clear();
+        m_largeScaleItems.clear();
+        m_streamingItems.clear();
+        m_sphereLod2.Shutdown();
+        m_sphereLod1.Shutdown();
+        m_sphereLod0.Shutdown();
         m_renderer.Shutdown();
         m_sky.Shutdown();
         m_context.Shutdown();
@@ -387,7 +741,19 @@ private:
     Renderer::PBRMaterial m_greenMaterial;
     Renderer::PBRMaterial m_pillarMaterial;
     std::vector<Renderer::RenderItem> m_items;
+    std::vector<Renderer::RenderItem> m_largeScaleItems;
+    std::vector<Renderer::RenderItem> m_streamingItems;
+    std::unique_ptr<RHI::RHIFence> m_streamUploadFence;
+    Renderer::Texture2D m_fallbackTexture;
+    std::array<Renderer::Texture2D, kStreamingTextureCount> m_streamedTextures;
+    std::array<Renderer::PBRMaterial, kStreamingTextureCount> m_streamedMaterials;
+    std::array<Math::Vector3, kStreamingTextureCount> m_streamAnchor;
+    Resource::ResourceStreamer m_streamer;
+    Renderer::Mesh m_sphereLod0;
+    Renderer::Mesh m_sphereLod1;
+    Renderer::Mesh m_sphereLod2;
     Renderer::Camera m_camera;
+    bool m_cascadeUsingRT = false;
 };
 
 } // namespace Aether::Test

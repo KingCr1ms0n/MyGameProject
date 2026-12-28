@@ -31,6 +31,8 @@ public:
     // Explicit resource state transition; Stage 7 Render Graph will emit these.
     virtual void TransitionBarrier(
         RHIResource& resource, RHIResourceState before, RHIResourceState after) = 0;
+    // UAV write-after-write / write-read ordering barrier (nullptr = global).
+    virtual void UavBarrier(RHIResource* /*resource*/ = nullptr) {}
 
     virtual void ClearRenderTarget(RHIDescriptorHandle rtv, const float color[4]) = 0;
     virtual void ClearDepthStencil(
@@ -59,6 +61,21 @@ public:
     virtual void SetGraphicsRootDescriptorTable(
         uint32_t parameterIndex, RHIDescriptorHeap& heap,
         uint32_t descriptorOffset = 0) = 0;
+
+    // Compute / GPU-driven rendering (Stage 11.8-11.9).
+    virtual void SetComputePipelineState(RHIPipelineState& /*pipelineState*/) {}
+    virtual void SetComputeRootSignature(RHIRootSignature& /*rootSignature*/) {}
+    virtual void SetComputeRootConstantBuffer(
+        uint32_t /*parameterIndex*/, RHIBuffer& /*buffer*/, uint64_t /*offset*/ = 0) {}
+    virtual void SetComputeRootDescriptorTable(
+        uint32_t /*parameterIndex*/, RHIDescriptorHeap& /*heap*/,
+        uint32_t /*descriptorOffset*/ = 0) {}
+    virtual void DispatchCompute(
+        uint32_t /*groupsX*/, uint32_t /*groupsY*/ = 1, uint32_t /*groupsZ*/ = 1) {}
+    virtual void ExecuteIndirectDrawIndexed(
+        RHIBuffer& /*commandBuffer*/, uint64_t /*commandOffset*/,
+        uint32_t /*maxCommandCount*/,
+        RHIBuffer* /*countBuffer*/ = nullptr, uint64_t /*countOffset*/ = 0) {}
 
     virtual void Draw(
         uint32_t vertexCount, uint32_t instanceCount = 1,

@@ -184,7 +184,7 @@ set(AETHER_SHADOW_SHADER_SRC
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
     Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal
-    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing)
+    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -238,6 +238,10 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Graph/RenderGraph.cpp
     Engine/Renderer/PostProcess/FullscreenPass.cpp
     Engine/Renderer/PostProcess/ModernPipeline.cpp
+    Engine/Renderer/Culling/GpuCulling.cpp
+    Engine/Renderer/Optimization/LargeScaleOptimizer.cpp
+    Engine/Renderer/Optimization/GpuResourcePool.cpp
+    Engine/Renderer/Optimization/MemoryBudgetManager.cpp
     Engine/Renderer/Geometry/Mesh.cpp
     Engine/Renderer/Geometry/ManorGeometry.cpp
     Engine/Renderer/Lighting/Light.h
@@ -295,6 +299,8 @@ target_compile_definitions(AetherRenderer
         AETHER_DEPTH_OF_FIELD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/DepthOfField.hlsl"
         AETHER_LIGHT_SHAFTS_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/LightShafts.hlsl"
         AETHER_RAY_TRACING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/RayTracing.hlsl"
+        AETHER_GPU_CULLING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GpuCulling.hlsl"
+        AETHER_GPU_DRIVEN_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GpuDriven.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -399,6 +405,7 @@ add_library(AetherResource STATIC
     Engine/Resource/Import/TextureImporter.cpp
     Engine/Resource/Import/DefaultImporters.cpp
     Engine/Resource/Material/MaterialResource.cpp
+    Engine/Resource/Streaming/ResourceStreamer.cpp
 )
 
 target_include_directories(AetherResource

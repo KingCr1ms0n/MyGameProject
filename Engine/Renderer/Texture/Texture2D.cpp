@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Core/Logging/Log.h"
+#include "Renderer/Optimization/GpuResourcePool.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHICommandQueue.h"
 
@@ -59,11 +60,7 @@ bool Texture2D::Initialize(
 
     const uint32_t rowPitch = (width * 4u + 255u) & ~255u;
     const uint64_t uploadBytes = static_cast<uint64_t>(rowPitch) * height;
-    RHI::RHIBufferDesc uploadDesc{};
-    uploadDesc.SizeInBytes = uploadBytes;
-    uploadDesc.Usage = RHI::RHIBufferUsage::CopySource;
-    uploadDesc.CPUAccessible = true;
-    auto upload = device.CreateBuffer(uploadDesc);
+    auto upload = GlobalUploadBufferPool().Acquire(device, uploadBytes);
     auto uploadList = device.CreateCommandList(RHI::RHICommandQueueType::Direct);
     if (!upload || !uploadList)
     {

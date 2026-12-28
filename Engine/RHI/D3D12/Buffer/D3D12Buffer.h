@@ -26,6 +26,7 @@ public:
     void Unmap() override;
 
     uint64_t GetSizeInBytes() const override { return m_desc.SizeInBytes; }
+    uint32_t GetStructureByteStride() const override { return m_desc.StructureByteStride; }
     RHIBufferUsage GetUsage() const override { return m_desc.Usage; }
     bool IsCPUAccessible() const override { return m_desc.CPUAccessible; }
 

@@ -91,6 +91,9 @@ public:
     const Texture2D* GetNormalTexture() const { return m_normalTexture; }
     bool HasBaseColorMap() const { return m_baseColorTexture != nullptr; }
     const Texture2D* GetBaseColorTexture() const { return m_baseColorTexture; }
+    // Swaps the bound albedo map at runtime (used by resource streaming).
+    // The caller must ensure the GPU is idle with respect to this material.
+    bool SetBaseColorTexture(const Texture2D* texture);
 
     // Updates the material constant buffer. The caller must ensure the GPU is
     // idle with respect to this material (e.g. during initialization or after

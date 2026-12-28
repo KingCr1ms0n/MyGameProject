@@ -410,4 +410,11 @@ std::unique_ptr<RHIPipelineState> D3D12Device::CreateGraphicsPipeline(
     return pipeline->Initialize(m_device.Get(), desc) ? std::move(pipeline) : nullptr;
 }
 
+std::unique_ptr<RHIPipelineState> D3D12Device::CreateComputePipeline(
+    const RHIComputePipelineDesc& desc)
+{
+    auto pipeline = std::make_unique<D3D12PipelineState>();
+    return pipeline->InitializeCompute(m_device.Get(), desc) ? std::move(pipeline) : nullptr;
+}
+
 } // namespace Aether::RHI

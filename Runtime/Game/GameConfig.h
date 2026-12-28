@@ -82,6 +82,28 @@ struct RenderConfig
     float RayTracedReflectionStrength = 0.6f;
     bool RayTracedShadows = false;
     float RayTracedShadowStrength = 0.75f;
+    // Stage 11: ray traced diffuse global illumination
+    bool GlobalIlluminationEnabled = false;
+    float GIStrength = 0.6f;
+    uint32_t GIRayCount = 2;
+    float GIMaxDistance = 24.0f;
+    // Stage 11: GPU culling / GPU driven / large-scale / streaming / memory
+    bool GpuCullingEnabled = false;
+    bool GpuDrivenRenderingEnabled = false;
+    float GpuCullingMaxDistance = 150.0f;
+    float GpuCullingScreenSizeThreshold = 0.0f;
+    bool LargeScaleOptimizationEnabled = false;
+    bool LargeScaleLodEnabled = true;
+    float LargeScaleLodDistance0 = 12.0f;
+    float LargeScaleLodDistance1 = 26.0f;
+    float LargeScaleMaxDistance = 180.0f;
+    bool ResourceStreamingEnabled = false;
+    uint32_t StreamingBudgetMB = 64u;
+    uint32_t StreamingMaxLoadsPerFrame = 2u;
+    bool MemoryOptimizationEnabled = false;
+    uint32_t MemoryBudgetMB = 512u;
+    uint32_t MemoryExternalPressureMB = 0u;
+    bool MemoryUploadBufferPool = true;
 };
 
 struct PhysicsConfig

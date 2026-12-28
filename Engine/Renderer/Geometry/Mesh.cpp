@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "Core/Logging/Log.h"
+#include "Renderer/Optimization/GpuResourcePool.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIResource.h"
 
@@ -26,21 +27,13 @@ bool Mesh::Initialize(
     const uint64_t vertexBytes = sizeof(Vertex) * data.Vertices.size();
     const uint64_t indexBytes = sizeof(uint32_t) * data.Indices.size();
 
-    RHI::RHIBufferDesc vertexUploadDesc{};
-    vertexUploadDesc.SizeInBytes = vertexBytes;
-    vertexUploadDesc.Usage = RHI::RHIBufferUsage::CopySource;
-    vertexUploadDesc.CPUAccessible = true;
-    auto vertexUpload = device.CreateBuffer(vertexUploadDesc);
+    auto vertexUpload = GlobalUploadBufferPool().Acquire(device, vertexBytes);
     if (!vertexUpload)
     {
         return false;
     }
 
-    RHI::RHIBufferDesc indexUploadDesc{};
-    indexUploadDesc.SizeInBytes = indexBytes;
-    indexUploadDesc.Usage = RHI::RHIBufferUsage::CopySource;
-    indexUploadDesc.CPUAccessible = true;
-    auto indexUpload = device.CreateBuffer(indexUploadDesc);
+    auto indexUpload = GlobalUploadBufferPool().Acquire(device, indexBytes);
     if (!indexUpload)
     {
         return false;
@@ -146,11 +139,7 @@ bool Mesh::UpdateVertices(
         return false;
     }
     const uint64_t vertexBytes = sizeof(Vertex) * vertices.size();
-    RHI::RHIBufferDesc uploadDesc{};
-    uploadDesc.SizeInBytes = vertexBytes;
-    uploadDesc.Usage = RHI::RHIBufferUsage::CopySource;
-    uploadDesc.CPUAccessible = true;
-    auto upload = device.CreateBuffer(uploadDesc);
+    auto upload = GlobalUploadBufferPool().Acquire(device, vertexBytes);
     if (!upload)
     {
         return false;

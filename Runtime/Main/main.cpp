@@ -23,6 +23,7 @@
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Resource/Asset/AssetManager.h"
 #include "Resource/Import/DefaultImporters.h"
+#include "Resource/Streaming/ResourceStreamer.h"
 #include "Scene/Component/AudioListenerComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
@@ -295,7 +296,37 @@ protected:
         stage7Config.RayTracedReflectionStrength = rc.RayTracedReflectionStrength;
         stage7Config.RayTracedShadows = rc.RayTracedShadows;
         stage7Config.RayTracedShadowStrength = rc.RayTracedShadowStrength;
+        stage7Config.GlobalIlluminationEnabled = rc.GlobalIlluminationEnabled;
+        stage7Config.GIStrength = rc.GIStrength;
+        stage7Config.GIRayCount = rc.GIRayCount;
+        stage7Config.GIMaxDistance = rc.GIMaxDistance;
+        stage7Config.GpuCullingEnabled = rc.GpuCullingEnabled;
+        stage7Config.GpuDrivenRenderingEnabled = rc.GpuDrivenRenderingEnabled;
+        stage7Config.GpuCullingMaxDistance = rc.GpuCullingMaxDistance;
+        stage7Config.GpuCullingScreenSizeThreshold = rc.GpuCullingScreenSizeThreshold;
         m_renderer.SetStage7Config(stage7Config);
+
+        Aether::Renderer::LargeScaleConfig largeScaleConfig;
+        largeScaleConfig.Enabled = rc.LargeScaleOptimizationEnabled;
+        largeScaleConfig.LodEnabled = rc.LargeScaleLodEnabled;
+        largeScaleConfig.LodDistance0 = rc.LargeScaleLodDistance0;
+        largeScaleConfig.LodDistance1 = rc.LargeScaleLodDistance1;
+        largeScaleConfig.MaxDistance = rc.LargeScaleMaxDistance;
+        m_renderer.SetLargeScaleConfig(largeScaleConfig);
+
+        Aether::Renderer::MemoryOptimizationConfig memoryConfig;
+        memoryConfig.Enabled = rc.MemoryOptimizationEnabled;
+        memoryConfig.BudgetBytes =
+            static_cast<uint64_t>(rc.MemoryBudgetMB) * 1024ull * 1024ull;
+        memoryConfig.ExternalPressureBytes =
+            static_cast<uint64_t>(rc.MemoryExternalPressureMB) * 1024ull * 1024ull;
+        memoryConfig.EnableUploadBufferPool = rc.MemoryUploadBufferPool;
+        m_renderer.SetMemoryOptimizationConfig(memoryConfig);
+
+        m_streamingConfig.Enabled = rc.ResourceStreamingEnabled;
+        m_streamingConfig.BudgetBytes =
+            static_cast<uint64_t>(rc.StreamingBudgetMB) * 1024ull * 1024ull;
+        m_streamingConfig.MaxLoadsPerFrame = rc.StreamingMaxLoadsPerFrame;
 
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -457,6 +488,7 @@ protected:
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
         m_camera.ApplyInput(GetInput(), deltaTime);
+        m_streamer.Update(m_camera.Position, m_streamingConfig);
 
         if (m_options.LegacyProcedural)
         {
@@ -482,6 +514,7 @@ protected:
         m_audio.Shutdown();
         m_animations.Shutdown();
         m_physics.Shutdown();
+        m_streamer.Clear();
         // Renderer::Shutdown waits for the GPU before scene materials release
         // their constant buffers (critical after a swapchain resize).
         m_renderer.Shutdown();
@@ -693,6 +726,8 @@ private:
     Aether::Audio::AudioSystem m_audio;
     Aether::Physics::PhysicsWorld m_physics;
     Aether::Resource::AssetManager m_assets;
+    Aether::Resource::ResourceStreamer m_streamer;
+    Aether::Resource::StreamingConfig m_streamingConfig;
     Aether::Scene::World m_world;
     Aether::Scripting::ScriptRuntime m_scripts;
     float m_hotReloadTimer = 0.0f;

@@ -50,11 +50,15 @@ bool D3D12Buffer::Initialize(
     resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     const bool isRayTracingAS = HasFlag(desc.Usage, RHIBufferUsage::RayTracing);
     const bool isScratch = HasFlag(desc.Usage, RHIBufferUsage::RayTracingScratch);
+    const bool isUAV = !desc.CPUAccessible &&
+                       (HasFlag(desc.Usage, RHIBufferUsage::Structured) ||
+                        HasFlag(desc.Usage, RHIBufferUsage::UnorderedAccess) ||
+                        HasFlag(desc.Usage, RHIBufferUsage::Indirect));
     resourceDesc.Flags = isRayTracingAS
         ? (D3D12_RESOURCE_FLAG_RAYTRACING_ACCELERATION_STRUCTURE |
            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)
-        : (isScratch ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
-                     : D3D12_RESOURCE_FLAG_NONE);
+        : ((isScratch || isUAV) ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
+                                : D3D12_RESOURCE_FLAG_NONE);
 
     const D3D12_RESOURCE_STATES initialState = isReadback
         ? D3D12_RESOURCE_STATE_COPY_DEST
