@@ -37,6 +37,7 @@ add_compile_definitions(
 # AetherCore: foundation (logging), no dependency on upper layers
 # -----------------------------------------------------------------------------
 add_library(AetherCore STATIC
+    Engine/Core/Imaging/ImageDiff.cpp
     Engine/Core/Logging/Log.cpp
     Engine/Core/Profiling/PerformanceStats.cpp
 )
@@ -392,6 +393,7 @@ add_library(AetherResource STATIC
     Engine/Resource/Asset/AssetTypes.cpp
     Engine/Resource/Asset/AssetManager.cpp
     Engine/Resource/Import/GLTFImporter.cpp
+    Engine/Resource/Import/ImageCodec.cpp
     Engine/Resource/Import/TextureImporter.cpp
     Engine/Resource/Import/DefaultImporters.cpp
     Engine/Resource/Material/MaterialResource.cpp
@@ -410,6 +412,7 @@ target_link_libraries(AetherResource
     PRIVATE
         assimp
         DirectXTex
+        windowscodecs
 )
 
 # -----------------------------------------------------------------------------
@@ -606,6 +609,27 @@ target_link_libraries(AetherManorSceneBuilder
         AetherScene
 )
 
+# Stage 11.3 fixed-scene golden image capture / regression comparison tool.
+add_executable(AetherRenderBaseline
+    Tools/RenderBaseline/main.cpp
+)
+target_include_directories(AetherRenderBaseline
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests
+)
+target_compile_definitions(AetherRenderBaseline
+    PRIVATE
+        AETHER_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Baselines"
+)
+target_link_libraries(AetherRenderBaseline
+    PRIVATE
+        AetherCore
+        AetherPlatform
+        AetherRHI
+        AetherRenderer
+        AetherResource
+)
+
 # -----------------------------------------------------------------------------
 # Unit and integration tests (local pinned GoogleTest source dependency)
 # -----------------------------------------------------------------------------
@@ -637,6 +661,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage10ScriptingTests.cpp
         Tests/UnitTests/Stage11AtmosphereTests.cpp
         Tests/UnitTests/Stage11PerformanceTests.cpp
+        Tests/UnitTests/Stage11RenderRegressionTests.cpp
         Editor/UI/EditorState.cpp
     )
 
@@ -686,6 +711,12 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage8ManorFullSceneTest.cpp
         Tests/IntegrationTests/Stage11CinematicTests.cpp
         Tests/IntegrationTests/Stage11PerformanceTests.cpp
+        Tests/IntegrationTests/Stage11RenderRegressionTests.cpp
+    )
+
+    target_compile_definitions(AetherIntegrationTests
+        PRIVATE
+            AETHER_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Baselines"
     )
 
     target_link_libraries(AetherIntegrationTests

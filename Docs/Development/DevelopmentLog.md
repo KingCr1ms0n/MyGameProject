@@ -262,3 +262,12 @@
 - **关键修复**：D3D12 的 `D3D12_QUERY_TYPE_TIMESTAMP` 是单值 query，禁止 `BeginQuery`（Debug Layer 报 `BeginQuery is not supported with D3D12_QUERY_TYPE specified`，并导致 CommandList::Close 返回 `0x80070057`）；改为起止各调用一次 `EndQuery` 写入相邻两个 query 槽后通过。另将 `GetTimestampFrequency` 从 device 移到 command queue 查询。
 - **性能统计界面**：`EditorState::ShowPerformance` 默认关闭，View 菜单或 `--stats` 开启；`EditorUI::DrawPerformance` 显示 11.4 全部指标、CPU/GPU 帧时间曲线与 Reset 按钮，工具栏在开启时显示简要摘要。实机 Debug Editor 截图验证：稳定帧读数 147.6 FPS、CPU 6.59 ms (avg 6.94)、GPU 4.87 ms (avg 4.11)、264 Draws、172236 Triangles、163.5 MB / 11997 MB 显存；启动累计 11 次资源加载 86.53 ms、26 次着色器编译 539.58 ms，0 Debug Layer 错误。
 - **测试与验收**：新增 `Tests/UnitTests/Stage11PerformanceTests.cpp` 5 项（空快照/全局实例、滚动窗口与 P95、窗口上限与重置、Begin/EndFrame、Editor 面板 opt-in）与 `Tests/IntegrationTests/Stage11PerformanceTests.cpp` 1 项 GPU 集成测试（timestamp 回读 > 0、Draw Call/三角形计数、显存分配与释放归零、0 Debug Layer 错误）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 145/145 全部通过；12/12 + 17/17 冒烟全通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
+
+## 2026-12-28 — Stage 11 第六批：11.3 固定场景基准图回归
+
+- **背景**：按文档 11.3「Render Test」建立固定测试场景、保存渲染图片，并通过考虑 GPU/驱动/浮点合理误差的图像差异检测发现渲染回归，保护已完成的 Stage 11 氛围渲染。
+- **固定场景**：新增 `Tests/IntegrationTests/AtmosphereGoldenScene.h`，固定 320×240、10:00 AM 太阳、5 个几何体/4 种材质、3 级 512 CSM、完整 Stage 11 氛围配置与 4 帧 TAA/体积雾预热；提供 `Atmosphere`（逆光太阳/天空/光柱/体积雾）与 `Shadow`（俯视受影板/PCSS/CSM 阴影）两个互补机位。
+- **编解码与容差**：`Engine/Resource/Import/ImageCodec.{h,cpp}` 基于 DirectXTex WIC 实现 RGBA8 PNG 保存/加载；`Engine/Core/Imaging/ImageDiff.{h,cpp}` 独立区分行步长与像素步长，用 256 桶直方图算出 MAE、RMSE、P95/P99 与离群像素比例，默认容差 MAE≤1.0、P95≤6、离群（>20）≤0.5%，避免逐像素严格相等又足以检出真实回归。
+- **工具**：新增 `Tools/RenderBaseline/main.cpp`（`AetherRenderBaseline.exe`），支持 `--capture`/`--compare`/`--preset=atmosphere|shadow`/`--tolerance-*`/`--warmup`；基准图 `Tests/Baselines/AtmosphereGolden.png` 与 `ShadowGolden.png` 纳入版本管理。Debug 捕获后 Debug/Release 两配置比较均为 MAE=0，0 Debug Layer 错误。
+- **关键修正**：`ComputeImageDiff` 初版将行步长与像素内步长混用导致越界读取与行内错位采样；拆分为独立 `rowStrideA/B` 与 `pixelStride` 后重捕获基准图并复测。另发现内置 `MeshFactory::CreatePlane` 位于 XY 平面朝向 -Z，将其按面向太阳的竖直受影板布置后，阴影机位可稳定呈现 PCSS/CSM 投影。
+- **测试与验收**：新增 `Stage11RenderRegressionTests` 6 项单元测试（差异指标、容差、噪声、全局/局部回归、padded stride、PNG 往返）与 2 项 GPU 集成测试（双机位基准图匹配 + SunShafts/Atmosphere/Exposure/SunDirection/VolumetricFog/CSM Shadow/VolumetricShafts/PCSS 扰动检出），Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 153/153 全部通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
