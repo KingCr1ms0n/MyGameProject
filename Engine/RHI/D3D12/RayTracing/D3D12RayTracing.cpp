@@ -51,13 +51,39 @@ void TransitionScratch(
 
 } // namespace
 
+const D3D12BlasCache::Entry* D3D12BlasCache::Find(const D3D12BlasCacheKey& key) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto it = m_entries.find(key);
+    return it == m_entries.end() ? nullptr : &it->second;
+}
+
+void D3D12BlasCache::Insert(const D3D12BlasCacheKey& key, Entry entry)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_entries[key] = std::move(entry);
+}
+
+void D3D12BlasCache::Clear() noexcept
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_entries.clear();
+}
+
+std::size_t D3D12BlasCache::GetSize() const noexcept
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_entries.size();
+}
+
 bool D3D12RayTracingScene::Initialize(
     ID3D12Device5* device5,
     const RHIRayTracingSceneDesc& desc,
     RHICommandQueue& queue,
-    std::shared_ptr<GpuMemoryTracker> tracker)
+    std::shared_ptr<GpuMemoryTracker> tracker,
+    std::shared_ptr<D3D12BlasCache> blasCache)
 {
-    if (!device5 || desc.Geometries.empty() || desc.Instances.empty())
+    if (!device5 || !blasCache || desc.Geometries.empty() || desc.Instances.empty())
     {
         return false;
     }
@@ -96,6 +122,26 @@ bool D3D12RayTracingScene::Initialize(
         {
             AETHER_LOG_ERROR("D3D12", "RayTracing: geometry ", i, " has invalid buffers");
             return false;
+        }
+
+        D3D12BlasCacheKey key{};
+        key.VertexBuffer = vb->GetNativeResource();
+        key.IndexBuffer = ib->GetNativeResource();
+        key.VertexCount = geo.VertexCount;
+        key.IndexCount = geo.IndexCount;
+        key.VertexStrideInBytes = geo.VertexStrideInBytes;
+        key.VertexFormat = static_cast<uint32_t>(geo.VertexFormat);
+        key.IndexFormat = static_cast<uint32_t>(geo.IndexFormat);
+        if (const auto* cached = blasCache->Find(key))
+        {
+            if (!cached->Blas)
+            {
+                return false;
+            }
+            m_blases.push_back(cached->Blas);
+            m_blasScratch.push_back(cached->Scratch);
+            ++m_stats.BlasReuseCount;
+            continue;
         }
 
         D3D12_RAYTRACING_GEOMETRY_DESC geometryDesc{};
@@ -147,8 +193,12 @@ bool D3D12RayTracingScene::Initialize(
         list->BuildRaytracingAccelerationStructure(&buildDesc, 0, nullptr);
         TransitionScratch(list.Get(), scratch->GetNativeResource(),
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
-        m_blasScratch.push_back(std::move(scratch));
-        m_blases.push_back(std::move(result));
+        auto sharedResult = std::shared_ptr<D3D12Buffer>(std::move(result));
+        auto sharedScratch = std::shared_ptr<D3D12Buffer>(std::move(scratch));
+        blasCache->Insert(key, {sharedResult, sharedScratch});
+        m_blasScratch.push_back(sharedScratch);
+        m_blases.push_back(sharedResult);
+        ++m_stats.BlasBuildCount;
     }
 
     // Top-level acceleration structure resources are double-buffered by frame
@@ -214,8 +264,28 @@ bool D3D12RayTracingScene::Initialize(
     }
     CloseHandle(waitEvent);
 
-    AETHER_LOG_INFO("D3D12", "RayTracing: built ", m_blases.size(), " BLAS and ",
-        m_instances.size(), " TLAS instances");
+    AETHER_LOG_INFO("D3D12", "RayTracing: BLAS built=", m_stats.BlasBuildCount,
+        " reused=", m_stats.BlasReuseCount, ", TLAS instances=", m_instances.size());
+    return true;
+}
+
+bool D3D12RayTracingScene::UpdateInstances(
+    const std::vector<RHIRayTracingInstanceDesc>& instances)
+{
+    if (instances.size() != m_instances.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < instances.size(); ++i)
+    {
+        if (instances[i].GeometryIndex >= m_blases.size() ||
+            instances[i].GeometryIndex != m_instances[i].GeometryIndex)
+        {
+            return false;
+        }
+    }
+    m_instances = instances;
+    ++m_stats.TlasUpdateCount;
     return true;
 }
 
@@ -406,7 +476,7 @@ std::unique_ptr<RHIRayTracingScene> D3D12RayTracing::CreateScene(
     const RHIRayTracingSceneDesc& desc, RHICommandQueue& queue)
 {
     auto scene = std::make_unique<D3D12RayTracingScene>();
-    return scene->Initialize(m_device5, desc, queue, m_memoryTracker)
+    return scene->Initialize(m_device5, desc, queue, m_memoryTracker, m_blasCache)
         ? std::move(scene) : nullptr;
 }
 

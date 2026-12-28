@@ -581,6 +581,10 @@ void ModernPipeline::Shutdown()
     m_rtConstants.clear();
     m_rtMaterials.clear();
     m_rtSceneSignature.clear();
+    m_rtStructureSignature.clear();
+    m_rtLastInstances.clear();
+    m_rtCacheStats = RayTracingCacheStats{};
+    m_rtTlasDirty = false;
     m_rayTracing.reset();
     if (m_gpuCulling)
     {
@@ -825,7 +829,7 @@ bool ModernPipeline::UpdateRayTracingScene(const std::vector<RenderItem>& items)
     };
 
     std::vector<InstanceMaterial> materials;
-    std::string signature;
+    std::string structureSignature;
     RHI::RHIRayTracingSceneDesc sceneDesc;
     materials.reserve(items.size());
     sceneDesc.Geometries.reserve(items.size());
@@ -850,11 +854,12 @@ bool ModernPipeline::UpdateRayTracingScene(const std::vector<RenderItem>& items)
             material.Roughness = params.Roughness;
         }
 
-        signature.append(reinterpret_cast<const char*>(&item.Mesh), sizeof(item.Mesh));
-        signature.append(reinterpret_cast<const char*>(item.Model.Data()), 16u * sizeof(float));
-        signature.append(reinterpret_cast<const char*>(&material.BaseColor.X), 4u * sizeof(float));
-        signature.append(reinterpret_cast<const char*>(&material.Metallic), sizeof(float));
-        signature.append(reinterpret_cast<const char*>(&material.Roughness), sizeof(float));
+        // OW-007: structure signature deliberately excludes transforms so
+        // moving an instance updates only the TLAS, never the BLAS set.
+        structureSignature.append(reinterpret_cast<const char*>(&item.Mesh), sizeof(item.Mesh));
+        structureSignature.append(reinterpret_cast<const char*>(&material.BaseColor.X), 4u * sizeof(float));
+        structureSignature.append(reinterpret_cast<const char*>(&material.Metallic), sizeof(float));
+        structureSignature.append(reinterpret_cast<const char*>(&material.Roughness), sizeof(float));
 
         RHI::RHIRayTracingGeometryDesc geometry{};
         geometry.VertexBuffer = &item.Mesh->GetVertexBuffer();
@@ -879,10 +884,33 @@ bool ModernPipeline::UpdateRayTracingScene(const std::vector<RenderItem>& items)
     {
         m_rtScene.reset();
         m_rtSceneSignature.clear();
+        m_rtStructureSignature.clear();
+        m_rtLastInstances.clear();
+        m_rtTlasDirty = false;
         return false;
     }
-    if (m_rtScene && m_rtSceneSignature == signature)
+
+    if (m_rtScene && m_rtStructureSignature == structureSignature)
     {
+        bool transformChanged = m_rtLastInstances.size() != sceneDesc.Instances.size();
+        for (std::size_t i = 0; !transformChanged && i < sceneDesc.Instances.size(); ++i)
+        {
+            if (std::memcmp(m_rtLastInstances[i].Transform,
+                    sceneDesc.Instances[i].Transform,
+                    sizeof(float) * 16u) != 0)
+            {
+                transformChanged = true;
+            }
+        }
+        if (transformChanged && m_rtScene->UpdateInstances(sceneDesc.Instances))
+        {
+            m_rtLastInstances = sceneDesc.Instances;
+            m_rtTlasDirty = true;
+            ++m_rtCacheStats.TlasUpdateCount;
+        }
+        const auto sceneStats = m_rtScene->GetStats();
+        m_rtCacheStats.BlasBuildCount = sceneStats.BlasBuildCount;
+        m_rtCacheStats.BlasReuseCount = sceneStats.BlasReuseCount;
         return true;
     }
 
@@ -892,8 +920,15 @@ bool ModernPipeline::UpdateRayTracingScene(const std::vector<RenderItem>& items)
         AETHER_LOG_WARNING("Renderer", "RayTracing: failed to build acceleration structures");
         return false;
     }
+    const auto sceneStats = scene->GetStats();
+    m_rtCacheStats.CreateSceneCount += 1u;
+    m_rtCacheStats.BlasBuildCount = sceneStats.BlasBuildCount;
+    m_rtCacheStats.BlasReuseCount = sceneStats.BlasReuseCount;
     m_rtScene = std::move(scene);
-    m_rtSceneSignature = std::move(signature);
+    m_rtSceneSignature.clear();
+    m_rtStructureSignature = std::move(structureSignature);
+    m_rtLastInstances = sceneDesc.Instances;
+    m_rtTlasDirty = false;
 
     // Upload one 32-byte RTMaterial per instance (matches StructuredBuffer stride).
     for (auto& buffer : m_rtMaterials)
@@ -1549,7 +1584,7 @@ void ModernPipeline::Render(
                 rtDesc.Width = m_width;
                 rtDesc.Height = m_height;
                 rtDesc.FrameIndex = frameIndex;
-                rtDesc.RebuildTLAS = false;
+                rtDesc.RebuildTLAS = m_rtTlasDirty;
                 if (!m_rayTracing->Dispatch(list, rtDesc))
                 {
                     AETHER_LOG_ERROR("Renderer", "RayTracing DispatchRays failed");

@@ -731,6 +731,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage11RenderRegressionTests.cpp
         Tests/IntegrationTests/Stage12FencedReleaseTests.cpp
         Tests/IntegrationTests/Stage12AsyncUploadTests.cpp
+        Tests/IntegrationTests/Stage12RtxCacheTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests

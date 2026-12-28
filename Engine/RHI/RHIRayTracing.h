@@ -48,6 +48,13 @@ struct RHIRayTracingSceneDesc
     std::vector<RHIRayTracingInstanceDesc> Instances;
 };
 
+struct RHIRayTracingSceneStats
+{
+    uint32_t BlasBuildCount = 0;
+    uint32_t BlasReuseCount = 0;
+    uint32_t TlasUpdateCount = 0;
+};
+
 class RHIRayTracingScene
 {
 public:
@@ -58,6 +65,13 @@ public:
 
     virtual uint32_t GetGeometryCount() const = 0;
     virtual uint32_t GetInstanceCount() const = 0;
+
+    // Updates instance transforms in place without rebuilding any BLAS.
+    // Returns false when the instance count or geometry mapping changed, in
+    // which case the caller must create a new scene (BLASes are still reused
+    // through the device-level cache).
+    virtual bool UpdateInstances(const std::vector<RHIRayTracingInstanceDesc>& instances) = 0;
+    virtual RHIRayTracingSceneStats GetStats() const = 0;
 };
 
 // DXIL library compiled with a ray tracing target (lib_6_3 or newer). The

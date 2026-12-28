@@ -210,6 +210,22 @@ public:
     const Math::Vector2& GetCurrentJitter() const { return m_currentJitter; }
     uint32_t GetFrameIndex() const { return m_frameIndex; }
 
+    // OW-007: DXR acceleration structure cache telemetry.
+    struct RayTracingCacheStats
+    {
+        uint32_t CreateSceneCount = 0;
+        uint32_t BlasBuildCount = 0;
+        uint32_t BlasReuseCount = 0;
+        uint32_t TlasUpdateCount = 0;
+    };
+    const RayTracingCacheStats& GetRayTracingCacheStats() const noexcept
+    {
+        return m_rtCacheStats;
+    }
+    // Public for integrator / regression tests; only called from Render in
+    // normal operation. Transforms no longer force a full BLAS rebuild.
+    bool UpdateRayTracingScene(const std::vector<RenderItem>& items);
+
 private:
     enum class PassIndex : uint32_t
     {
@@ -263,7 +279,6 @@ private:
         const std::vector<RenderItem>& items,
         const float clearColor[4]);
     bool InitializeRayTracing();
-    bool UpdateRayTracingScene(const std::vector<RenderItem>& items);
     void WriteRayTracingConstants(
         uint32_t frameIndex, const Camera& camera,
         const Math::Vector4& lightDirection,
@@ -315,6 +330,10 @@ private:
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtConstants;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_rtMaterials;
     std::string m_rtSceneSignature;
+    std::string m_rtStructureSignature;
+    std::vector<RHI::RHIRayTracingInstanceDesc> m_rtLastInstances;
+    RayTracingCacheStats m_rtCacheStats;
+    bool m_rtTlasDirty = false;
 
     // Stage 11 GPU culling / GPU-driven indirect rendering state.
     std::unique_ptr<GpuCulling> m_gpuCulling;
