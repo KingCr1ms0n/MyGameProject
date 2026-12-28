@@ -15,7 +15,7 @@
 | GPU Instancing 植被批处理 | Missing | Planned | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
 | Water System | Missing | Planned | `OW-014` (N-06) | `Engine/World/Water/` |
 | Spline 道路系统 | Missing | Planned | `OW-015` (N-07) | `Engine/World/Spline/` |
-| 完整 World Partition | Missing | Partial（`OW-008` 核心已 Implemented；Streamer 产品链路待 `OW-009`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
+| 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
 | 真正的资源异步加载与安全卸载 | Partial | In Progress | `OW-004`/`OW-005`/`OW-006` 已 Implemented；`OW-009` Planned | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
 | 完整角色控制器 | Missing | Planned | `OW-016` (N-08) | `Engine/Gameplay/Character/` |
 | Navigation Mesh 与寻路 | Missing | Planned | `OW-017` (N-09) | `Engine/Gameplay/Navigation/` |
@@ -31,7 +31,7 @@
 | E-01 | Core 任务系统/EventBus/Time/FileSystem/Config/Memory | **Implemented** | `OW-001` | `Engine/Core/{Threading,Events,Time,FileSystem,Config,Memory}/`，`ff21ec1` |
 | E-02 | GPU 延迟释放队列 | **Implemented** | `OW-004` | `FencedReleaseQueue`，`d8ce113` |
 | E-03 | Copy 队列异步 GPU 上传 | **Implemented** | `OW-005` | `RHIContext::AsyncUpload`，`5b9cf35` |
-| E-04 | ResourceStreamer 产品链路接入 | Planned | `OW-009` | 依赖 `OW-008` CellEvent |
+| E-04 | ResourceStreamer 产品链路接入 | **Implemented** | `OW-009` | `WorldStreamingController`、Runtime Cell 纹理真实解码/GPU 上传/延迟释放、GameConfig 流式参数 |
 | E-05 | 资源依赖图 / `.meta` / 导入缓存 / 热重载 | **Implemented** | `OW-006` | `Engine/Resource/Database/`，`06423c1` |
 | E-06 | DXR 静态 BLAS 缓存与 TLAS 增量更新 | **Implemented** | `OW-007` | `D3D12BlasCache`、`UpdateInstances`，`2848122` |
 | E-07 | GPU Skinning | Planned | `OW-021` | 当前为 `AnimationSystem` CPU 蒙皮 |

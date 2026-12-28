@@ -72,7 +72,14 @@
     "globalIllumination": true,
     "giStrength": 0.45,
     "giRayCount": 2,
-    "giMaxDistance": 24.0
+    "giMaxDistance": 24.0,
+    "resourceStreaming": true,
+    "streamingBudgetMB": 64,
+    "streamingMaxLoadsPerFrame": 3,
+    "streamingMaxEvictionsPerFrame": 3,
+    "streamingLoadDistance": 160.0,
+    "streamingUnloadDistance": 240.0,
+    "streamingCooldownFrames": 4
   },
   "physics": {
     "gravity": [ 0.0, -9.81, 0.0 ],

@@ -344,6 +344,18 @@ void GameConfig::Load(const Json& root)
         Render.StreamingMaxLoadsPerFrame = static_cast<uint32_t>(std::clamp(
             ParseInt(render->Find("streamingMaxLoadsPerFrame"),
                 static_cast<int32_t>(Render.StreamingMaxLoadsPerFrame)), 1, 32));
+        Render.StreamingMaxEvictionsPerFrame = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("streamingMaxEvictionsPerFrame"),
+                static_cast<int32_t>(Render.StreamingMaxEvictionsPerFrame)), 1, 32));
+        Render.StreamingLoadDistance = std::clamp(
+            ParseFloat(render->Find("streamingLoadDistance"), Render.StreamingLoadDistance),
+            8.0f, 10000.0f);
+        Render.StreamingUnloadDistance = std::max(Render.StreamingLoadDistance, std::clamp(
+            ParseFloat(render->Find("streamingUnloadDistance"), Render.StreamingUnloadDistance),
+            8.0f, 20000.0f));
+        Render.StreamingCooldownFrames = static_cast<uint32_t>(std::clamp(
+            ParseInt(render->Find("streamingCooldownFrames"),
+                static_cast<int32_t>(Render.StreamingCooldownFrames)), 0, 60));
         Render.MemoryOptimizationEnabled =
             ParseBool(render->Find("memoryOptimization"), Render.MemoryOptimizationEnabled);
         Render.MemoryBudgetMB = static_cast<uint32_t>(std::clamp(
@@ -474,6 +486,14 @@ Json GameConfig::ToJson() const
     render["streamingBudgetMB"] = Json(static_cast<double>(Render.StreamingBudgetMB));
     render["streamingMaxLoadsPerFrame"] =
         Json(static_cast<double>(Render.StreamingMaxLoadsPerFrame));
+    render["streamingMaxEvictionsPerFrame"] =
+        Json(static_cast<double>(Render.StreamingMaxEvictionsPerFrame));
+    render["streamingLoadDistance"] =
+        Json(static_cast<double>(Render.StreamingLoadDistance));
+    render["streamingUnloadDistance"] =
+        Json(static_cast<double>(Render.StreamingUnloadDistance));
+    render["streamingCooldownFrames"] =
+        Json(static_cast<double>(Render.StreamingCooldownFrames));
     render["memoryOptimization"] = Json(Render.MemoryOptimizationEnabled);
     render["memoryBudgetMB"] = Json(static_cast<double>(Render.MemoryBudgetMB));
     render["memoryExternalPressureMB"] =

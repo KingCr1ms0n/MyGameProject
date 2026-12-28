@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "Audio/AudioSystem.h"
@@ -21,6 +23,7 @@
 #include "Renderer/Scene/ManorScene.h"
 #include "Renderer/Scene/SceneRenderer.h"
 #include "Renderer/Texture/EnvironmentMap.h"
+#include "Renderer/Texture/Texture2D.h"
 #include "Resource/Asset/AssetManager.h"
 #include "Resource/Import/DefaultImporters.h"
 #include "Resource/Streaming/ResourceStreamer.h"
@@ -29,6 +32,8 @@
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
 #include "Scripting/ScriptRuntime.h"
+#include "World/WorldPartition.h"
+#include "World/WorldStreamingController.h"
 
 namespace
 {
@@ -327,6 +332,10 @@ protected:
         m_streamingConfig.BudgetBytes =
             static_cast<uint64_t>(rc.StreamingBudgetMB) * 1024ull * 1024ull;
         m_streamingConfig.MaxLoadsPerFrame = rc.StreamingMaxLoadsPerFrame;
+        m_streamingConfig.MaxEvictionsPerFrame = rc.StreamingMaxEvictionsPerFrame;
+        m_streamingConfig.LoadDistance = rc.StreamingLoadDistance;
+        m_streamingConfig.UnloadDistance = rc.StreamingUnloadDistance;
+        m_streamingConfig.CooldownFrames = rc.StreamingCooldownFrames;
 
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
@@ -465,6 +474,8 @@ protected:
             m_sceneRenderer.GetUploadedMaterialCount(), " GPU materials (",
             scenePath.generic_string(), ")");
 
+        ConfigureCellStreaming();
+
         if (!InitializeScripts())
         {
             return false;
@@ -474,6 +485,115 @@ protected:
             (m_options.HasProject ? m_options.Project.Name : "StandaloneScene"),
             ", GameProject -> Scene -> Stage 7/8/11 -> Lua 5.4)");
         return true;
+    }
+
+    // OW-009: bind scene cell activation to real asset streaming (CPU decode
+    // through AssetManager + GPU upload/release through Texture2D/DeferRelease).
+    void ConfigureCellStreaming()
+    {
+        m_worldPartition.EnableSceneIntegration(m_world, false);
+        std::vector<Aether::World::CellCoord> occupiedCells;
+        m_world.ForEachEntityId([&](Aether::Scene::EntityId id)
+        {
+            const auto* transform =
+                m_world.GetComponent<Aether::Scene::TransformComponent>(id);
+            if (!transform) return;
+            const Aether::World::CellCoord coord =
+                m_worldPartition.GetSpace().CellAt(transform->Position);
+            if (std::find(occupiedCells.begin(), occupiedCells.end(), coord) ==
+                occupiedCells.end())
+            {
+                occupiedCells.push_back(coord);
+            }
+        });
+        if (occupiedCells.empty())
+        {
+            occupiedCells.push_back({ 0, 0 });
+        }
+
+        std::vector<Aether::Resource::AssetRecord> textures;
+        for (const auto& record : m_assets.GetRecords())
+        {
+            if (record.Type == Aether::Resource::AssetType::Texture &&
+                !record.SourcePath.empty())
+            {
+                textures.push_back(record);
+            }
+        }
+        if (textures.empty())
+        {
+            AETHER_LOG_INFO("Runtime", "Cell streaming: no texture assets registered");
+            return;
+        }
+
+        std::unordered_map<Aether::World::CellId,
+            std::vector<Aether::World::CellStreamingAsset>> byCell;
+        for (std::size_t i = 0; i < textures.size(); ++i)
+        {
+            const auto& record = textures[i];
+            const Aether::World::CellCoord coord = occupiedCells[i % occupiedCells.size()];
+            const Aether::World::CellId cellId =
+                m_worldPartition.GetSpace().ToCellId(coord);
+            Aether::World::CellStreamingAsset asset;
+            asset.Id = record.SourcePath;
+            asset.DebugName = record.SourcePath;
+            asset.SizeBytes = 256ull * 256ull * 4ull;
+            asset.WorldPosition = m_worldPartition.GetSpace().CellCenter(coord);
+            asset.Prepare = [&assets = m_assets, record]() -> std::shared_ptr<void>
+            {
+                return assets.Load<Aether::Resource::ImportedTextureData>(record.Id);
+            };
+            asset.Commit = [this, record](const std::shared_ptr<void>& payload) -> bool
+            {
+                const auto* data = static_cast<const Aether::Resource::ImportedTextureData*>(
+                    payload.get());
+                if (!data || data->Width == 0 || data->Height == 0 || data->RGBA.empty())
+                {
+                    return false;
+                }
+                auto texture = std::make_shared<Aether::Renderer::Texture2D>();
+                if (!texture->Initialize(GetDevice(), *GetRHI().GetQueue(), *m_uploadFence,
+                        data->Width, data->Height, data->RGBA.data(),
+                        data->RGBA.size(), record.SourcePath.c_str(), &GetRHI()))
+                {
+                    return false;
+                }
+                std::lock_guard<std::mutex> lock(m_streamedTexturesMutex);
+                m_streamedTextures[record.SourcePath] = std::move(texture);
+                return true;
+            };
+            asset.Release = [this, record]()
+            {
+                std::shared_ptr<Aether::Renderer::Texture2D> texture;
+                {
+                    std::lock_guard<std::mutex> lock(m_streamedTexturesMutex);
+                    auto it = m_streamedTextures.find(record.SourcePath);
+                    if (it == m_streamedTextures.end()) return;
+                    texture = std::move(it->second);
+                    m_streamedTextures.erase(it);
+                }
+                if (texture)
+                {
+                    GetRHI().DeferRelease([tex = std::move(texture)]()
+                    {
+                        tex->Shutdown();
+                    });
+                }
+            };
+            byCell[cellId].push_back(std::move(asset));
+        }
+
+        m_cellStreamer.SetAssetProvider(
+            [byCell = std::move(byCell)](Aether::World::CellId cell)
+            {
+                auto it = byCell.find(cell);
+                return it == byCell.end()
+                    ? std::vector<Aether::World::CellStreamingAsset>{}
+                    : it->second;
+            });
+        AETHER_LOG_INFO("Runtime", "Cell streaming configured: ", occupiedCells.size(),
+            " occupied cells, ", textures.size(), " texture assets, ",
+            m_streamingConfig.Enabled ? "enabled" : "disabled");
     }
 
     void OnUpdate(float deltaTime) override
@@ -488,7 +608,25 @@ protected:
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
         m_camera.ApplyInput(GetInput(), deltaTime);
-        m_streamer.Update(m_camera.Position, m_streamingConfig);
+        m_cellStreamer.Update(m_camera.Position, m_streamingConfig);
+        const auto& streamingStats = m_streamer.GetStats();
+        if (m_streamingConfig.Enabled && streamingStats.TotalCount > 0 &&
+            (m_streamingLogTimer == 0 ||
+             (!m_streamingResidentLogged && streamingStats.ResidentCount > 0)))
+        {
+            m_streamingResidentLogged = streamingStats.ResidentCount > 0;
+            AETHER_LOG_INFO("Runtime", "Cell streaming stats: ResidentCount=",
+                streamingStats.ResidentCount, " PendingCount=", streamingStats.PendingCount,
+                " ResidentBytes=", streamingStats.ResidentBytes,
+                " BudgetBytes=", streamingStats.BudgetBytes,
+                " TotalPrepareMilliseconds=", streamingStats.TotalPrepareMilliseconds,
+                " DegradeLevel=", m_cellStreamer.GetDegradeLevel());
+            m_streamingLogTimer = 120;
+        }
+        else if (m_streamingLogTimer > 0)
+        {
+            --m_streamingLogTimer;
+        }
 
         if (m_options.LegacyProcedural)
         {
@@ -514,6 +652,7 @@ protected:
         m_audio.Shutdown();
         m_animations.Shutdown();
         m_physics.Shutdown();
+        m_cellStreamer.Shutdown();
         m_streamer.Clear();
         // Renderer::Shutdown waits for the GPU before scene materials release
         // their constant buffers (critical after a swapchain resize).
@@ -727,7 +866,14 @@ private:
     Aether::Physics::PhysicsWorld m_physics;
     Aether::Resource::AssetManager m_assets;
     Aether::Resource::ResourceStreamer m_streamer;
+    Aether::World::WorldPartition m_worldPartition{ Aether::World::WorldSpace(64.0f) };
+    Aether::World::WorldStreamingController m_cellStreamer{ m_worldPartition, m_streamer };
     Aether::Resource::StreamingConfig m_streamingConfig;
+    std::mutex m_streamedTexturesMutex;
+    std::unordered_map<std::string,
+        std::shared_ptr<Aether::Renderer::Texture2D>> m_streamedTextures;
+    uint32_t m_streamingLogTimer = 0;
+    bool m_streamingResidentLogged = false;
     Aether::Scene::World m_world;
     Aether::Scripting::ScriptRuntime m_scripts;
     float m_hotReloadTimer = 0.0f;

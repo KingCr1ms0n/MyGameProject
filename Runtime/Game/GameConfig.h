@@ -100,6 +100,10 @@ struct RenderConfig
     bool ResourceStreamingEnabled = false;
     uint32_t StreamingBudgetMB = 64u;
     uint32_t StreamingMaxLoadsPerFrame = 2u;
+    uint32_t StreamingMaxEvictionsPerFrame = 2u;
+    float StreamingLoadDistance = 160.0f;
+    float StreamingUnloadDistance = 240.0f;
+    uint32_t StreamingCooldownFrames = 4u;
     bool MemoryOptimizationEnabled = false;
     uint32_t MemoryBudgetMB = 512u;
     uint32_t MemoryExternalPressureMB = 0u;

@@ -145,6 +145,7 @@ void ResourceStreamer::Update(
             if (entry->State != StreamingResourceState::Unloaded)
             {
                 ReleaseEntry(*entry);
+                entry->Cooldown = std::max(entry->Cooldown, config.CooldownFrames);
                 ++m_stats.EvictionsThisFrame;
             }
         }

@@ -465,6 +465,7 @@ add_library(AetherWorld STATIC
     Engine/World/HLOD.cpp
     Engine/World/WorldPartition.cpp
     Engine/World/WorldPartitionSerializer.cpp
+    Engine/World/WorldStreamingController.cpp
 )
 
 target_include_directories(AetherWorld
@@ -475,6 +476,7 @@ target_link_libraries(AetherWorld
     PUBLIC
         AetherCore
         AetherScene
+        AetherResource
 )
 
 # -----------------------------------------------------------------------------
@@ -611,6 +613,7 @@ target_link_libraries(AetherRuntime
         AetherApplication
         AetherRenderer
         AetherScene
+        AetherWorld
         AetherAudio
         AetherPhysics
         AetherGameFramework
@@ -711,6 +714,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12CoreTests.cpp
         Tests/UnitTests/Stage12AssetPipelineTests.cpp
         Tests/UnitTests/Stage12WorldPartitionTests.cpp
+        Tests/UnitTests/Stage12CellStreamingTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
