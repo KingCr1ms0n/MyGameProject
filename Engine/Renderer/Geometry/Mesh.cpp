@@ -7,6 +7,7 @@
 #include "Core/Logging/Log.h"
 #include "Renderer/Optimization/GpuResourcePool.h"
 #include "RHI/RHICommandList.h"
+#include "RHI/RHIContext.h"
 #include "RHI/RHIResource.h"
 
 namespace Aether::Renderer
@@ -16,9 +17,11 @@ bool Mesh::Initialize(
     RHI::RHIDevice& device,
     RHI::RHICommandQueue& queue,
     RHI::RHIFence& fence,
-    const MeshData& data)
+    const MeshData& data,
+    RHI::RHIContext* context)
 {
     Shutdown();
+    const bool asyncUpload = context != nullptr && context->IsAsyncUploadEnabled();
     if (data.Vertices.empty() || data.Indices.empty())
     {
         return false;
@@ -64,50 +67,74 @@ bool Mesh::Initialize(
     indexDesc.DebugName = "MeshIndexBuffer";
     m_indexBuffer = device.CreateBuffer(indexDesc);
 
-    auto uploadList = device.CreateCommandList(RHI::RHICommandQueueType::Direct);
-    if (!m_vertexBuffer || !m_indexBuffer || !uploadList)
+    if (!m_vertexBuffer || !m_indexBuffer)
     {
         AETHER_LOG_ERROR("Renderer", "Failed to allocate mesh GPU resources");
         Shutdown();
         return false;
     }
 
-    if (!uploadList->Reset())
+    if (asyncUpload)
     {
-        Shutdown();
-        return false;
+        RHI::RHIContext::AsyncUploadRequest request;
+        request.RecordCopy = [this, vertexUpload, indexUpload, vertexBytes, indexBytes](
+            RHI::RHICommandList& copyList)
+        {
+            copyList.CopyBuffer(*m_vertexBuffer, 0, *vertexUpload, 0, vertexBytes);
+            copyList.CopyBuffer(*m_indexBuffer, 0, *indexUpload, 0, indexBytes);
+        };
+        // Both buffers remain in COMMON layout across the Copy queue; after
+        // the GPU-side fence wait they are immediately usable on Direct.
+        request.KeepAlive.push_back(vertexUpload);
+        request.KeepAlive.push_back(indexUpload);
+        context->AsyncUpload(std::move(request));
     }
-
-    uploadList->TransitionBarrier(
-        *m_vertexBuffer, RHI::RHIResourceState::Common, RHI::RHIResourceState::CopyDest);
-    uploadList->TransitionBarrier(
-        *m_indexBuffer, RHI::RHIResourceState::Common, RHI::RHIResourceState::CopyDest);
-    uploadList->CopyBuffer(*m_vertexBuffer, 0, *vertexUpload, 0, vertexBytes);
-    uploadList->CopyBuffer(*m_indexBuffer, 0, *indexUpload, 0, indexBytes);
-    uploadList->TransitionBarrier(
-        *m_vertexBuffer, RHI::RHIResourceState::CopyDest, RHI::RHIResourceState::Common);
-    uploadList->TransitionBarrier(
-        *m_indexBuffer, RHI::RHIResourceState::CopyDest, RHI::RHIResourceState::Common);
-
-    if (!uploadList->Close())
+    else
     {
-        Shutdown();
-        return false;
-    }
+        auto uploadList = device.CreateCommandList(RHI::RHICommandQueueType::Direct);
+        if (!uploadList)
+        {
+            Shutdown();
+            return false;
+        }
 
-    queue.Execute(*uploadList);
-    // Fence values must be strictly monotonic when the caller shares one fence
-    // across multiple uploads (Renderer::Initialize uploads four meshes with a
-    // single upload fence). Reusing a constant value lets subsequent Wait()
-    // calls return immediately, destroying upload buffers before the GPU reads
-    // them and racing the command stream.
-    const uint64_t fenceValue = fence.GetCompletedValue() + 1;
-    queue.Signal(fence, fenceValue);
-    if (!fence.Wait(fenceValue))
-    {
-        AETHER_LOG_ERROR("Renderer", "Mesh upload fence wait failed");
-        Shutdown();
-        return false;
+        if (!uploadList->Reset())
+        {
+            Shutdown();
+            return false;
+        }
+
+        uploadList->TransitionBarrier(
+            *m_vertexBuffer, RHI::RHIResourceState::Common, RHI::RHIResourceState::CopyDest);
+        uploadList->TransitionBarrier(
+            *m_indexBuffer, RHI::RHIResourceState::Common, RHI::RHIResourceState::CopyDest);
+        uploadList->CopyBuffer(*m_vertexBuffer, 0, *vertexUpload, 0, vertexBytes);
+        uploadList->CopyBuffer(*m_indexBuffer, 0, *indexUpload, 0, indexBytes);
+        uploadList->TransitionBarrier(
+            *m_vertexBuffer, RHI::RHIResourceState::CopyDest, RHI::RHIResourceState::Common);
+        uploadList->TransitionBarrier(
+            *m_indexBuffer, RHI::RHIResourceState::CopyDest, RHI::RHIResourceState::Common);
+
+        if (!uploadList->Close())
+        {
+            Shutdown();
+            return false;
+        }
+
+        queue.Execute(*uploadList);
+        // Fence values must be strictly monotonic when the caller shares one fence
+        // across multiple uploads (Renderer::Initialize uploads four meshes with a
+        // single upload fence). Reusing a constant value lets subsequent Wait()
+        // calls return immediately, destroying upload buffers before the GPU reads
+        // them and racing the command stream.
+        const uint64_t fenceValue = fence.GetCompletedValue() + 1;
+        queue.Signal(fence, fenceValue);
+        if (!fence.Wait(fenceValue))
+        {
+            AETHER_LOG_ERROR("Renderer", "Mesh upload fence wait failed");
+            Shutdown();
+            return false;
+        }
     }
 
     m_localMin = data.Vertices.front().Position;

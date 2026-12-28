@@ -28,6 +28,22 @@ bool RHIContext::Initialize(
         return false;
     }
 
+    // Copy queue is optional: unsupported devices gracefully fall back to the
+    // synchronous Direct-queue upload path.
+    m_copyQueue = m_device->CreateCommandQueue(RHICommandQueueType::Copy);
+    if (m_copyQueue)
+    {
+        m_copyFence = m_device->CreateFence();
+        if (!m_copyFence)
+        {
+            m_copyQueue.reset();
+        }
+    }
+    if (m_copyQueue)
+    {
+        AETHER_LOG_INFO("RHI", "Async copy upload queue enabled");
+    }
+
     m_swapChain = m_device->CreateSwapChain(
         *m_commandQueue, nativeWindow, width, height, kFramesInFlight);
     if (!m_swapChain)
@@ -73,6 +89,21 @@ bool RHIContext::Initialize(
     m_currentFrameIndex = 0;
     m_currentBackBufferIndex = 0;
     m_nextFenceValue = 1;
+    m_nextCopyFence = 1;
+    m_lastSignaledCopyFence = 0;
+    m_currentCopySlot = 0;
+    for (auto& slot : m_copySlots)
+    {
+        slot.FenceValue = 0;
+        if (m_copyQueue)
+        {
+            slot.CommandList = m_device->CreateCommandList(RHICommandQueueType::Copy);
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_uploadMutex);
+        m_pendingUploads.clear();
+    }
     m_frameCounter = 0;
     m_lastGpuFrameTimeMs = 0.0f;
     m_lastFrameDrawCalls = 0;
@@ -216,6 +247,10 @@ RHICommandList* RHIContext::BeginFrameInternal(
         return nullptr;
     }
 
+    // GPU-side wait on the copy queue followed by Direct-queue state
+    // transitions; this never blocks the CPU while the copy is in flight.
+    FlushAsyncUploads(*frame.CommandList);
+
     if (m_timestampQuery)
     {
         m_timestampQuery->Begin(*frame.CommandList, m_currentFrameIndex);
@@ -324,10 +359,98 @@ bool RHIContext::Resize(uint32_t width, uint32_t height)
     }
 
     // In-flight GPU work may still reference the back buffers.
+    if (m_copyFence && m_lastSignaledCopyFence > 0)
+    {
+        m_copyFence->Wait(m_lastSignaledCopyFence);
+        std::lock_guard<std::mutex> lock(m_uploadMutex);
+        m_pendingUploads.clear();
+    }
     WaitForGPU();
     const bool ok = m_swapChain->Resize(width, height);
     m_device->FlushDebugMessages();
     return ok;
+}
+
+uint64_t RHIContext::AsyncUpload(AsyncUploadRequest request)
+{
+    if (!m_initialized || !m_copyQueue || !m_copyFence || !request.RecordCopy)
+    {
+        return 0;
+    }
+
+    // Rotate between two copy command lists so an allocator is never reset
+    // while the GPU is still executing its previous command list.
+    CopySlot& slot = m_copySlots[m_currentCopySlot];
+    m_currentCopySlot = (m_currentCopySlot + 1) % kFramesInFlight;
+    if (!slot.CommandList)
+    {
+        AETHER_LOG_ERROR("RHI", "Copy command list unavailable");
+        return 0;
+    }
+    if (slot.FenceValue > 0 && m_copyFence->GetCompletedValue() < slot.FenceValue)
+    {
+        m_copyFence->Wait(slot.FenceValue);
+    }
+    if (!slot.CommandList->Reset())
+    {
+        AETHER_LOG_ERROR("RHI", "Failed to reset copy command list");
+        return 0;
+    }
+    request.RecordCopy(*slot.CommandList);
+    if (!slot.CommandList->Close())
+    {
+        AETHER_LOG_ERROR("RHI", "Failed to close copy command list");
+        return 0;
+    }
+
+    const uint64_t fenceValue = ++m_nextCopyFence;
+    m_copyQueue->Execute(*slot.CommandList);
+    m_copyQueue->Signal(*m_copyFence, fenceValue);
+    slot.FenceValue = fenceValue;
+    m_lastSignaledCopyFence = fenceValue;
+    {
+        std::lock_guard<std::mutex> lock(m_uploadMutex);
+        m_pendingUploads.push_back(std::move(request));
+    }
+    return fenceValue;
+}
+
+std::size_t RHIContext::FlushAsyncUploads(RHICommandList& directList)
+{
+    std::vector<AsyncUploadRequest> batch;
+    {
+        std::lock_guard<std::mutex> lock(m_uploadMutex);
+        batch.swap(m_pendingUploads);
+    }
+    if (batch.empty())
+    {
+        return 0;
+    }
+
+    // One GPU-side wait covers the entire batch; the CPU is not blocked.
+    if (m_commandQueue && m_copyFence && m_lastSignaledCopyFence > 0)
+    {
+        m_commandQueue->Wait(*m_copyFence, m_lastSignaledCopyFence);
+    }
+    for (auto& request : batch)
+    {
+        if (request.RecordDirectTransition)
+        {
+            request.RecordDirectTransition(directList);
+        }
+        if (!request.KeepAlive.empty())
+        {
+            auto keepAlive = std::move(request.KeepAlive);
+            DeferRelease([keepAlive = std::move(keepAlive)]() {}, kFramesInFlight);
+        }
+    }
+    return batch.size();
+}
+
+std::size_t RHIContext::GetPendingAsyncUploadCount() const
+{
+    std::lock_guard<std::mutex> lock(m_uploadMutex);
+    return m_pendingUploads.size();
 }
 
 void RHIContext::Shutdown()
@@ -338,8 +461,21 @@ void RHIContext::Shutdown()
         return;
     }
 
+    if (m_copyFence && m_lastSignaledCopyFence > 0)
+    {
+        m_copyFence->Wait(m_lastSignaledCopyFence);
+    }
     WaitForGPU();
     m_releaseQueue.FlushAll();
+    {
+        std::lock_guard<std::mutex> lock(m_uploadMutex);
+        m_pendingUploads.clear();
+    }
+    for (auto& slot : m_copySlots)
+    {
+        slot.FenceValue = 0;
+        slot.CommandList.reset();
+    }
     m_timestampQuery.reset();
 
     for (auto& frame : m_frames)
@@ -348,6 +484,8 @@ void RHIContext::Shutdown()
         frame.FenceValue = 0;
     }
     m_swapChain.reset();
+    m_copyFence.reset();
+    m_copyQueue.reset();
     m_fence.reset();
     m_commandQueue.reset();
 

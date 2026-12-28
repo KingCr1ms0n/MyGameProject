@@ -12,6 +12,8 @@
 #include "RHI/RHIDevice.h"
 #include "RHI/RHIFence.h"
 
+namespace Aether::RHI { class RHIContext; }
+
 namespace Aether::Renderer
 {
 
@@ -42,7 +44,8 @@ public:
         RHI::RHIDevice& device,
         RHI::RHICommandQueue& queue,
         RHI::RHIFence& fence,
-        const MeshData& data);
+        const MeshData& data,
+        RHI::RHIContext* context = nullptr);
     // Re-uploads the vertex buffer in place (used by CPU skinning). Vertex
     // count must match the initialized mesh; the upload is fenced so the GPU
     // finishes reading the previous frame before the buffer is overwritten.

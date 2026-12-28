@@ -517,7 +517,7 @@ public:
                 if (!m_streamedTextures[i].Initialize(*m_device, *m_context.GetQueue(),
                         *m_streamUploadFence, kStreamingTextureWidth,
                         kStreamingTextureHeight, pixels->data(), pixels->size(),
-                        "Stage11StreamedDetail"))
+                        "Stage11StreamedDetail", &m_context))
                 {
                     return false;
                 }

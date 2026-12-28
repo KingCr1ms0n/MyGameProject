@@ -9,7 +9,7 @@
 #include "RHI/RHIFence.h"
 #include "RHI/RHITexture.h"
 
-namespace Aether::RHI { class RHICommandQueue; }
+namespace Aether::RHI { class RHICommandQueue; class RHIContext; }
 
 namespace Aether::Renderer
 {
@@ -28,7 +28,8 @@ public:
         uint32_t height,
         const uint8_t* rgbaPixels,
         uint64_t pixelByteCount,
-        const char* debugName = nullptr);
+        const char* debugName = nullptr,
+        RHI::RHIContext* context = nullptr);
     void Shutdown();
 
     bool IsInitialized() const

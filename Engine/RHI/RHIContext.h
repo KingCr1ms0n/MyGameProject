@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <vector>
 
 #include "Core/Threading/FencedReleaseQueue.h"
 #include "RHI/RHIDevice.h"
@@ -31,6 +33,16 @@ public:
     // to composite an ImGui overlay on top of the rendered scene.
     using FrameOverlay = std::function<void(RHICommandList&)>;
     void SetFrameOverlay(FrameOverlay overlay) { m_frameOverlay = std::move(overlay); }
+
+    // OW-005: copy-queue upload request. CPU staging work is already done;
+    // RecordCopy is issued on the Copy queue, and RecordDirectTransition is
+    // issued on the Direct queue after GPU-side fence synchronization.
+    struct AsyncUploadRequest
+    {
+        std::function<void(RHICommandList& copyList)> RecordCopy;
+        std::function<void(RHICommandList& directList)> RecordDirectTransition;
+        std::vector<std::shared_ptr<void>> KeepAlive;
+    };
 
     bool Initialize(
         RHIDevice& device,
@@ -74,6 +86,15 @@ public:
     uint64_t GetCompletedFenceValue() const { return m_fence ? m_fence->GetCompletedValue() : 0; }
     uint64_t GetCurrentSubmissionFence() const { return m_nextFenceValue; }
 
+    // Submits copy work on the dedicated Copy queue. Returns the copy fence
+    // value that Direct work must wait for. FlushAsyncUploads is called
+    // automatically at BeginFrame, but may also be invoked explicitly.
+    uint64_t AsyncUpload(AsyncUploadRequest request);
+    std::size_t FlushAsyncUploads(RHICommandList& directList);
+    bool IsAsyncUploadEnabled() const noexcept { return m_copyQueue != nullptr; }
+    uint64_t GetCopyFenceValue() const noexcept { return m_nextCopyFence; }
+    std::size_t GetPendingAsyncUploadCount() const;
+
     RHIDevice* GetDevice() const { return m_device; }
     RHISwapChain* GetSwapChain() const { return m_swapChain.get(); }
     RHICommandQueue* GetQueue() const { return m_commandQueue.get(); }
@@ -111,6 +132,19 @@ private:
     RHIDevice* m_device = nullptr;
     Threading::FencedReleaseQueue m_releaseQueue;
     std::unique_ptr<RHICommandQueue> m_commandQueue;
+    std::unique_ptr<RHICommandQueue> m_copyQueue;
+    std::unique_ptr<RHIFence> m_copyFence;
+    uint64_t m_nextCopyFence = 1;
+    uint64_t m_lastSignaledCopyFence = 0;
+    struct CopySlot
+    {
+        std::unique_ptr<RHICommandList> CommandList;
+        uint64_t FenceValue = 0;
+    };
+    CopySlot m_copySlots[kFramesInFlight];
+    uint32_t m_currentCopySlot = 0;
+    mutable std::mutex m_uploadMutex;
+    std::vector<AsyncUploadRequest> m_pendingUploads;
     std::unique_ptr<RHISwapChain> m_swapChain;
     std::unique_ptr<RHIFence> m_fence;
     FrameResource m_frames[kFramesInFlight];

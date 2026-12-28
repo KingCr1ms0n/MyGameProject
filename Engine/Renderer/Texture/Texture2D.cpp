@@ -7,6 +7,7 @@
 #include "Renderer/Optimization/GpuResourcePool.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHICommandQueue.h"
+#include "RHI/RHIContext.h"
 
 namespace Aether::Renderer
 {
@@ -19,9 +20,11 @@ bool Texture2D::Initialize(
     uint32_t height,
     const uint8_t* rgbaPixels,
     uint64_t pixelByteCount,
-    const char* debugName)
+    const char* debugName,
+    RHI::RHIContext* context)
 {
     Shutdown();
+    const bool asyncUpload = context != nullptr && context->IsAsyncUploadEnabled();
     if (width == 0 || height == 0 || !rgbaPixels ||
         pixelByteCount < static_cast<uint64_t>(width) * height * 4)
     {
@@ -34,7 +37,11 @@ bool Texture2D::Initialize(
     textureDesc.Format = RHI::RHIFormat::R8G8B8A8_UNORM;
     textureDesc.Usage = RHI::RHITextureUsage::ShaderResource |
                         RHI::RHITextureUsage::CopyDest;
-    textureDesc.InitialState = RHI::RHIResourceState::ShaderResource;
+    // Cross-queue copy requires COMMON layout on the Copy queue; the Direct
+    // queue transitions the texture to ShaderResource after the copy fence.
+    textureDesc.InitialState = asyncUpload
+        ? RHI::RHIResourceState::Common
+        : RHI::RHIResourceState::ShaderResource;
     textureDesc.DebugName = debugName;
     m_texture = device.CreateTexture(textureDesc);
 
@@ -83,6 +90,25 @@ bool Texture2D::Initialize(
                     rowBytes);
     }
     upload->Unmap();
+
+    if (asyncUpload)
+    {
+        RHI::RHIContext::AsyncUploadRequest request;
+        request.RecordCopy = [this, upload, width, height](RHI::RHICommandList& copyList)
+        {
+            copyList.CopyBufferToTexture(*upload, *m_texture, width, height);
+        };
+        request.RecordDirectTransition = [this](RHI::RHICommandList& directList)
+        {
+            directList.TransitionBarrier(
+                *m_texture,
+                RHI::RHIResourceState::Common,
+                RHI::RHIResourceState::ShaderResource);
+        };
+        request.KeepAlive.push_back(upload);
+        context->AsyncUpload(std::move(request));
+        return true;
+    }
 
     if (!uploadList->Reset())
     {
