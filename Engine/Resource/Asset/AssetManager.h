@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Core/Threading/TaskGraph.h"
 #include "Resource/Asset/AssetId.h"
 #include "Resource/Asset/AssetTypes.h"
 
@@ -99,14 +100,19 @@ public:
         return std::static_pointer_cast<T>(LoadUntyped(id, std::type_index(typeid(T))));
     }
 
+    // CPU-side import runs on the shared TaskGraph pool; GPU resource
+    // creation remains the caller's (render-thread) responsibility.
     template <typename T>
     std::future<std::shared_ptr<T>> LoadAsync(AssetType type, std::string_view relativePath)
     {
         const std::string path(relativePath);
-        return std::async(std::launch::async, [this, type, path]()
+        auto promise = std::make_shared<std::promise<std::shared_ptr<T>>>();
+        std::future<std::shared_ptr<T>> future = promise->get_future();
+        Threading::GlobalTaskGraph().Submit([this, type, path, promise]()
         {
-            return Load<T>(type, path);
+            promise->set_value(Load<T>(type, path));
         });
+        return future;
     }
 
     bool AddRef(AssetId id);

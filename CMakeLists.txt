@@ -37,9 +37,15 @@ add_compile_definitions(
 # AetherCore: foundation (logging), no dependency on upper layers
 # -----------------------------------------------------------------------------
 add_library(AetherCore STATIC
+    Engine/Core/Config/Config.cpp
+    Engine/Core/Events/EventBus.cpp
+    Engine/Core/FileSystem/FileSystem.cpp
     Engine/Core/Imaging/ImageDiff.cpp
     Engine/Core/Logging/Log.cpp
+    Engine/Core/Memory/MemoryAccountant.cpp
     Engine/Core/Profiling/PerformanceStats.cpp
+    Engine/Core/Threading/TaskGraph.cpp
+    Engine/Core/Time/TimeSystem.cpp
 )
 
 target_include_directories(AetherCore
@@ -671,6 +677,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage11AtmosphereTests.cpp
         Tests/UnitTests/Stage11PerformanceTests.cpp
         Tests/UnitTests/Stage11RenderRegressionTests.cpp
+        Tests/UnitTests/Stage12CoreTests.cpp
         Editor/UI/EditorState.cpp
     )
 

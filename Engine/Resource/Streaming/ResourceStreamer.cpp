@@ -1,5 +1,7 @@
 #include "Resource/Streaming/ResourceStreamer.h"
 
+#include "Core/Threading/TaskGraph.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -248,15 +250,17 @@ void ResourceStreamer::Update(
             continue;
         }
         const auto prepare = entry->Desc.Prepare;
-        entry->Pending = std::async(std::launch::async, [prepare]()
+        auto promise = std::make_shared<std::promise<PrepareResult>>();
+        entry->Pending = promise->get_future();
+        Threading::GlobalTaskGraph().Submit([prepare, promise]()
         {
             const auto start = std::chrono::steady_clock::now();
             auto payload = prepare();
             const auto end = std::chrono::steady_clock::now();
-            return PrepareResult{
+            promise->set_value(PrepareResult{
                 std::move(payload),
                 std::chrono::duration<double, std::milli>(end - start).count()
-            };
+            });
         });
         entry->State = StreamingResourceState::Loading;
         projectedBytes += entry->Desc.SizeBytes;
