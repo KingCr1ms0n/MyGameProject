@@ -282,6 +282,10 @@ protected:
         stage7Config.DOFFocusRange = rc.DOFFocusRange;
         stage7Config.DOFMaxBlurRadius = rc.DOFMaxBlurRadius;
         stage7Config.DOFStrength = rc.DOFStrength;
+        stage7Config.SunShaftsEnabled = rc.SunShaftsEnabled;
+        stage7Config.SunShaftsStrength = rc.SunShaftsStrength;
+        stage7Config.SunShaftsDensity = rc.SunShaftsDensity;
+        stage7Config.SunShaftsDecay = rc.SunShaftsDecay;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

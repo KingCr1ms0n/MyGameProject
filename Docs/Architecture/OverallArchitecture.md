@@ -57,7 +57,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherEditorUI | 已实现（Stage 9） | CPU-only `EditorState` 交互逻辑、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI` 面板与视口叠加，链接 `AetherImGui` |
 | AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
 | AetherRuntime | 已实现（Stage 5–10） | 数据驱动加载 `GameProject.json`（场景/配置/输入/脚本）并逐帧模拟 Stage 8 三套系统与 Lua 脚本，可从打包目录独立运行 |
-| AetherRenderer | 已实现（Stage 4–11 第二批） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾、电影级 split toning、相机运动模糊与 Circle-of-Confusion 景深 |
+| AetherRenderer | 已实现（Stage 4–11 第三批） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾、电影级 split toning、相机运动模糊、Circle-of-Confusion 景深与屏幕空间阳光光柱 |
 | AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
 | AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
@@ -180,3 +180,10 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **运动模糊**：`MotionBlur.hlsl` 由 `g_InvViewProjection` 与深度重建世界坐标，乘以 `g_PrevViewProjection` 得到上一帧 UV，速度 `input.UV - prevUV` 经 `MotionBlurStrength` 缩放与 `MotionBlurMaxVelocity` 钳制后做 9 抽样三角权重累积；天空使用 `min(depth, 0.99999)` 远平面重建，保留相机旋转速度，避免无穷远数值爆炸。当前仅模拟相机运动（无逐物体速度缓冲）。
 - **景深**：`DepthOfField.hlsl` 用 `|dist - DOFFocusDistance|` 与 `DOFFocusRange` 计算 Circle of Confusion，按 1080p 基准分辨率缩放 `DOFMaxBlurRadius`；16 抽样黄金角螺旋以 `sampleCoC >= tapRadius` 或 `centerCoC >= tapRadius` 做 scatter-as-gather 权重，并用深度相似度抑制锐利前景向虚化背景渗色。
 - **常量与 opt-in**：`PostConstants` 扩至 432 B，新增 `Params8`（`motionBlurEnabled`、`strength`、`maxVelocity`、`dofStrength`）与 `Params9`（`dofEnabled`、`focusDistance`、`focusRange`、`maxBlurRadius`），追加在尾部不改变既有着色器偏移。`Stage7Config` 与 `GameConfig::Render` 全部默认关闭，Editor/Runtime 与 `GameProject.json` 启用保守参数（焦点 18 m、焦段 10 m、最大 5 px、模糊强度 0.55，运动模糊 0.45）；关闭任一开关即跳过对应通道。
+
+## 阳光光柱约定（Stage 11 第三批）
+
+- **通道位置**：`ModernPipeline::PassIndex::LightShafts` 读取 `Atmosphere`（或 `HDR`）与 `Depth`，写入独立的 `Stage11LightShafts` HDR 纹理，位于 `AtmosphereFog` 之后、`BloomBright` 之前；因此光柱会参与 Bloom、TAA 与 `PostFinal` 曝光/调色。输入源与输出名严格区分，避免 RenderGraph 自读写 hazard。
+- **太阳投影与可见度**：`WriteAtmosphereConstants` 记录归一化 `m_lastSunDirection`，`WritePostConstants` 用 `ViewProjection` 把太阳方向投影到屏幕 UV，并按 `dot(cameraForward, sunDir)` 与离屏距离计算 `sunVisibility`；太阳位于相机背后或过远离屏时通道直接旁路，不产生径向伪影。
+- **遮挡步进**：`LightShafts.hlsl` 从当前像素沿 `sunUV - uv` 做 24 步径向采样，`smoothstep(0.9990, 0.99995, depth)` 作为天空可见掩码，按指数衰减 `SunShaftsDecay` 与密度 `SunShaftsDensity` 累积天空散射，并以归一化太阳色染色，乘 `SunShaftsStrength` 叠加到输入 HDR。
+- **常量与 opt-in**：`PostConstants` 扩至 464 B，新增 `Params10`（`sunShaftsEnabled`、`strength`、`density`、`decay`）与 `Params11`（`sunUV.xy`、`sunVisibility`）；`Stage7Config` 与 `GameConfig::Render` 默认关闭，Editor/Runtime 与 `GameProject.json` 启用保守参数（强度 0.35、密度 0.9、衰减 0.94）。

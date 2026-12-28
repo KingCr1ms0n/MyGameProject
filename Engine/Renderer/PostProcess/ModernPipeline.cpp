@@ -64,7 +64,7 @@ bool ModernPipeline::IsActive() const
            m_config.ColorGradingEnabled || m_config.TAAEnabled ||
            m_config.SSAOEnabled || m_config.AtmosphereEnabled ||
            m_config.VolumetricFogEnabled || m_config.MotionBlurEnabled ||
-           m_config.DepthOfFieldEnabled;
+           m_config.DepthOfFieldEnabled || m_config.SunShaftsEnabled;
 }
 
 bool ModernPipeline::Initialize(
@@ -242,6 +242,9 @@ bool ModernPipeline::InitializePasses()
         !setupPass(PassIndex::AtmosphereFog, "AtmosphereFog",
             AETHER_ATMOSPHERE_FOG_SHADER_PATH, "AtmosphereFogPS",
             { hdrFormat }, 2, 2, linearSampler) ||
+        !setupPass(PassIndex::LightShafts, "LightShafts",
+            AETHER_LIGHT_SHAFTS_SHADER_PATH, "LightShaftsPS",
+            { hdrFormat }, 2, 2, linearSampler) ||
         !setupPass(PassIndex::BloomBright, "BloomBright",
             AETHER_BLOOM_SHADER_PATH, "BloomBrightPS",
             { hdrFormat }, 1, 1, linearSampler) ||
@@ -316,6 +319,7 @@ bool ModernPipeline::EnsureSize(
     m_depth.reset();
     m_hdr.reset();
     m_atmosphere.reset();
+    m_lightShafts.reset();
     for (auto& texture : m_gbuffer) texture.reset();
     m_ssaoRaw.reset();
     m_ssaoBlur.reset();
@@ -327,7 +331,7 @@ bool ModernPipeline::EnsureSize(
 
     RHI::RHIDescriptorHeapDesc rtvDesc{};
     rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
-    rtvDesc.Capacity = 13;
+    rtvDesc.Capacity = 14;
     m_rtvHeap = m_device->CreateDescriptorHeap(rtvDesc);
     RHI::RHIDescriptorHeapDesc dsvDesc{};
     dsvDesc.Type = RHI::RHIDescriptorHeapType::DSV;
@@ -367,6 +371,8 @@ bool ModernPipeline::EnsureSize(
     m_hdr = m_device->CreateTexture(hdrDesc);
     m_atmosphere = m_device->CreateTexture(MakeColorDesc(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11Atmosphere"));
+    m_lightShafts = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11LightShafts"));
     for (uint32_t i = 0; i < 3; ++i)
     {
         RHI::RHITextureDesc desc = MakeColorDesc(
@@ -400,7 +406,8 @@ bool ModernPipeline::EnsureSize(
     m_depthOfField = m_device->CreateTexture(MakeColorDesc(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11DepthOfField"));
 
-    const bool allValid = m_hdr && m_atmosphere && m_ssaoRaw && m_ssaoBlur &&
+    const bool allValid = m_hdr && m_atmosphere && m_lightShafts &&
+        m_ssaoRaw && m_ssaoBlur &&
         m_bloomA && m_bloomB && m_history[0] && m_history[1] &&
         m_motionBlur && m_depthOfField &&
         m_gbuffer[0] && m_gbuffer[1] && m_gbuffer[2] &&
@@ -416,7 +423,8 @@ bool ModernPipeline::EnsureSize(
         m_rtvHeap->CreateRenderTargetView(*m_history[1], 9).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_atmosphere, 10).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_motionBlur, 11).Valid &&
-        m_rtvHeap->CreateRenderTargetView(*m_depthOfField, 12).Valid;
+        m_rtvHeap->CreateRenderTargetView(*m_depthOfField, 12).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_lightShafts, 13).Valid;
     if (!allValid)
     {
         AETHER_LOG_ERROR("Renderer", "Failed to create Stage 7 render targets (",
@@ -461,6 +469,7 @@ void ModernPipeline::Shutdown()
     m_depth.reset();
     m_hdr.reset();
     m_atmosphere.reset();
+    m_lightShafts.reset();
     for (auto& texture : m_gbuffer) texture.reset();
     m_ssaoRaw.reset();
     m_ssaoBlur.reset();
@@ -483,6 +492,7 @@ void ModernPipeline::Shutdown()
     m_prevViewProjection = Math::Matrix4x4::Identity();
     m_previousBloomIntensity = 0.0f;
     m_currentJitter = { 0.0f, 0.0f };
+    m_lastSunDirection = { 0.0f, 1.0f, 0.0f };
     m_device = nullptr;
     m_context = nullptr;
     m_compiler = nullptr;
@@ -569,6 +579,36 @@ void ModernPipeline::WritePostConstants(
         m_config.DOFFocusRange,
         m_config.DOFMaxBlurRadius
     };
+    constants.Params10 = {
+        m_config.SunShaftsEnabled ? 1.0f : 0.0f,
+        m_config.SunShaftsStrength,
+        m_config.SunShaftsDensity,
+        m_config.SunShaftsDecay
+    };
+    float sunU = 0.5f;
+    float sunV = 0.5f;
+    float sunVisibility = 0.0f;
+    if (m_config.SunShaftsEnabled)
+    {
+        const Math::Vector4 sunClip = Math::Vector4(
+            m_lastSunDirection.X * 10000.0f,
+            m_lastSunDirection.Y * 10000.0f,
+            m_lastSunDirection.Z * 10000.0f, 1.0f) *
+            jitteredCamera.GetViewProjectionMatrix();
+        if (sunClip.W > 1e-4f)
+        {
+            const float ndcX = sunClip.X / sunClip.W;
+            const float ndcY = sunClip.Y / sunClip.W;
+            sunU = ndcX * 0.5f + 0.5f;
+            sunV = 0.5f - ndcY * 0.5f;
+            const float facing = jitteredCamera.GetForwardVector().Dot(m_lastSunDirection);
+            sunVisibility = std::clamp((facing + 0.05f) / 0.25f, 0.0f, 1.0f);
+            const float offScreen = std::max({
+                0.0f, 0.5f - sunU, sunU - 0.5f, 0.5f - sunV, sunV - 0.5f });
+            sunVisibility *= std::clamp(1.0f - (offScreen - 0.5f) / 0.75f, 0.0f, 1.0f);
+        }
+    }
+    constants.Params11 = { sunU, sunV, sunVisibility, 0.0f };
 
     void* mapped = m_postConstants[frameIndex]->Map();
     if (mapped)
@@ -596,6 +636,7 @@ void ModernPipeline::WriteAtmosphereConstants(
     {
         sunDir = { 0.0f, 1.0f, 0.0f };
     }
+    m_lastSunDirection = sunDir;
     const float maxChannel = std::max({ lightColor.X, lightColor.Y,
                                         lightColor.Z, 1e-4f });
     const Math::Vector3 sunColor = {
@@ -691,21 +732,31 @@ void ModernPipeline::BindSSAOBlurSRVs(uint32_t frameIndex)
     CreateSRV(heap, 2, m_renderer->m_whiteTexture->GetTexture());
 }
 
-void ModernPipeline::BindBloomSRVs(uint32_t frameIndex, bool useAtmosphere)
+void ModernPipeline::BindLightShaftsSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::LightShafts);
+    CreateSRV(heap, 0, source);
+    CreateSRV(heap, 1, *m_depth);
+}
+
+void ModernPipeline::BindBloomSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source)
 {
     auto& bright = GetPassSRVHeap(frameIndex, PassIndex::BloomBright);
     auto& blurH = GetPassSRVHeap(frameIndex, PassIndex::BloomBlurH);
     auto& blurV = GetPassSRVHeap(frameIndex, PassIndex::BloomBlurV);
-    CreateSRV(bright, 0, useAtmosphere ? *m_atmosphere : *m_hdr);
+    CreateSRV(bright, 0, source);
     CreateSRV(blurH, 0, *m_bloomA);
     CreateSRV(blurV, 0, *m_bloomB);
 }
 
 void ModernPipeline::BindTAASRVs(
-    uint32_t frameIndex, uint32_t prevHistoryIndex, bool useAtmosphere)
+    uint32_t frameIndex, uint32_t prevHistoryIndex,
+    const RHI::RHITexture& source)
 {
     auto& heap = GetPassSRVHeap(frameIndex, PassIndex::TAAResolve);
-    CreateSRV(heap, 0, useAtmosphere ? *m_atmosphere : *m_hdr);
+    CreateSRV(heap, 0, source);
     CreateSRV(heap, 1, m_config.BloomEnabled
         ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture());
     CreateSRV(heap, 2, *m_history[prevHistoryIndex]);
@@ -955,8 +1006,8 @@ void ModernPipeline::Render(
     Camera jitteredCamera = camera;
     jitteredCamera.Jitter = m_currentJitter;
 
-    WritePostConstants(frameIndex, jitteredCamera, clearColor);
     WriteAtmosphereConstants(frameIndex, lightDirection, lightColor);
+    WritePostConstants(frameIndex, jitteredCamera, clearColor);
     DrawGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
 
     const bool deferred = m_config.DeferredEnabled;
@@ -967,7 +1018,13 @@ void ModernPipeline::Render(
     const bool dof = m_config.DepthOfFieldEnabled;
     const bool atmosphere =
         m_config.AtmosphereEnabled || m_config.VolumetricFogEnabled;
-    const std::string colorSource = atmosphere ? "Atmosphere" : "HDR";
+    const bool lightShafts = m_config.SunShaftsEnabled;
+    const std::string atmosphereSource = atmosphere ? "Atmosphere" : "HDR";
+    const RHI::RHITexture& atmosphereTexture =
+        atmosphere ? *m_atmosphere : *m_hdr;
+    const std::string colorSource = lightShafts ? "LightShafts" : atmosphereSource;
+    const RHI::RHITexture& colorTexture =
+        lightShafts ? *m_lightShafts : atmosphereTexture;
     const uint32_t prevHistoryIndex = m_historyIndex;
     const uint32_t currentHistoryIndex = 1u - prevHistoryIndex;
 
@@ -986,6 +1043,8 @@ void ModernPipeline::Render(
 
     addResource("HDR", *m_hdr, RHI::RHIResourceState::RenderTarget);
     addResource("Atmosphere", *m_atmosphere,
+                RHI::RHIResourceState::ShaderResource);
+    addResource("LightShafts", *m_lightShafts,
                 RHI::RHIResourceState::ShaderResource);
     addResource("GBuffer0", *m_gbuffer[0], deferred
         ? RHI::RHIResourceState::RenderTarget : RHI::RHIResourceState::ShaderResource);
@@ -1079,9 +1138,24 @@ void ModernPipeline::Render(
             });
     }
 
+    if (lightShafts)
+    {
+        addPass("LightShafts", { atmosphereSource, "Depth" }, { "LightShafts" },
+            [this, postCB, atmoCB, frameIndex, atmosphereTexture = &atmosphereTexture](
+                RHI::RHICommandList& list)
+            {
+                BindLightShaftsSRVs(frameIndex, *atmosphereTexture);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(13));
+                m_passes[static_cast<uint32_t>(PassIndex::LightShafts)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB),
+                            const_cast<RHI::RHIBuffer*>(atmoCB) },
+                    GetPassSRVHeap(frameIndex, PassIndex::LightShafts), 0);
+            });
+    }
+
     if (bloom)
     {
-        BindBloomSRVs(frameIndex, atmosphere);
+        BindBloomSRVs(frameIndex, colorTexture);
         addPass("BloomBright", { colorSource }, { "BloomA" },
             [this, postCB, frameIndex](RHI::RHICommandList& list)
             {
@@ -1113,7 +1187,7 @@ void ModernPipeline::Render(
     if (taa)
     {
         const std::string prevSource = prevHistoryIndex == 0 ? "History0" : "History1";
-        BindTAASRVs(frameIndex, prevHistoryIndex, atmosphere);
+        BindTAASRVs(frameIndex, prevHistoryIndex, colorTexture);
         std::vector<std::string> reads = { colorSource, prevSource, "Depth" };
         if (bloom) reads.push_back("BloomA");
         addPass("TAAResolve", std::move(reads), { taaSource },
@@ -1131,8 +1205,7 @@ void ModernPipeline::Render(
     // TAA keeps a sharp temporal history, while motion blur and DOF blur the
     // resolved frame before exposure/tone mapping in PostFinal.
     const RHI::RHITexture* lensSource = taa
-        ? m_history[currentHistoryIndex].get()
-        : (atmosphere ? m_atmosphere.get() : m_hdr.get());
+        ? m_history[currentHistoryIndex].get() : &colorTexture;
     if (motionBlur)
     {
         BindMotionBlurSRVs(frameIndex, *lensSource);

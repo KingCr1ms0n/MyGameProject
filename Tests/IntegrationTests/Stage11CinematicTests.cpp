@@ -314,4 +314,63 @@ TEST(Stage11Cinematic, FullAtmosphericLensChainRunsWithNoDebugErrors)
     harness.Shutdown();
 }
 
+TEST(Stage11Cinematic, LightShaftsAddOccludedSolarBeams)
+{
+    CinematicHarness harness;
+    ASSERT_TRUE(harness.Initialize());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    harness.ViewCamera.Position = { 0.0f, 0.8f, -6.0f };
+    harness.ViewCamera.LookAt({ 0.0f, 0.35f, 0.0f });
+    harness.ViewCamera.FovY = DegreesToRadians(55.0f);
+
+    // Central occluder silhouetted against the bright sun-facing sky.
+    RenderItem occluder;
+    occluder.Mesh = &harness.EngineRenderer.GetCubeMesh();
+    occluder.PBR = &harness.GreenMaterial;
+    occluder.Model = Matrix4x4::Translation(0.0f, 0.45f, -1.2f) *
+                     Matrix4x4::Scaling(1.3f, 1.3f, 1.3f);
+    occluder.NormalMatrix = occluder.Model.NormalMatrix();
+    harness.Items.push_back(occluder);
+
+    const Vector4 sunDir{ 0.0f, 0.18f, 0.984f, 0.0f };
+    const Vector4 lightDir(-sunDir.X, -sunDir.Y, -sunDir.Z, 0.0f);
+    const auto render = [&harness, &lightDir](const Stage7Config& config)
+    {
+        harness.EngineRenderer.SetStage7Config(config);
+        harness.EngineRenderer.RenderFrameToTarget(
+            harness.Probe->Target(), harness.ViewCamera, harness.Items,
+            kClearColor, lightDir, kLightColor, { 0.05f, 0.06f, 0.08f, 0.0f });
+        return harness.Probe->ReadPixels(harness.Context.GetFrameCount());
+    };
+
+    Stage7Config config = BaseConfig();
+    config.AtmosphereEnabled = true;
+    config.VolumetricFogEnabled = false;
+    config.SunShaftsEnabled = true;
+    config.SunShaftsStrength = 2.0f;
+    config.SunShaftsDensity = 0.95f;
+    config.SunShaftsDecay = 0.96f;
+
+    Stage7Config baseline = config;
+    baseline.SunShaftsEnabled = false;
+    const PixelImage off = render(baseline);
+    const PixelImage on = render(config);
+
+    double sumOff = 0.0;
+    double sumOn = 0.0;
+    for (uint32_t y = 0; y < off.Height(); ++y)
+    {
+        for (uint32_t x = 0; x < off.Width(); ++x)
+        {
+            sumOff += Luma(off.At(x, y));
+            sumOn += Luma(on.At(x, y));
+        }
+    }
+    EXPECT_GT(sumOn, sumOff * 1.02);
+    EXPECT_GT(CountDifferentPixels(off, on), 500u);
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
+    harness.Shutdown();
+}
+
 } // namespace

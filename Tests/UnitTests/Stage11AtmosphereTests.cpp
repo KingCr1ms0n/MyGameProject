@@ -44,7 +44,11 @@ Aether::Scene::Serialization::JsonValue MakeAtmosphereJson()
             "dofFocusDistance": 16.5,
             "dofFocusRange": 8.0,
             "dofMaxBlurRadius": 7.5,
-            "dofStrength": 0.8
+            "dofStrength": 0.8,
+            "sunShafts": true,
+            "sunShaftsStrength": 0.6,
+            "sunShaftsDensity": 1.1,
+            "sunShaftsDecay": 0.92
         }
     })", value, error)) << error;
     return value;
@@ -94,6 +98,10 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_FLOAT_EQ(config.Render.DOFFocusRange, 8.0f);
     EXPECT_FLOAT_EQ(config.Render.DOFMaxBlurRadius, 7.5f);
     EXPECT_FLOAT_EQ(config.Render.DOFStrength, 0.8f);
+    EXPECT_TRUE(config.Render.SunShaftsEnabled);
+    EXPECT_FLOAT_EQ(config.Render.SunShaftsStrength, 0.6f);
+    EXPECT_FLOAT_EQ(config.Render.SunShaftsDensity, 1.1f);
+    EXPECT_FLOAT_EQ(config.Render.SunShaftsDecay, 0.92f);
 
     const auto serialized = config.ToJson();
     GameConfig reloaded;
@@ -109,6 +117,9 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_TRUE(reloaded.Render.DepthOfFieldEnabled);
     EXPECT_FLOAT_EQ(reloaded.Render.DOFFocusDistance, 16.5f);
     EXPECT_FLOAT_EQ(reloaded.Render.DOFStrength, 0.8f);
+    EXPECT_TRUE(reloaded.Render.SunShaftsEnabled);
+    EXPECT_FLOAT_EQ(reloaded.Render.SunShaftsStrength, 0.6f);
+    EXPECT_FLOAT_EQ(reloaded.Render.SunShaftsDecay, 0.92f);
 }
 
 TEST(Stage11Atmosphere, LensEffectsDefaultOptInAndConstantLayout)
@@ -122,10 +133,15 @@ TEST(Stage11Atmosphere, LensEffectsDefaultOptInAndConstantLayout)
     EXPECT_FLOAT_EQ(config.DOFFocusRange, 12.0f);
     EXPECT_FLOAT_EQ(config.DOFMaxBlurRadius, 6.0f);
     EXPECT_FLOAT_EQ(config.DOFStrength, 0.6f);
-    EXPECT_EQ(sizeof(Aether::Renderer::PostConstants), 432u);
+    EXPECT_EQ(sizeof(Aether::Renderer::PostConstants), 464u);
+    EXPECT_FALSE(config.SunShaftsEnabled);
+    EXPECT_FLOAT_EQ(config.SunShaftsStrength, 0.35f);
+    EXPECT_FLOAT_EQ(config.SunShaftsDensity, 0.9f);
+    EXPECT_FLOAT_EQ(config.SunShaftsDecay, 0.94f);
     GameConfig gameConfig;
     EXPECT_FALSE(gameConfig.Render.MotionBlurEnabled);
     EXPECT_FALSE(gameConfig.Render.DepthOfFieldEnabled);
+    EXPECT_FALSE(gameConfig.Render.SunShaftsEnabled);
 }
 
 TEST(Stage11Atmosphere, RenderGraphAcceptsAtmosphereFogPassDependencies)
@@ -243,4 +259,49 @@ TEST(Stage11Atmosphere, RenderGraphAcceptsMotionBlurAndDepthOfFieldChain)
     ASSERT_NE(mbIndex, ~0u);
     ASSERT_NE(dofIndex, ~0u);
     EXPECT_LT(mbIndex, dofIndex);
+}
+
+TEST(Stage11Atmosphere, RenderGraphAcceptsLightShaftsPass)
+{
+    using namespace Aether::Renderer;
+    using namespace Aether::RHI;
+
+    RHITexture* fakeTexture = reinterpret_cast<RHITexture*>(0x1000);
+    RenderGraph graph;
+    RenderGraphResource hdr{ "HDR", fakeTexture, RHIResourceState::RenderTarget };
+    RenderGraphResource depth{ "Depth", fakeTexture, RHIResourceState::DepthWrite };
+    RenderGraphResource shafts{ "LightShafts", fakeTexture,
+                                RHIResourceState::ShaderResource };
+    ASSERT_TRUE(graph.AddResource(hdr));
+    ASSERT_TRUE(graph.AddResource(depth));
+    ASSERT_TRUE(graph.AddResource(shafts));
+    RenderGraphResource bloom{ "BloomA", fakeTexture,
+                               RHIResourceState::ShaderResource };
+    ASSERT_TRUE(graph.AddResource(bloom));
+
+    RenderGraphPass pass;
+    pass.Name = "LightShafts";
+    pass.Reads = { "HDR", "Depth" };
+    pass.Writes = { "LightShafts" };
+    pass.Execute = [](RHICommandList&) {};
+    ASSERT_TRUE(graph.AddPass(pass));
+
+    RenderGraphPass consumer;
+    consumer.Name = "BloomBright";
+    consumer.Reads = { "LightShafts" };
+    consumer.Writes = { "BloomA" };
+    consumer.Execute = [](RHICommandList&) {};
+    ASSERT_TRUE(graph.AddPass(consumer));
+    ASSERT_TRUE(graph.Compile());
+    EXPECT_EQ(graph.GetDependencyCount(), 1u);
+
+    // No self read/write hazard on LightShafts itself.
+    RenderGraph badGraph;
+    ASSERT_TRUE(badGraph.AddResource(shafts));
+    RenderGraphPass badPass;
+    badPass.Name = "BadLightShafts";
+    badPass.Reads = { "LightShafts" };
+    badPass.Writes = { "LightShafts" };
+    badPass.Execute = [](RHICommandList&) {};
+    EXPECT_FALSE(badGraph.AddPass(badPass));
 }

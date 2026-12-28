@@ -83,9 +83,14 @@ struct Stage7Config
     float DOFFocusRange = 12.0f;
     float DOFMaxBlurRadius = 6.0f;
     float DOFStrength = 0.6f;
+    // Stage 11: screen-space solar light shafts (god rays)
+    bool SunShaftsEnabled = false;
+    float SunShaftsStrength = 0.35f;
+    float SunShaftsDensity = 0.9f;
+    float SunShaftsDecay = 0.94f;
 };
 
-// PostConstants layout shared with PostCommon.hlsl (432 bytes).
+// PostConstants layout shared with PostCommon.hlsl (464 bytes).
 struct PostConstants
 {
     Math::Matrix4x4 InvViewProjection;
@@ -103,6 +108,8 @@ struct PostConstants
     Math::Vector4 Params7;
     Math::Vector4 Params8; // x=motionBlurEnabled, y=strength, z=maxVelocity, w=dofStrength
     Math::Vector4 Params9; // x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
+    Math::Vector4 Params10; // x=sunShaftsEnabled, y=strength, z=density, w=decay
+    Math::Vector4 Params11; // x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
 };
 
 // Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (80 bytes).
@@ -168,6 +175,7 @@ private:
         SSAOBlur,
         DeferredLighting,
         AtmosphereFog,
+        LightShafts,
         BloomBright,
         BloomBlurH,
         BloomBlurV,
@@ -211,12 +219,13 @@ private:
         const std::vector<RenderItem>& items,
         const float clearColor[4]);
     void BindAtmosphereFogSRVs(uint32_t frameIndex);
+    void BindLightShaftsSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive);
     void BindSSAORawSRVs(uint32_t frameIndex);
     void BindSSAOBlurSRVs(uint32_t frameIndex);
-    void BindBloomSRVs(uint32_t frameIndex, bool useAtmosphere);
+    void BindBloomSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex,
-                     bool useAtmosphere);
+                     const RHI::RHITexture& source);
     void BindMotionBlurSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindDOFSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindFinalSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
@@ -234,6 +243,7 @@ private:
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthDSVHeap;
     std::unique_ptr<RHI::RHITexture> m_hdr;
     std::unique_ptr<RHI::RHITexture> m_atmosphere;
+    std::unique_ptr<RHI::RHITexture> m_lightShafts;
     std::array<std::unique_ptr<RHI::RHITexture>, 3> m_gbuffer;
     std::unique_ptr<RHI::RHITexture> m_ssaoRaw;
     std::unique_ptr<RHI::RHITexture> m_ssaoBlur;
@@ -269,6 +279,7 @@ private:
     uint32_t m_frameIndex = 0;
     uint32_t m_historyIndex = 0;
     Math::Vector2 m_currentJitter{ 0.0f, 0.0f };
+    Math::Vector3 m_lastSunDirection{ 0.0f, 1.0f, 0.0f };
     Math::Matrix4x4 m_prevViewProjection = Math::Matrix4x4::Identity();
     float m_previousBloomIntensity = 0.0f;
     std::array<float, 4> m_clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };

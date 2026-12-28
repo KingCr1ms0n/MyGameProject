@@ -272,6 +272,10 @@ void GameConfig::Load(const Json& root)
         Render.DOFFocusRange = ParseFloat(render->Find("dofFocusRange"), Render.DOFFocusRange);
         Render.DOFMaxBlurRadius = ParseFloat(render->Find("dofMaxBlurRadius"), Render.DOFMaxBlurRadius);
         Render.DOFStrength = ParseFloat(render->Find("dofStrength"), Render.DOFStrength);
+        Render.SunShaftsEnabled = ParseBool(render->Find("sunShafts"), Render.SunShaftsEnabled);
+        Render.SunShaftsStrength = ParseFloat(render->Find("sunShaftsStrength"), Render.SunShaftsStrength);
+        Render.SunShaftsDensity = ParseFloat(render->Find("sunShaftsDensity"), Render.SunShaftsDensity);
+        Render.SunShaftsDecay = ParseFloat(render->Find("sunShaftsDecay"), Render.SunShaftsDecay);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -351,6 +355,10 @@ Json GameConfig::ToJson() const
     render["dofFocusRange"] = Json(static_cast<double>(Render.DOFFocusRange));
     render["dofMaxBlurRadius"] = Json(static_cast<double>(Render.DOFMaxBlurRadius));
     render["dofStrength"] = Json(static_cast<double>(Render.DOFStrength));
+    render["sunShafts"] = Json(Render.SunShaftsEnabled);
+    render["sunShaftsStrength"] = Json(static_cast<double>(Render.SunShaftsStrength));
+    render["sunShaftsDensity"] = Json(static_cast<double>(Render.SunShaftsDensity));
+    render["sunShaftsDecay"] = Json(static_cast<double>(Render.SunShaftsDecay));
     root["render"] = render;
 
     Json physics = Json::Object();

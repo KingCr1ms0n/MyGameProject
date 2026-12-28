@@ -17,6 +17,8 @@
 //   g_PostParams7 : rgb=clearColor
 //   g_PostParams8 : x=motionBlurEnabled, y=strength, z=maxVelocity, w=dofStrength
 //   g_PostParams9 : x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
+//   g_PostParams10: x=sunShaftsEnabled, y=strength, z=density, w=decay
+//   g_PostParams11: x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
 
 struct FullscreenVSOut
 {

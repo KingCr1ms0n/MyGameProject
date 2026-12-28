@@ -63,6 +63,11 @@ struct RenderConfig
     float DOFFocusRange = 12.0f;
     float DOFMaxBlurRadius = 6.0f;
     float DOFStrength = 0.6f;
+    // Stage 11: screen-space solar light shafts
+    bool SunShaftsEnabled = false;
+    float SunShaftsStrength = 0.35f;
+    float SunShaftsDensity = 0.9f;
+    float SunShaftsDecay = 0.94f;
 };
 
 struct PhysicsConfig

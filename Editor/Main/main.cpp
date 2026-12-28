@@ -165,6 +165,10 @@ protected:
         stage7Config.DOFFocusRange = 10.0f;
         stage7Config.DOFMaxBlurRadius = 5.0f;
         stage7Config.DOFStrength = 0.55f;
+        stage7Config.SunShaftsEnabled = true;
+        stage7Config.SunShaftsStrength = 0.35f;
+        stage7Config.SunShaftsDensity = 0.9f;
+        stage7Config.SunShaftsDecay = 0.94f;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

@@ -52,7 +52,11 @@
     "dofFocusDistance": 18.0,
     "dofFocusRange": 10.0,
     "dofMaxBlurRadius": 5.0,
-    "dofStrength": 0.55
+    "dofStrength": 0.55,
+    "sunShafts": true,
+    "sunShaftsStrength": 0.35,
+    "sunShaftsDensity": 0.9,
+    "sunShaftsDecay": 0.94
   },
   "physics": {
     "gravity": [ 0.0, -9.81, 0.0 ],

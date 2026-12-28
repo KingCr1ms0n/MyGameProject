@@ -229,3 +229,12 @@
 - **景深**：按 `|dist - DOFFocusDistance|` 与 `DOFFocusRange` 求 Circle of Confusion，按 1080p 基准分辨率缩放 `DOFMaxBlurRadius`；16 抽样黄金角螺旋 + scatter-as-gather 权重（`sampleCoC >= tapRadius` 或 `centerCoC >= tapRadius`）与深度相似度抑制前景渗色。
 - **参数贯通**：`PostConstants` 尾部追加 `Params8`/`Params9`（400→432 B，不改变既有着色器偏移）；`Stage7Config`、`GameConfig::Render`、`GameProject.json`、`Editor/Main`、`Runtime/Main` 同步支持 `motionBlur`、`motionBlurStrength`、`motionBlurMaxVelocity`、`depthOfField`、`dofFocusDistance`、`dofFocusRange`、`dofMaxBlurRadius`、`dofStrength`，全部默认关闭 opt-in；Editor/Runtime 与示例项目启用保守参数（焦点 18 m、焦段 10 m、最大 5 px、DOF 强度 0.55、MB 强度 0.45）。
 - **测试与验收**：新增 `Stage11AtmosphereTests` 2 项（镜头默认值/432 B 常量布局、RenderGraph 依赖链顺序）与 `Tests/IntegrationTests/Stage11CinematicTests.cpp` 3 项 GPU 像素回读（静态相机无模糊 vs 相机运动显著模糊、焦外背景边缘对比下降而焦内前景保持锐利、大气+体积雾+TAA+Bloom+MB+DOF 全链路多帧 0 Debug Layer 错误）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 135/135 全部通过；17/17 冒烟与 Debug/Release 打包清单校验通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。下一批为 CSM 遮挡体积光柱（God Rays）与高质量阴影。
+
+## 2026-12-28 — Stage 11 第三批：屏幕空间阳光光柱（God Rays）
+
+- **背景**：参考图最显著的氛围特征是低角度金色太阳穿过林间形成的暖色光柱与遮挡层次；第一批已实现 Rayleigh/Mie 大气散射与体积雾，本批补齐由遮挡物调制的 crepuscular rays，为后续真实地形/树木内容提供引擎侧能力。
+- **渲染图通道**：新增 `Engine/Renderer/Shaders/LightShafts.hlsl` 与 `ModernPipeline::PassIndex::LightShafts`，位于 `AtmosphereFog` 之后、`BloomBright` 之前，读取大气/HDR 输入与 `Depth`，写入独立 `Stage11LightShafts` HDR 纹理（RTV 槽 13，堆容量扩至 14）。每像素向投影太阳位置做 24 步径向步进，用深度天空掩码（`smoothstep(0.9990, 0.99995, depth)`）筛选遮挡间隙透出的天空辐射，按指数衰减与密度累积，并以归一化太阳色染色叠加。
+- **太阳投影**：`WriteAtmosphereConstants` 提前记录 `m_lastSunDirection`，`WritePostConstants` 用 `ViewProjection` 投影太阳方向到 UV，并按相机朝向点积与离屏距离计算 `sunVisibility`；太阳在相机背后或离屏过远时通道旁路，消除径向伪影。
+- **参数与回退**：`PostConstants` 尾部追加 `Params10/11`（432→464 B）；`Stage7Config`、`GameConfig::Render`、`GameProject.json`、`Editor/Main`、`Runtime/Main` 同步支持 `sunShafts`、`sunShaftsStrength`、`sunShaftsDensity`、`sunShaftsDecay`，默认关闭 opt-in，Editor/Runtime 与示例项目启用 0.35/0.9/0.94。
+- **关键修复**：`addPass("LightShafts", { colorSource, "Depth" }, { "LightShafts" })` 初版把 `colorSource` 在启用光柱时设为 `"LightShafts"`，与写目标同名导致 RenderGraph 拒绝该通道（AddPass 返回 false 且未记录错误）；改为区分 `atmosphereSource`（输入）与 `colorSource`（下游输出）后解决。
+- **测试与验收**：新增 `Stage11AtmosphereTests` 1 项（LightShafts 依赖链与自读写 hazard）与 `Stage11CinematicTests` 1 项 GPU 像素回读（逆光遮挡物下开启光柱画面亮度由 35438 升至 49836 且 0 Debug Layer 错误）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 137/137 全部通过；17/17 冒烟与 Debug/Release 打包清单校验通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
