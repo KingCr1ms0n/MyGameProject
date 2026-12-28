@@ -178,6 +178,7 @@ bool ModernPipeline::InitializePasses()
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(2));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(3, false, true));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(4, true));
+    rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(5, false, false, true));
     m_gbufferRootSignature = m_device->CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc gbufferDesc{};
@@ -229,7 +230,12 @@ bool ModernPipeline::InitializePasses()
         FullscreenPass::MakeSampler(0),
         FullscreenPass::MakeSampler(1, true),
         FullscreenPass::MakeSampler(2),
-        FullscreenPass::MakeSampler(3, false, true)
+        FullscreenPass::MakeSampler(3, false, true),
+        FullscreenPass::MakeSampler(5, false, false, true)
+    };
+    const std::vector<RHI::RHIStaticSamplerDesc> atmoSamplers = {
+        FullscreenPass::MakeSampler(0),
+        FullscreenPass::MakeSampler(1, false, true)
     };
 
     if (!setupPass(PassIndex::SSAORaw, "SSAORaw", AETHER_SSAO_SHADER_PATH,
@@ -241,7 +247,7 @@ bool ModernPipeline::InitializePasses()
             { hdrFormat }, 4, 13, pbrSamplers) ||
         !setupPass(PassIndex::AtmosphereFog, "AtmosphereFog",
             AETHER_ATMOSPHERE_FOG_SHADER_PATH, "AtmosphereFogPS",
-            { hdrFormat }, 2, 2, linearSampler) ||
+            { hdrFormat }, 2, 3, atmoSamplers) ||
         !setupPass(PassIndex::LightShafts, "LightShafts",
             AETHER_LIGHT_SHAFTS_SHADER_PATH, "LightShaftsPS",
             { hdrFormat }, 2, 2, linearSampler) ||
@@ -665,6 +671,32 @@ void ModernPipeline::WriteAtmosphereConstants(
     };
     constants.SunDirection = { sunDir.X, sunDir.Y, sunDir.Z, 0.0f };
 
+    // Cascade shadow data for CSM-occluded volumetric light shafts. Written
+    // after DrawGeometry so m_cascadeFrame holds this frame's light frusta.
+    const Renderer& r = *m_renderer;
+    const CascadeShadowFrameData& cascadeFrame = r.m_cascadeFrame;
+    const CascadeShadowMapConfig& cascadeConfig = r.m_cascadeShadowMap.GetConfig();
+    const uint32_t cascadeCount =
+        r.m_cascadeShadowsEnabled && r.m_cascadeShadowMap.IsInitialized()
+            ? cascadeFrame.Count : 0u;
+    for (uint32_t c = 0; c < kMaxCascadeCount; ++c)
+    {
+        constants.CascadeViewProjections[c] = cascadeFrame.ViewProjections[c];
+        constants.CascadeTexelInfo[c] = {
+            cascadeFrame.WorldPerTexel[c], cascadeFrame.DepthRanges[c],
+            cascadeConfig.Resolution > 0u
+                ? 1.0f / static_cast<float>(cascadeConfig.Resolution) : 0.001f,
+            0.0f
+        };
+    }
+    constants.CascadeSplits = cascadeFrame.Splits;
+    constants.ShaftParams = {
+        m_config.VolumetricShaftsEnabled ? 1.0f : 0.0f,
+        m_config.VolumetricShaftsShadowStrength,
+        m_config.VolumetricShaftsBoost,
+        static_cast<float>(cascadeCount)
+    };
+
     void* mapped = m_atmosphereConstants[frameIndex]->Map();
     if (mapped)
     {
@@ -678,6 +710,12 @@ void ModernPipeline::BindAtmosphereFogSRVs(uint32_t frameIndex)
     auto& heap = GetPassSRVHeap(frameIndex, PassIndex::AtmosphereFog);
     CreateSRV(heap, 0, *m_hdr);
     CreateSRV(heap, 1, *m_depth);
+    Renderer& r = *m_renderer;
+    const bool cascadeActive =
+        r.m_cascadeShadowsEnabled && r.m_cascadeShadowMap.IsInitialized();
+    CreateSRV(heap, 2, cascadeActive
+        ? r.m_cascadeShadowMap.GetTexture()
+        : *r.m_fallbackCascadeTexture);
 }
 
 void ModernPipeline::BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive)
@@ -1006,9 +1044,9 @@ void ModernPipeline::Render(
     Camera jitteredCamera = camera;
     jitteredCamera.Jitter = m_currentJitter;
 
+    DrawGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
     WriteAtmosphereConstants(frameIndex, lightDirection, lightColor);
     WritePostConstants(frameIndex, jitteredCamera, clearColor);
-    DrawGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
 
     const bool deferred = m_config.DeferredEnabled;
     const bool ssao = m_config.SSAOEnabled && deferred;

@@ -6,11 +6,12 @@ namespace Aether::Renderer
 {
 
 RHI::RHIStaticSamplerDesc FullscreenPass::MakeSampler(
-    uint32_t shaderRegister, bool wrap, bool comparison)
+    uint32_t shaderRegister, bool wrap, bool comparison, bool point)
 {
     RHI::RHIStaticSamplerDesc sampler{};
     sampler.ShaderRegister = shaderRegister;
-    sampler.Filter = RHI::RHISamplerFilter::Linear;
+    sampler.Filter = point ? RHI::RHISamplerFilter::Point
+                           : RHI::RHISamplerFilter::Linear;
     sampler.AddressU = wrap ? RHI::RHISamplerAddressMode::Wrap
                             : RHI::RHISamplerAddressMode::Clamp;
     sampler.AddressV = wrap ? RHI::RHISamplerAddressMode::Wrap

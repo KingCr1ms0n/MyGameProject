@@ -7,6 +7,7 @@
 #include "Game/GameProject.h"
 #include "Renderer/Graph/RenderGraph.h"
 #include "Renderer/PostProcess/ModernPipeline.h"
+#include "Renderer/Shadow/CascadeShadowMap.h"
 #include "RHI/RHITypes.h"
 
 namespace
@@ -48,7 +49,14 @@ Aether::Scene::Serialization::JsonValue MakeAtmosphereJson()
             "sunShafts": true,
             "sunShaftsStrength": 0.6,
             "sunShaftsDensity": 1.1,
-            "sunShaftsDecay": 0.92
+            "sunShaftsDecay": 0.92,
+            "cascadeCount": 4,
+            "cascadeResolution": 2048,
+            "cascadeMaxDistance": 96.0,
+            "pcssMaxPenumbraTexels": 4.5,
+            "volumetricShafts": true,
+            "volumetricShaftsShadowStrength": 0.85,
+            "volumetricShaftsBoost": 1.75
         }
     })", value, error)) << error;
     return value;
@@ -61,9 +69,14 @@ TEST(Stage11Atmosphere, ConfigDefaultsAreOptIn)
     Aether::Renderer::Stage7Config config;
     EXPECT_FALSE(config.AtmosphereEnabled);
     EXPECT_FALSE(config.VolumetricFogEnabled);
-    EXPECT_EQ(sizeof(Aether::Renderer::AtmosphereConstants), 80u);
+    EXPECT_EQ(sizeof(Aether::Renderer::AtmosphereConstants), 432u);
     EXPECT_EQ(config.FogStepCount, 16u);
     EXPECT_FLOAT_EQ(config.FogAnisotropy, 0.72f);
+    EXPECT_FALSE(config.VolumetricShaftsEnabled);
+    EXPECT_FLOAT_EQ(config.VolumetricShaftsShadowStrength, 0.9f);
+    EXPECT_FLOAT_EQ(config.VolumetricShaftsBoost, 1.6f);
+    Aether::Renderer::CascadeShadowMapConfig cascade;
+    EXPECT_FLOAT_EQ(cascade.PCSSMaxPenumbraTexels, 0.0f);
 }
 
 TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
@@ -102,6 +115,13 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_FLOAT_EQ(config.Render.SunShaftsStrength, 0.6f);
     EXPECT_FLOAT_EQ(config.Render.SunShaftsDensity, 1.1f);
     EXPECT_FLOAT_EQ(config.Render.SunShaftsDecay, 0.92f);
+    EXPECT_EQ(config.Render.CascadeCount, 4);
+    EXPECT_EQ(config.Render.CascadeResolution, 2048);
+    EXPECT_FLOAT_EQ(config.Render.CascadeMaxDistance, 96.0f);
+    EXPECT_FLOAT_EQ(config.Render.PCSSMaxPenumbraTexels, 4.5f);
+    EXPECT_TRUE(config.Render.VolumetricShaftsEnabled);
+    EXPECT_FLOAT_EQ(config.Render.VolumetricShaftsShadowStrength, 0.85f);
+    EXPECT_FLOAT_EQ(config.Render.VolumetricShaftsBoost, 1.75f);
 
     const auto serialized = config.ToJson();
     GameConfig reloaded;
@@ -120,6 +140,11 @@ TEST(Stage11Atmosphere, GameConfigRoundTripAndStepClamping)
     EXPECT_TRUE(reloaded.Render.SunShaftsEnabled);
     EXPECT_FLOAT_EQ(reloaded.Render.SunShaftsStrength, 0.6f);
     EXPECT_FLOAT_EQ(reloaded.Render.SunShaftsDecay, 0.92f);
+    EXPECT_EQ(reloaded.Render.CascadeCount, 4);
+    EXPECT_EQ(reloaded.Render.CascadeResolution, 2048);
+    EXPECT_FLOAT_EQ(reloaded.Render.PCSSMaxPenumbraTexels, 4.5f);
+    EXPECT_TRUE(reloaded.Render.VolumetricShaftsEnabled);
+    EXPECT_FLOAT_EQ(reloaded.Render.VolumetricShaftsBoost, 1.75f);
 }
 
 TEST(Stage11Atmosphere, LensEffectsDefaultOptInAndConstantLayout)

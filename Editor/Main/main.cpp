@@ -101,10 +101,11 @@ protected:
         Aether::Renderer::CascadeShadowMapConfig cascadeConfig;
         cascadeConfig.CascadeCount = 4;
         cascadeConfig.Resolution = 2048;
-        cascadeConfig.MaxDistance = 48.0f;
+        cascadeConfig.MaxDistance = 96.0f;
         cascadeConfig.NormalBiasTexels = 1.5f;
         cascadeConfig.DepthBiasTexels = 2.5f;
         cascadeConfig.ShadowStrength = 0.65f;
+        cascadeConfig.PCSSMaxPenumbraTexels = 3.5f;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         // Scale-aware CSM bias and geometric-normal offsets allow directional
         // shadows on the large manor facades without self-shadowing.
@@ -151,7 +152,7 @@ protected:
         stage7Config.FogMaxDistance = 220.0f;
         stage7Config.RayleighScale = 1.0f;
         stage7Config.MieScale = 1.0f;
-        stage7Config.FogStepCount = 16;
+        stage7Config.FogStepCount = 24;
         stage7Config.AerialPerspective = 0.35f;
         stage7Config.SkyIntensity = 0.75f;
         stage7Config.HighlightWarmth = 0.65f;
@@ -169,6 +170,9 @@ protected:
         stage7Config.SunShaftsStrength = 0.35f;
         stage7Config.SunShaftsDensity = 0.9f;
         stage7Config.SunShaftsDecay = 0.94f;
+        stage7Config.VolumetricShaftsEnabled = true;
+        stage7Config.VolumetricShaftsShadowStrength = 0.9f;
+        stage7Config.VolumetricShaftsBoost = 1.6f;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

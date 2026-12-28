@@ -88,6 +88,10 @@ struct Stage7Config
     float SunShaftsStrength = 0.35f;
     float SunShaftsDensity = 0.9f;
     float SunShaftsDecay = 0.94f;
+    // Stage 11: CSM-occluded volumetric light shafts inside height fog
+    bool VolumetricShaftsEnabled = false;
+    float VolumetricShaftsShadowStrength = 0.9f;
+    float VolumetricShaftsBoost = 1.6f;
 };
 
 // PostConstants layout shared with PostCommon.hlsl (464 bytes).
@@ -112,7 +116,7 @@ struct PostConstants
     Math::Vector4 Params11; // x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
 };
 
-// Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (80 bytes).
+// Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (432 bytes).
 struct AtmosphereConstants
 {
     Math::Vector4 FogParams0;          // density, heightFalloff, baseHeight, anisotropy
@@ -120,6 +124,10 @@ struct AtmosphereConstants
     Math::Vector4 FogParams2;          // volumetricEnabled, stepCount, aerialPerspective, skyIntensity
     Math::Vector4 SunColorIntensity;   // rgb = linear sun color, w = intensity
     Math::Vector4 SunDirection;        // xyz = normalized direction toward the sun
+    Math::Matrix4x4 CascadeViewProjections[4];
+    Math::Vector4 CascadeSplits;
+    Math::Vector4 CascadeTexelInfo[4]; // x = worldPerTexel, y = depthRange, z = 1/resolution
+    Math::Vector4 ShaftParams;         // x = enabled, y = shadowStrength, z = boost, w = cascadeCount
 };
 
 // Stage 7 modern rendering pipeline: owns HDR/GBuffer/post-processing

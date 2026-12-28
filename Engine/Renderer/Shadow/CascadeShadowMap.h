@@ -54,6 +54,10 @@ struct CascadeShadowMapConfig
     // values soften deep overhang shadows on large architectural facades.
     float ShadowStrength = 1.0f;
     float PCFRadius = 1.25f; // in shadow texels
+    // Stage 11 high-quality shadows: PCSS blocker-search variable penumbra.
+    // 0 keeps the fixed 3x3 hardware-PCF path; > 0 sets the maximum penumbra
+    // radius in shadow texels (used for g_CascadeBiasParams.w).
+    float PCSSMaxPenumbraTexels = 0.0f;
     // Fraction of each cascade's depth span used as the half-width of the
     // blend zone on both sides of its split. 0 = hard switch (no blending);
     // clamped to [0, 0.25] so adjacent blend zones never overlap.

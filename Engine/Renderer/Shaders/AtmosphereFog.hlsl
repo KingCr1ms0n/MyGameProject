@@ -35,13 +35,20 @@ cbuffer AtmosphereConstants : register(b1)
     float4 g_SunColorIntensity;
     // xyz = normalized direction from surface toward the sun
     float4 g_SunDirection;
+    // Cascade shadow maps for volumetric light-shaft occlusion.
+    row_major float4x4 g_CascadeViewProjections[4];
+    float4 g_CascadeSplits; // view-space split distances per cascade
+    float4 g_CascadeTexelInfo[4]; // x = worldPerTexel, y = depthRange, z = 1/resolution
+    float4 g_ShaftParams; // x = enabled, y = shadowStrength, z = boost, w = cascadeCount
 };
 
 #include "PostCommon.hlsl"
 
 Texture2D g_Input : register(t0);
 Texture2D g_Depth : register(t1);
+Texture2DArray g_CascadeShadowMaps : register(t2);
 SamplerState g_LinearClamp : register(s0);
+SamplerComparisonState g_ShadowComparisonSampler : register(s1);
 
 static const float PI = 3.14159265359f;
 static const float RAYLEIGH_H = 8.0f;   // km
@@ -106,6 +113,60 @@ float3 ComputeSkyRadiance(float3 dir, float3 sunDir, float3 extinctionR,
     return max(sky, 0.0f);
 }
 
+// Sun visibility at a world-space fog sample, queried from the Cascade Shadow
+// Map array. Unlike screen-space god rays, this modulates in-scattering along
+// the view ray so architecture and trees carve real 3D volumetric light shafts.
+float SampleCSMSunVisibility(float3 worldPos, float viewDepth, float3 sunDir)
+{
+    if (g_ShaftParams.x < 0.5f || g_ShaftParams.y <= 0.0f)
+    {
+        return 1.0f;
+    }
+    const uint cascadeCount = (uint)clamp(g_ShaftParams.w, 0.0f, 4.0f);
+    if (cascadeCount == 0u || viewDepth > g_CascadeSplits[cascadeCount - 1u])
+    {
+        return 1.0f;
+    }
+
+    uint cascade = 0u;
+    [unroll]
+    for (uint c = 0u; c < 4u; ++c)
+    {
+        if (c < cascadeCount && viewDepth <= g_CascadeSplits[c])
+        {
+            cascade = c;
+        }
+    }
+    const float4 info = g_CascadeTexelInfo[cascade];
+    const float worldPerTexel = max(info.x, 1e-4f);
+    const float depthRange = max(info.y, 1e-3f);
+    const float3 biased = worldPos + sunDir * (worldPerTexel * 2.0f);
+    const float4 clip = mul(float4(biased, 1.0f), g_CascadeViewProjections[cascade]);
+    const float3 ndc = clip.xyz / max(clip.w, 1e-5f);
+    const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    if (uv.x <= 0.0f || uv.x >= 1.0f || uv.y <= 0.0f || uv.y >= 1.0f ||
+        ndc.z <= 0.0f || ndc.z >= 1.0f)
+    {
+        return 1.0f;
+    }
+
+    const float bias = max(worldPerTexel * 2.0f / depthRange, 0.0004f);
+    const float compareDepth = ndc.z - bias;
+    const float d = info.z * 1.25f;
+    float visibility = 0.0f;
+    visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+        g_ShadowComparisonSampler, float3(uv, (float)cascade), compareDepth);
+    visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+        g_ShadowComparisonSampler, float3(uv + float2(d, d), (float)cascade), compareDepth);
+    visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+        g_ShadowComparisonSampler, float3(uv + float2(-d, d), (float)cascade), compareDepth);
+    visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+        g_ShadowComparisonSampler, float3(uv + float2(d, -d), (float)cascade), compareDepth);
+    visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+        g_ShadowComparisonSampler, float3(uv + float2(-d, -d), (float)cascade), compareDepth);
+    return lerp(1.0f, visibility * 0.2f, clamp(g_ShaftParams.y, 0.0f, 1.0f));
+}
+
 float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
 {
     const float3 hdr = g_Input.SampleLevel(g_LinearClamp, input.UV, 0.0f).rgb;
@@ -115,6 +176,12 @@ float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
     const float3 cameraPos = g_CameraPosition.xyz;
     float3 rayDir = normalize(
         ReconstructWorldPosition(ndc, 1.0f) - cameraPos);
+    // Row-major LookAtLH view matrix: the world-space forward vector is its
+    // third column (m02, m12, m22).
+    const float3 cameraForward = normalize(
+        float3(g_View[0][2], g_View[1][2], g_View[2][2]));
+    const float shaftBoost =
+        g_ShaftParams.x > 0.5f ? max(g_ShaftParams.z, 0.0f) : 1.0f;
 
     const float atmosphereEnabled = g_FogParams1.w;
     const float volumetricEnabled = g_FogParams2.x;
@@ -178,8 +245,16 @@ float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
 
             // Height-dependent solar extinction tints low fog golden at dusk.
             const float heightSunFactor = exp(-h * 0.0005f);
+            float sunVisibility = 1.0f;
+            if (g_ShaftParams.x > 0.5f)
+            {
+                const float viewDepthSample = t * dot(rayDir, cameraForward);
+                sunVisibility = SampleCSMSunVisibility(
+                    samplePos, viewDepthSample, sunDir);
+            }
             const float3 localSun = sunScatter * exp(
-                -(extinctionR + extinctionM) * (1.0f - heightSunFactor) * 2.5f);
+                -(extinctionR + extinctionM) * (1.0f - heightSunFactor) * 2.5f) *
+                lerp(0.12f, 1.0f, sunVisibility) * shaftBoost;
             const float3 ambientScatter =
                 skyRadiance * (0.035f + 0.025f * saturate(samplePos.y * 0.005f));
 

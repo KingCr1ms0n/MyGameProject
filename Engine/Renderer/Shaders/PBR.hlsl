@@ -47,7 +47,8 @@ cbuffer FrameConstants : register(b0)
                                              // y = orthographic depth range
     float4 g_CascadeBiasParams; // x = normal offset in texels,
                                 // y = depth bias in texels,
-                                // z = directional shadow strength
+                                // z = directional shadow strength,
+                                // w = PCSS max penumbra radius in texels (0 = fixed 3x3 PCF)
     float4 g_PointShadowParams; // x = active shadow light count (0 = disabled),
                                 // y = normalized depth bias, z = world normal bias,
                                 // w = PCF step in UV space (PCFRadius / face resolution)
@@ -89,6 +90,7 @@ SamplerState g_NormalSampler : register(s0); // linear clamp
 SamplerState g_CubeSampler : register(s1);   // linear wrap
 SamplerState g_BRDFLUTSampler : register(s2); // linear clamp
 SamplerComparisonState g_ShadowSampler : register(s3); // LESS_EQUAL comparison PCF
+SamplerState g_ShadowDepthSampler : register(s5);      // point clamp for PCSS blocker search
 
 // GBuffer / deferred lighting uses t8..t12 for its own textures, so the
 // geometry-side baseColor map is excluded from that shader permutation.
@@ -279,12 +281,33 @@ float4 GetCascadeTexelInfo(uint index)
     return info;
 }
 
-// 3x3 tap hardware-PCF lookup in one cascade slice (16 depth comparisons).
+// Poisson disks for Percentage-Closer Soft Shadows (PCSS): blockers are
+// located first, then the penumbra radius scales with the receiver-to-blocker
+// distance so nearby contacts stay crisp while far shadows soften naturally.
+static const float2 kPCSSBlockerDisk[8] = {
+    float2(-0.7071f,  0.0000f), float2( 0.7071f,  0.0000f),
+    float2( 0.0000f, -0.7071f), float2( 0.0000f,  0.7071f),
+    float2(-0.5000f, -0.5000f), float2( 0.5000f, -0.5000f),
+    float2(-0.5000f,  0.5000f), float2( 0.5000f,  0.5000f)
+};
+static const float2 kPCSSPcfDisk[12] = {
+    float2( 0.0000f,  0.0000f),
+    float2(-0.5000f, -0.2887f), float2( 0.5000f, -0.2887f),
+    float2( 0.0000f,  0.5774f),
+    float2(-0.8660f,  0.5000f), float2( 0.8660f,  0.5000f),
+    float2(-0.8660f, -0.5000f), float2( 0.8660f, -0.5000f),
+    float2( 0.0000f, -1.0000f), float2( 0.0000f,  1.0000f),
+    float2(-0.5000f,  0.8660f), float2( 0.5000f,  0.8660f)
+};
+
+// Cascaded shadow lookup with optional PCSS variable penumbra.
 // Both the normal offset and the depth bias scale with this cascade's world
 // texel footprint: large architectural facades need a larger offset in the
 // far cascades, while near cascades keep tight contact shadows. The offset
 // uses the geometric normal (not the normal-mapped shading normal) so relief
 // detail never pulls the lookup point back into the wall it is shading.
+// g_CascadeBiasParams.w <= 0 selects the fixed 3x3 hardware-PCF path (16
+// depth comparisons); > 0 enables blocker search + 12-tap variable penumbra.
 float SampleCascadeShadow(
     uint cascade, float3 worldPos, float3 geomN, float3 dirL)
 {
@@ -313,6 +336,47 @@ float SampleCascadeShadow(
         g_CascadeBiasParams.y * worldPerTexel / depthRange);
     const float compareDepth = ndc.z - depthBias;
     const float step = g_ShadowParams.z * g_CascadeParams.w;
+
+    const float maxPenumbra = g_CascadeBiasParams.w;
+    if (maxPenumbra > 0.01f)
+    {
+        const float searchRadius = step * max(2.0f, maxPenumbra * 1.25f);
+        float blockerSum = 0.0f;
+        uint blockerCount = 0u;
+        [unroll]
+        for (uint b = 0u; b < 8u; ++b)
+        {
+            const float blockerDepth = g_CascadeShadowMaps.SampleLevel(
+                g_ShadowDepthSampler,
+                float3(uv + kPCSSBlockerDisk[b] * searchRadius, (float)cascade),
+                0.0f).r;
+            if (blockerDepth < compareDepth)
+            {
+                blockerSum += blockerDepth;
+                ++blockerCount;
+            }
+        }
+        if (blockerCount == 0u)
+        {
+            return 1.0f;
+        }
+        const float avgBlocker = blockerSum / (float)blockerCount;
+        const float blockerDistance = max(compareDepth - avgBlocker, 0.0f) * depthRange;
+        const float penumbraTexels = clamp(
+            blockerDistance / worldPerTexel * 2.5f, 0.8f, maxPenumbra);
+        const float pcfRadius = penumbraTexels * step;
+        float visibility = 0.0f;
+        [unroll]
+        for (uint t = 0u; t < 12u; ++t)
+        {
+            visibility += g_CascadeShadowMaps.SampleCmpLevelZero(
+                g_ShadowSampler,
+                float3(uv + kPCSSPcfDisk[t] * pcfRadius, (float)cascade),
+                compareDepth);
+        }
+        return visibility / 12.0f;
+    }
+
     float visibility = 0.0f;
     [unroll]
     for (int y = -1; y <= 1; ++y)

@@ -38,7 +38,7 @@
     "fogMaxDistance": 220.0,
     "rayleighScale": 1.0,
     "mieScale": 1.0,
-    "fogStepCount": 16,
+    "fogStepCount": 24,
     "aerialPerspective": 0.35,
     "skyIntensity": 0.75,
     "highlightWarmth": 0.65,
@@ -56,7 +56,14 @@
     "sunShafts": true,
     "sunShaftsStrength": 0.35,
     "sunShaftsDensity": 0.9,
-    "sunShaftsDecay": 0.94
+    "sunShaftsDecay": 0.94,
+    "cascadeCount": 4,
+    "cascadeResolution": 2048,
+    "cascadeMaxDistance": 96.0,
+    "pcssMaxPenumbraTexels": 3.5,
+    "volumetricShafts": true,
+    "volumetricShaftsShadowStrength": 0.9,
+    "volumetricShaftsBoost": 1.6
   },
   "physics": {
     "gravity": [ 0.0, -9.81, 0.0 ],

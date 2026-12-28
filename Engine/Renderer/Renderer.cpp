@@ -494,7 +494,8 @@ void Renderer::WriteFrameConstants(
     constants.CascadeBiasParams = {
         m_cascadeShadowMap.GetConfig().NormalBiasTexels,
         m_cascadeShadowMap.GetConfig().DepthBiasTexels,
-        m_cascadeShadowMap.GetConfig().ShadowStrength, 0.0f };
+        m_cascadeShadowMap.GetConfig().ShadowStrength,
+        m_cascadeShadowMap.GetConfig().PCSSMaxPenumbraTexels };
 
     if (m_pointLightShadowsEnabled && m_pointLightShadowMap.IsInitialized() &&
         m_pointShadowFrame.Count > 0u)

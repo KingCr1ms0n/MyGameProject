@@ -218,12 +218,13 @@ protected:
         const Game::RenderConfig& rc = m_options.HasProject
             ? m_options.Project.Settings.Render : Game::RenderConfig{};
         Aether::Renderer::CascadeShadowMapConfig cascadeConfig;
-        cascadeConfig.CascadeCount = 4;
-        cascadeConfig.Resolution = 2048;
-        cascadeConfig.MaxDistance = 48.0f;
+        cascadeConfig.CascadeCount = static_cast<uint32_t>(rc.CascadeCount);
+        cascadeConfig.Resolution = static_cast<uint32_t>(rc.CascadeResolution);
+        cascadeConfig.MaxDistance = rc.CascadeMaxDistance;
         cascadeConfig.NormalBiasTexels = 1.5f;
         cascadeConfig.DepthBiasTexels = 2.5f;
         cascadeConfig.ShadowStrength = 0.65f;
+        cascadeConfig.PCSSMaxPenumbraTexels = rc.PCSSMaxPenumbraTexels;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         m_renderer.SetCascadeShadowsEnabled(rc.CascadeShadowsEnabled);
         m_renderer.SetShadowsEnabled(rc.ShadowsEnabled && !rc.CascadeShadowsEnabled);
@@ -286,6 +287,9 @@ protected:
         stage7Config.SunShaftsStrength = rc.SunShaftsStrength;
         stage7Config.SunShaftsDensity = rc.SunShaftsDensity;
         stage7Config.SunShaftsDecay = rc.SunShaftsDecay;
+        stage7Config.VolumetricShaftsEnabled = rc.VolumetricShaftsEnabled;
+        stage7Config.VolumetricShaftsShadowStrength = rc.VolumetricShaftsShadowStrength;
+        stage7Config.VolumetricShaftsBoost = rc.VolumetricShaftsBoost;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

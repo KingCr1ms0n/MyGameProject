@@ -34,7 +34,8 @@ public:
     static RHI::RHIStaticSamplerDesc MakeSampler(
         uint32_t shaderRegister,
         bool wrap = false,
-        bool comparison = false);
+        bool comparison = false,
+        bool point = false);
 
     bool Initialize(
         RHI::RHIDevice& device,

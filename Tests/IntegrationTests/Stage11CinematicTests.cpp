@@ -125,12 +125,13 @@ struct CinematicHarness
         return Probe && Probe->IsValid();
     }
 
-    PixelImage RenderWithConfig(const Stage7Config& config)
+    PixelImage RenderWithConfig(const Stage7Config& config,
+                                const Vector4& lightDirection = kLightDirection)
     {
         EngineRenderer.SetStage7Config(config);
         EngineRenderer.RenderFrameToTarget(
             Probe->Target(), ViewCamera, Items, kClearColor,
-            kLightDirection, kLightColor, { 0.05f, 0.06f, 0.08f, 0.0f });
+            lightDirection, kLightColor, { 0.05f, 0.06f, 0.08f, 0.0f });
         return Probe->ReadPixels(Context.GetFrameCount());
     }
 
@@ -192,6 +193,23 @@ float MeanAbsoluteDifference(const PixelImage& a, const PixelImage& b)
         }
     }
     return static_cast<float>(sum / (static_cast<double>(count) * 3.0));
+}
+
+float RegionMeanAbsoluteDifference(const PixelImage& a, const PixelImage& b,
+                                   uint32_t x0, uint32_t y0,
+                                   uint32_t x1, uint32_t y1)
+{
+    double sum = 0.0;
+    for (uint32_t y = y0; y < y1; ++y)
+        for (uint32_t x = x0; x < x1; ++x)
+        {
+            const Pixel pa = a.At(x, y);
+            const Pixel pb = b.At(x, y);
+            sum += std::abs(static_cast<int>(pa.R) - static_cast<int>(pb.R));
+            sum += std::abs(static_cast<int>(pa.G) - static_cast<int>(pb.G));
+            sum += std::abs(static_cast<int>(pa.B) - static_cast<int>(pb.B));
+        }
+    return static_cast<float>(sum / (static_cast<double>((x1 - x0) * (y1 - y0)) * 3.0));
 }
 
 float EdgeEnergy(const PixelImage& image, uint32_t x0, uint32_t y0,
@@ -374,3 +392,149 @@ TEST(Stage11Cinematic, LightShaftsAddOccludedSolarBeams)
 }
 
 } // namespace
+
+TEST(Stage11Cinematic, PCSSSoftensDistantCasterPenumbra)
+{
+    CinematicHarness harness;
+    ASSERT_TRUE(harness.Initialize());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    CascadeShadowMapConfig csm;
+    csm.CascadeCount = 3;
+    csm.Resolution = 512;
+    csm.MaxDistance = 24.0f;
+    csm.SplitLambda = 0.6f;
+    csm.NormalBiasTexels = 1.5f;
+    csm.DepthBiasTexels = 2.5f;
+    csm.ShadowStrength = 0.95f;
+    csm.PCFRadius = 1.25f;
+    csm.PCSSMaxPenumbraTexels = 0.0f;
+    harness.EngineRenderer.SetCascadeShadowsEnabled(true);
+    harness.EngineRenderer.SetCascadeShadowConfig(csm);
+
+    harness.Items.clear();
+    RenderItem floor;
+    floor.Mesh = &harness.EngineRenderer.GetPlaneMesh();
+    floor.PBR = &harness.FloorMaterial;
+    floor.Model = Matrix4x4::Translation(0.0f, -1.0f, 0.0f) *
+                  Matrix4x4::Scaling(12.0f, 1.0f, 12.0f);
+    floor.NormalMatrix = floor.Model.NormalMatrix();
+    harness.Items.push_back(floor);
+
+    // Raised caster: large receiver-to-blocker distance produces a wide
+    // penumbra under PCSS, while fixed 3x3 PCF keeps a constant edge width.
+    RenderItem caster;
+    caster.Mesh = &harness.EngineRenderer.GetCubeMesh();
+    caster.PBR = &harness.RedMaterial;
+    caster.Model = Matrix4x4::Translation(0.0f, 1.8f, 0.0f) *
+                   Matrix4x4::Scaling(0.9f, 0.9f, 0.9f);
+    caster.NormalMatrix = caster.Model.NormalMatrix();
+    harness.Items.push_back(caster);
+
+    harness.ViewCamera.Position = { 0.0f, 6.0f, -6.0f };
+    harness.ViewCamera.LookAt({ 0.0f, -1.0f, 0.0f });
+    harness.ViewCamera.FovY = DegreesToRadians(55.0f);
+
+    const Vector4 lightDir{ -0.35f, -0.90f, 0.25f, 0.0f };
+    const Stage7Config config = BaseConfig();
+    const PixelImage fixed = harness.RenderWithConfig(config, lightDir);
+
+    csm.PCSSMaxPenumbraTexels = 6.0f;
+    harness.EngineRenderer.SetCascadeShadowConfig(csm);
+    const PixelImage soft = harness.RenderWithConfig(config, lightDir);
+
+    // Compare only the shadow footprint: fixed PCF and PCSS agree elsewhere.
+    EXPECT_GT(RegionMeanAbsoluteDifference(fixed, soft, 90, 105, 160, 140), 1.0f);
+    EXPECT_GT(MeanAbsoluteDifference(fixed, soft), 0.05f);
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
+    harness.Shutdown();
+}
+
+TEST(Stage11Cinematic, VolumetricShaftsAreOccludedByCascadeShadows)
+{
+    CinematicHarness harness;
+    ASSERT_TRUE(harness.Initialize());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    CascadeShadowMapConfig csm;
+    csm.CascadeCount = 3;
+    csm.Resolution = 512;
+    csm.MaxDistance = 40.0f;
+    csm.NormalBiasTexels = 1.5f;
+    csm.DepthBiasTexels = 2.5f;
+    csm.ShadowStrength = 0.95f;
+    harness.EngineRenderer.SetCascadeShadowsEnabled(true);
+    harness.EngineRenderer.SetCascadeShadowConfig(csm);
+
+    harness.Items.clear();
+    RenderItem floor;
+    floor.Mesh = &harness.EngineRenderer.GetPlaneMesh();
+    floor.PBR = &harness.FloorMaterial;
+    floor.Model = Matrix4x4::Translation(0.0f, -1.0f, 0.0f) *
+                  Matrix4x4::Scaling(20.0f, 1.0f, 20.0f);
+    floor.NormalMatrix = floor.Model.NormalMatrix();
+    harness.Items.push_back(floor);
+
+    // Silhouetted occluder between the camera and the low forward sun.
+    RenderItem occluder;
+    occluder.Mesh = &harness.EngineRenderer.GetCubeMesh();
+    occluder.PBR = &harness.RedMaterial;
+    occluder.Model = Matrix4x4::Translation(0.0f, 1.2f, -1.5f) *
+                     Matrix4x4::Scaling(1.4f, 3.0f, 1.4f);
+    occluder.NormalMatrix = occluder.Model.NormalMatrix();
+    harness.Items.push_back(occluder);
+
+    harness.ViewCamera.Position = { 0.0f, 1.2f, -6.0f };
+    harness.ViewCamera.LookAt({ 0.0f, 1.0f, 0.0f });
+    harness.ViewCamera.FovY = DegreesToRadians(65.0f);
+
+    const Vector4 lightDir{ 0.0f, -0.22f, -0.975f, 0.0f };
+    Stage7Config config = BaseConfig();
+    config.AtmosphereEnabled = true;
+    config.VolumetricFogEnabled = true;
+    config.FogDensity = 0.015f;
+    config.FogStepCount = 24;
+    config.FogAnisotropy = 0.82f;
+    config.SunShaftsEnabled = false; // isolate CSM-occluded volumetric shafts
+    config.VolumetricShaftsEnabled = true;
+    config.VolumetricShaftsShadowStrength = 1.0f;
+    config.VolumetricShaftsBoost = 2.0f;
+
+    Stage7Config baseline = config;
+    baseline.VolumetricShaftsEnabled = false;
+    const PixelImage off = harness.RenderWithConfig(baseline, lightDir);
+    const PixelImage on = harness.RenderWithConfig(config, lightDir);
+    Stage7Config unoccluded = config;
+    unoccluded.VolumetricShaftsShadowStrength = 0.0f;
+    const PixelImage noShadow = harness.RenderWithConfig(unoccluded, lightDir);
+
+    const auto regionLuma = [](const PixelImage& img,
+                               uint32_t x0, uint32_t y0,
+                               uint32_t x1, uint32_t y1)
+    {
+        double sum = 0.0;
+        for (uint32_t y = y0; y < y1; ++y)
+            for (uint32_t x = x0; x < x1; ++x)
+                sum += Luma(img.At(x, y));
+        return sum;
+    };
+    // Side columns receive unoccluded sunlight scattering through the fog.
+    const double litOff = regionLuma(off, 10, 50, 75, 200) +
+                          regionLuma(off, 181, 50, 246, 200);
+    const double litOn = regionLuma(on, 10, 50, 75, 200) +
+                         regionLuma(on, 181, 50, 246, 200);
+    // Central column sits in the occluder's CSM shadow.
+    const double shadowOff = regionLuma(off, 110, 50, 146, 200);
+    const double shadowOn = regionLuma(on, 110, 50, 146, 200);
+
+    const double litNoShadow = regionLuma(noShadow, 10, 50, 75, 200) +
+                               regionLuma(noShadow, 181, 50, 246, 200);
+    // Sunlit fog receives stronger in-scattering, while the occluder's CSM
+    // shadow suppresses it; removing occlusion raises the lit region further.
+    EXPECT_GT(litOn - litOff, 0.0);
+    EXPECT_LT(shadowOn - shadowOff, 0.0);
+    EXPECT_GT(litNoShadow, litOn);
+    EXPECT_GT((litOn - litOff) - (shadowOn - shadowOff), 100.0);
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
+    harness.Shutdown();
+}

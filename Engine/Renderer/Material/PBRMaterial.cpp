@@ -78,6 +78,10 @@ bool PBRMaterial::Initialize(
     baseColorSampler.AddressV = RHI::RHISamplerAddressMode::Wrap;
     baseColorSampler.AddressW = RHI::RHISamplerAddressMode::Wrap;
     rootDesc.StaticSamplers.push_back(baseColorSampler);
+    RHI::RHIStaticSamplerDesc depthSampler = normalSampler;
+    depthSampler.ShaderRegister = 5;
+    depthSampler.Filter = RHI::RHISamplerFilter::Point;
+    rootDesc.StaticSamplers.push_back(depthSampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};

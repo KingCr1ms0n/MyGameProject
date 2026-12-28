@@ -276,6 +276,22 @@ void GameConfig::Load(const Json& root)
         Render.SunShaftsStrength = ParseFloat(render->Find("sunShaftsStrength"), Render.SunShaftsStrength);
         Render.SunShaftsDensity = ParseFloat(render->Find("sunShaftsDensity"), Render.SunShaftsDensity);
         Render.SunShaftsDecay = ParseFloat(render->Find("sunShaftsDecay"), Render.SunShaftsDecay);
+        Render.CascadeCount = std::clamp(
+            ParseInt(render->Find("cascadeCount"), Render.CascadeCount), 1, 4);
+        Render.CascadeResolution = std::clamp(
+            ParseInt(render->Find("cascadeResolution"), Render.CascadeResolution), 256, 4096);
+        Render.CascadeMaxDistance = std::clamp(
+            ParseFloat(render->Find("cascadeMaxDistance"), Render.CascadeMaxDistance), 8.0f, 400.0f);
+        Render.PCSSMaxPenumbraTexels = std::clamp(
+            ParseFloat(render->Find("pcssMaxPenumbraTexels"), Render.PCSSMaxPenumbraTexels), 0.0f, 12.0f);
+        Render.VolumetricShaftsEnabled = ParseBool(
+            render->Find("volumetricShafts"), Render.VolumetricShaftsEnabled);
+        Render.VolumetricShaftsShadowStrength = std::clamp(
+            ParseFloat(render->Find("volumetricShaftsShadowStrength"),
+                       Render.VolumetricShaftsShadowStrength), 0.0f, 1.0f);
+        Render.VolumetricShaftsBoost = std::clamp(
+            ParseFloat(render->Find("volumetricShaftsBoost"),
+                       Render.VolumetricShaftsBoost), 0.0f, 4.0f);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -359,6 +375,14 @@ Json GameConfig::ToJson() const
     render["sunShaftsStrength"] = Json(static_cast<double>(Render.SunShaftsStrength));
     render["sunShaftsDensity"] = Json(static_cast<double>(Render.SunShaftsDensity));
     render["sunShaftsDecay"] = Json(static_cast<double>(Render.SunShaftsDecay));
+    render["cascadeCount"] = Json(static_cast<double>(Render.CascadeCount));
+    render["cascadeResolution"] = Json(static_cast<double>(Render.CascadeResolution));
+    render["cascadeMaxDistance"] = Json(static_cast<double>(Render.CascadeMaxDistance));
+    render["pcssMaxPenumbraTexels"] = Json(static_cast<double>(Render.PCSSMaxPenumbraTexels));
+    render["volumetricShafts"] = Json(Render.VolumetricShaftsEnabled);
+    render["volumetricShaftsShadowStrength"] =
+        Json(static_cast<double>(Render.VolumetricShaftsShadowStrength));
+    render["volumetricShaftsBoost"] = Json(static_cast<double>(Render.VolumetricShaftsBoost));
     root["render"] = render;
 
     Json physics = Json::Object();

@@ -68,6 +68,15 @@ struct RenderConfig
     float SunShaftsStrength = 0.35f;
     float SunShaftsDensity = 0.9f;
     float SunShaftsDecay = 0.94f;
+    // Stage 11: high-quality cascade shadows (PCSS variable penumbra)
+    int32_t CascadeCount = 3;
+    int32_t CascadeResolution = 1024;
+    float CascadeMaxDistance = 48.0f;
+    float PCSSMaxPenumbraTexels = 0.0f;
+    // Stage 11: CSM-occluded volumetric light shafts inside height fog
+    bool VolumetricShaftsEnabled = false;
+    float VolumetricShaftsShadowStrength = 0.9f;
+    float VolumetricShaftsBoost = 1.6f;
 };
 
 struct PhysicsConfig
