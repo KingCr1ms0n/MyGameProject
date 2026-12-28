@@ -15,7 +15,7 @@
 | GPU Instancing 植被批处理 | Missing | Planned | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
 | Water System | Missing | Planned | `OW-014` (N-06) | `Engine/World/Water/` |
 | Spline 道路系统 | Missing | Planned | `OW-015` (N-07) | `Engine/World/Spline/` |
-| 完整 World Partition | Missing | Planned | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
+| 完整 World Partition | Missing | Partial（`OW-008` 核心已 Implemented；Streamer 产品链路待 `OW-009`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
 | 真正的资源异步加载与安全卸载 | Partial | In Progress | `OW-004`/`OW-005`/`OW-006` 已 Implemented；`OW-009` Planned | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
 | 完整角色控制器 | Missing | Planned | `OW-016` (N-08) | `Engine/Gameplay/Character/` |
 | Navigation Mesh 与寻路 | Missing | Planned | `OW-017` (N-09) | `Engine/Gameplay/Navigation/` |
@@ -45,7 +45,7 @@
 
 | ID | 新系统 | 状态 | Task ID | 前置依赖 |
 |---|---|---|---|---|
-| N-01 | World Partition（Cell/Grid、Data Layer、HLOD、Origin Shifting） | Planned | `OW-008` | `OW-004`/`OW-005` |
+| N-01 | World Partition（Cell/Grid、Data Layer、HLOD、Origin Shifting） | **Implemented（核心）** | `OW-008` | `OW-004`/`OW-005` |
 | N-02 | Terrain 高度场与材质分层 | Planned | `OW-010` | `OW-008` 接口冻结 |
 | N-03 | Terrain Chunk + LOD | Planned | `OW-011` | `OW-010` |
 | N-04 | Vegetation System | Planned | `OW-013` | `OW-010`、`OW-012` |

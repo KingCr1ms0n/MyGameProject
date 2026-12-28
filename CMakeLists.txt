@@ -456,6 +456,28 @@ target_link_libraries(AetherScene
 )
 
 # -----------------------------------------------------------------------------
+# AetherWorld: Stage 12 World Partition (Cell/Data Layer/HLOD/Origin Shifting)
+# -----------------------------------------------------------------------------
+add_library(AetherWorld STATIC
+    Engine/World/WorldSpace.cpp
+    Engine/World/Cell.cpp
+    Engine/World/CellEvent.cpp
+    Engine/World/HLOD.cpp
+    Engine/World/WorldPartition.cpp
+    Engine/World/WorldPartitionSerializer.cpp
+)
+
+target_include_directories(AetherWorld
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherWorld
+    PUBLIC
+        AetherCore
+        AetherScene
+)
+
+# -----------------------------------------------------------------------------
 # AetherAudio: Stage 8 miniaudio integration and 3D spatial audio
 # -----------------------------------------------------------------------------
 add_library(AetherAudio STATIC
@@ -688,6 +710,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage11RenderRegressionTests.cpp
         Tests/UnitTests/Stage12CoreTests.cpp
         Tests/UnitTests/Stage12AssetPipelineTests.cpp
+        Tests/UnitTests/Stage12WorldPartitionTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -711,6 +734,7 @@ if(AETHER_BUILD_TESTS)
             AetherRenderer
             AetherResource
             AetherScene
+            AetherWorld
             AetherAnimation
             AetherAudio
             AetherPhysics
@@ -759,6 +783,7 @@ if(AETHER_BUILD_TESTS)
             AetherRenderer
             AetherResource
             AetherScene
+            AetherWorld
             AetherAnimation
             AetherAudio
             AetherPhysics
