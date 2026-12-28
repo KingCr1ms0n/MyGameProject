@@ -1,0 +1,32 @@
+# 开发计划
+
+## 已完成阶段（Stage 0–11）
+
+| 阶段 | 内容 | 关键交付 |
+|---|---|---|
+| Stage 0 | 工程基础设施 | C++20/CMake Presets/MSVC `/W4`/GoogleTest/CTest |
+| Stage 1–3 | Win32 窗口与输入、DX12 设备/交换链/帧同步、后端中立 RHI | `AetherPlatform`、`AetherRHIInterface`、`AetherRHID3D12`、`AetherRHI` |
+| Stage 4 | 基础 Renderer | 自研数学库、Mesh/Texture/Camera/Transform、像素级测试 |
+| Stage 5 | PBR/IBL/阴影 | PBR 材质、Normal Mapping、点光/聚光、Environment Map、IBL、BRDF LUT、Shadow Map、4 级 CSM 与过渡带、Point Cube Shadow、Contact Shadow、PCSS、CSM 光柱 |
+| Stage 6 | World / Entity / 资源 | 自研 Generational Slot Map、Component、Transform 层级、AssetId/AssetManager、glTF 导入、场景序列化 |
+| Stage 7 | 现代渲染管线 | Render Graph、MRT/GBuffer、Deferred、HDR/Bloom/ACES、TAA/SSAO/GTAO |
+| Stage 8 | 动画/物理/音频 | 骨骼蒙皮、Jolt 5.3.0、miniaudio、庄园场景完整集成 |
+| Stage 9 | 编辑器 | Dear ImGui 1.92.2b 面板、拾取/Gizmo、Play/Stop、场景保存加载 |
+| Stage 10 | 运行时与打包 | GameProject/GameConfig、Lua 5.4.7、独立 Runtime、GamePackager |
+| Stage 11 | 电影级氛围渲染与优化 | 大气/体积雾/调色/DOF/MB/SunShafts、性能统计与 GPU 计时、9 张固定场景基准图回归、DXR RTR/RTS、GI、GPU Culling/Driven、LargeScale、Streaming、MemoryOptimization |
+
+## 当前阶段：Stage 12（从渲染引擎到开放世界引擎）
+
+依据 `Docs/Audit/CurrentImplementationAudit.md`（AUDIT-001）与 `Docs/Audit/NextDevelopmentRoadmap.md`：
+
+- **Wave A 基础设施**：`OW-001` Core 任务系统（`ff21ec1`）、`OW-002` 编辑器交互基座、`OW-003` 文档体系与 Planned 清单、`OW-004` GPU 延迟释放（`d8ce113`）、`OW-005` Copy 队列异步上传（`5b9cf35`）、`OW-006` 资源依赖/元数据/导入缓存/热重载（`06423c1`）、`OW-007` DXR BLAS 缓存（`2848122`）。
+- **Wave B 世界与环境**：`OW-008` World Partition 接口冻结 → `OW-009` Streamer 接入、`OW-010`–`OW-015` 地形/Chunk LOD/植被/实例化/水体/道路、`OW-019`/`OW-020` 编辑器工具底座与烘焙工具链。
+- **Wave C 玩法与完善**：`OW-016` 角色控制器、`OW-017` NavMesh、`OW-018` NPC 行为完整接入、`OW-021` GPU Skinning + Animation State Machine、`OW-022` VT/VRS、`OW-023` 性能预算与长时压测。
+- **Wave D 集成**：`OW-024` 开放世界集成测试场景与基准图扩展、`OW-025` 编辑器环境工具收口、`OW-026` 全量验收。
+
+## 执行纪律
+
+1. 每阶段按「编译 → 运行测试 → 检查日志 → 审查代码 → 更新文档 → Git Commit」执行，每个独立功能一个 `feat:` 提交。
+2. Debug/Release `/W4` 零警告零错误，0 D3D12 Debug Layer 错误。
+3. 渲染相关改动必须通过 9 张既有基准图 `--compare` 回归；基准图生成与比较串行执行。
+4. 未实现功能一律在 `Docs/PlannedFeatures.md` 与架构文档中标注为 Planned，不得将设计写成已实现。

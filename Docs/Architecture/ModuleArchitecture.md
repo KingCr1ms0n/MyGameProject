@@ -1,0 +1,50 @@
+# 模块架构说明
+
+> 与 `CMakeLists.txt` 中的 CMake target 一一对应；未实现模块见 `Docs/PlannedFeatures.md`。
+
+## 分层
+
+```
+Platform / Core                 基础服务（无渲染依赖）
+    ↓
+RHIInterface → RHID3D12 → RHI   后端中立接口 / D3D12 实现 / 上下文编排
+    ↓                     ↓
+Renderer ← Resource       GPU 资源创建、场景渲染、资产导入与缓存
+    ↓                     ↓
+Scene / Animation / Physics / Audio / Scripting
+    ↓
+EditorUI / Editor / Runtime / GameFramework / Tools
+```
+
+## 现有 CMake Target
+
+| Target | 类型 | 主要目录 | 外部依赖 | 职责 |
+|---|---|---|---|---|
+| `AetherCore` | STATIC | `Engine/Core/**` | 无 | 日志、自研数学、图像差异、性能统计、任务图、事件总线、时间、文件系统/监听、配置、内存记账、延迟释放队列 |
+| `AetherPlatform` | STATIC | `Engine/Platform/Windows/**` | `user32`、`gdi32`、`ole32`、`shell32` | Win32 窗口、输入、`Win32FileDialog`（`IFileDialog`） |
+| `AetherRHIInterface` | INTERFACE | `Engine/RHI/**` | 无 | 后端中立 RHI 抽象与类型，不引入 D3D12 头文件 |
+| `AetherRHID3D12` | STATIC | `Engine/RHI/D3D12/**` | `d3d12`、`dxgi`、`dxcompiler` | Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing |
+| `AetherRHI` | STATIC | `Engine/RHI/RHIContext.*`、`RHIFactory.*` | `AetherRHID3D12` | 后端工厂、`RHIContext` 帧编排、Copy 队列异步上传、延迟释放 |
+| `AetherApplication` | STATIC | `Engine/Application/**` | `AetherCore`、`AetherPlatform`、`AetherRHI` | 引擎生命周期、消息循环、Resize 协调 |
+| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Optimization |
+| `AetherResource` | STATIC | `Engine/Resource/**` | `AetherCore`、Assimp 5.4.3、DirectXTex sept2023 | `AssetId`/`AssetManager`、glTF 与 PNG 导入、依赖图、`.meta`、导入缓存、热重载、Streaming |
+| `AetherScene` | STATIC | `Engine/Scene/**` | `AetherCore` | Generational Slot Map `World`/`Entity`、8 类 Component、Transform 层级、JSON 序列化 |
+| `AetherAnimation` | STATIC | `Engine/Animation/**` | `AetherCore` | Skeleton/Clip/Controller、采样与混合、CPU 蒙皮 |
+| `AetherPhysics` | STATIC | `Engine/Physics/**` | Jolt 5.3.0 | 刚体、碰撞形状、传感器、事件、RayCast |
+| `AetherAudio` | STATIC | `Engine/Audio/**` | miniaudio | Listener、3D 空间音源、衰减与 cone |
+| `AetherScripting` | STATIC | `Engine/Scripting/**` | `AetherLua` | Lua 5.4.7 运行时、`engine` 绑定、热重载 |
+| `AetherGameFramework` | STATIC | `Runtime/Game/GameProject.*`、`GameConfig.*` | `AetherCore` | 数据驱动项目/渲染/输入配置与命令行覆盖 |
+| `AetherImGui` | STATIC | `ThirdParty/imgui-1.92.2b` | 无 | Dear ImGui 1.92.2b（`/W0` 屏蔽第三方警告） |
+| `AetherEditorUI` | STATIC | `Editor/UI/**` | `AetherImGui`、`AetherRenderer` | `EditorState`、`EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations`、`ImGuiRenderer`、`EditorUI` |
+| `AetherEditor` | EXECUTABLE | `Editor/Main/main.cpp` | `AetherEditorUI`、`AetherApplication` | 完整编辑器应用 |
+| `AetherRuntime` | EXECUTABLE | `Runtime/Main/main.cpp` | `AetherGameFramework`、`AetherScripting` | 数据驱动独立运行 |
+| `AetherGamePackager` | EXECUTABLE | `Tools/GamePackager/main.cpp` | 无 | 打包与 FNV-1a 清单校验（打包后自动 Verify，纯校验 `--verify-only`） |
+| `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 9 机位基准图 `--capture`/`--compare` |
+
+## 模块边界约定
+
+- `AetherCore` 不依赖任何图形或窗口模块；线程与异步统一走 `Threading::GlobalTaskGraph()`。
+- `AetherResource` 不依赖 RHI/Renderer；GPU 资源由 `AetherRenderer` 创建。
+- `AetherScene` 只依赖 `AetherCore`，不持有 GPU 指针；`MeshAsset`/`MaterialAsset` 为稳定 `AssetId`。
+- `EditorState` 及其新增 CPU 交互类（`EditorCommandStack`/`AssetThumbnailCache`/`AssetOperations`）不含 ImGui/D3D12 依赖，单元测试可直接链接其源文件。
+- 开放世界 `Engine/World/` 尚未建立，规划见 `Docs/Audit/NextDevelopmentRoadmap.md` 的 `OW-008` 与 `Docs/PlannedFeatures.md`。

@@ -47,19 +47,19 @@ AetherRenderer  AetherApplication (Application lifecycle)
 
 | 模块 | 状态 | 说明 |
 |---|---|---|
-| AetherPlatform | 已实现（Stage 1） | Win32 窗口、输入、DPI 感知 |
-| AetherCore | 已实现（Stage 0, 4） | 日志基础设施 + 自研数学库 `Core/Math` |
-| AetherRHIInterface | 已实现（Stage 3–4） | 纯抽象 RHI 接口与通用描述符类型，零后端头文件 |
-| AetherRHID3D12 | 已实现（Stage 2–4） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline，含 READBACK 堆与纹理回读 |
-| AetherRHI | 已实现（Stage 3–4） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标） |
+| AetherPlatform | 已实现（Stage 1, OW-002） | Win32 窗口、输入、DPI 感知、Win32 `IFileDialog` 封装（`Win32FileDialog`） |
+| AetherCore | 已实现（Stage 0, 4, OW-001/OW-004） | 日志基础设施 + 自研数学库 `Core/Math` + `TaskGraph`/`FrameSyncPoint`/`EventBus`/`TimeSystem`/`FileSystem`（含目录监听）/`Config`/`MemoryAccountant`/`FencedReleaseQueue` |
+| AetherRHIInterface | 已实现（Stage 3–4, OW-007） | 纯抽象 RHI 接口与通用描述符类型，零后端头文件；`RHIRayTracingScene::UpdateInstances`/`GetStats` |
+| AetherRHID3D12 | 已实现（Stage 2–4, OW-005/OW-007） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing，含 READBACK 堆、纹理回读、静态 BLAS 缓存与 Copy 队列 |
+| AetherRHI | 已实现（Stage 3–4, OW-004/OW-005） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标、Copy 队列 `AsyncUpload`、`DeferRelease` 延迟释放） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
 | AetherEditor | 已实现（Stage 5–9） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频 + Stage 9 Dear ImGui 编辑器 UI（层级/检查器/材质编辑器/资产浏览器/控制台/视口拾取与 Gizmo/Play/Stop/场景保存加载） |
-| AetherEditorUI | 已实现（Stage 9） | CPU-only `EditorState` 交互逻辑、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI` 面板与视口叠加，链接 `AetherImGui` |
+| AetherEditorUI | 已实现（Stage 9, OW-002） | CPU-only `EditorState`、`EditorCommandStack`（Undo/Redo）、`AssetThumbnailCache`、`AssetOperations`（重命名/删除/拖放/Prefab）、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI`（面板、视口网格/坐标轴、选中轮廓、资产缩略图与拖放），链接 `AetherImGui` |
 | AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
 | AetherRuntime | 已实现（Stage 5–10） | 数据驱动加载 `GameProject.json`（场景/配置/输入/脚本）并逐帧模拟 Stage 8 三套系统与 Lua 脚本，可从打包目录独立运行 |
-| AetherRenderer | 已实现（Stage 4–11 第四批） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾、电影级 split toning、相机运动模糊、Circle-of-Confusion 景深、屏幕空间阳光光柱、PCSS 可变半影高质量阴影与 CSM 遮挡体积光柱 |
+| AetherRenderer | 已实现（Stage 4–11 第八批, OW-007） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾、电影级 split toning、相机运动模糊、Circle-of-Confusion 景深、屏幕空间阳光光柱、PCSS 可变半影高质量阴影与 CSM 遮挡体积光柱；DXR inline RayQuery 反射/阴影 + 一次弹跳 GI、GPU Culling/Driven、LargeScaleOptimizer、ResourceStreaming、UploadBufferPool/MemoryBudgetManager、静态 BLAS 缓存与 TLAS 增量更新 |
 | AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
-| AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
+| AetherResource | 已实现（Stage 6, 8, OW-006） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/任务图异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource`、`AssetDependencyGraph`、`.meta` 元数据、`AssetImportCache`、文件变更热重载 `AssetHotReloader`、`ResourceStreamer` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
 | AetherPhysics | 已实现（Stage 8） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast 与冲量 |
 | AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
@@ -67,6 +67,18 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherLua | 已实现（Stage 10） | 固定版本 Lua 5.4.7 库源码（仅库，不含独立解释器），`/W0` 屏蔽第三方警告 |
 | AetherGameFramework | 已实现（Stage 10） | `GameProject` / `GameConfig` / `InputActionMap` 数据驱动项目描述与命令行覆盖 |
 | AetherGamePackager | 已实现（Stage 10） | 游戏打包与清单校验工具，产出可脱离 Editor/源码树独立运行的目录 |
+
+## Planned（尚未实现，不得视为已完成）
+
+以下模块/能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`（Stage 12，`OW-001`–`OW-026`）：
+
+- `AetherWorld`（`Engine/World/` 新模块）：World Partition、Cell/Data Layer、HLOD、World Origin Shifting — `OW-008`。
+- `Engine/World/Terrain/`：高度场、材质分层、Terrain Chunk + LOD — `OW-010`、`OW-011`。
+- `Engine/World/Vegetation/` 与 `Engine/Renderer/Instancing/`：植被系统与 GPU Instancing 批处理 — `OW-012`、`OW-013`。
+- `Engine/World/Water/`、`Engine/World/Spline/`：水体与样条道路 — `OW-014`、`OW-015`。
+- `Engine/Gameplay/`：Character Controller、NavMesh 与寻路、NPC 行为系统 — `OW-016`、`OW-017`、`OW-018`。
+- `Editor/Tools/`、`Tools/AssetCompiler/`、`Tools/WorldBaker/`：地形/植被/道路/水体编辑工具与内容烘焙 — `OW-019`、`OW-020`、`OW-025`。
+- `E-04` ResourceStreamer 产品链路接入、`E-07`/`E-08` GPU Skinning 与 Animation State Machine、`E-10` Virtual Texture/VRS/Mesh Shader、`E-11` 性能预算与长时压测、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-009`、`OW-021`–`OW-024`、`OW-026`。
 
 ## 坐标与数学约定（Stage 4 已定稿）
 
