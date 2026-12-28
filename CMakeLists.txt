@@ -474,6 +474,9 @@ add_library(AetherWorld STATIC
     Engine/World/Terrain/Chunk/TerrainChunk.cpp
     Engine/World/Terrain/Chunk/TerrainQuadtree.cpp
     Engine/World/Terrain/Chunk/TerrainChunkStreamer.cpp
+    Engine/World/Vegetation/VegetationDensityMap.cpp
+    Engine/World/Vegetation/VegetationScatter.cpp
+    Engine/World/Vegetation/VegetationSystem.cpp
 )
 
 target_include_directories(AetherWorld
@@ -726,6 +729,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12TerrainTests.cpp
         Tests/UnitTests/Stage12TerrainChunkTests.cpp
         Tests/UnitTests/Stage12InstancingTests.cpp
+        Tests/UnitTests/Stage12VegetationTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -786,6 +790,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12TerrainRenderTests.cpp
         Tests/IntegrationTests/Stage12TerrainLodRenderTests.cpp
         Tests/IntegrationTests/Stage12InstancingTests.cpp
+        Tests/IntegrationTests/Stage12VegetationRenderTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -839,6 +844,9 @@ if(AETHER_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/InstancingStress.hlsl")
         set(INSTANCING_STRESS_VS_CSO "${CMAKE_BINARY_DIR}/Generated/InstancingStressVS.cso")
         set(INSTANCING_STRESS_PS_CSO "${CMAKE_BINARY_DIR}/Generated/InstancingStressPS.cso")
+        set(VEGETATION_SHADER_SRC "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Vegetation.hlsl")
+        set(VEGETATION_VS_CSO "${CMAKE_BINARY_DIR}/Generated/VegetationVS.cso")
+        set(VEGETATION_PS_CSO "${CMAKE_BINARY_DIR}/Generated/VegetationPS.cso")
         add_custom_command(
             OUTPUT "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
             COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_SHADER_SRC}"
@@ -860,11 +868,19 @@ if(AETHER_BUILD_TESTS)
             DEPENDS "${INSTANCING_STRESS_SHADER_SRC}"
             COMMENT "Compiling instancing stress test shaders with dxc"
         )
+        add_custom_command(
+            OUTPUT "${VEGETATION_VS_CSO}" "${VEGETATION_PS_CSO}"
+            COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${VEGETATION_VS_CSO}" "${VEGETATION_SHADER_SRC}"
+            COMMAND "${DXC_EXECUTABLE}" -T ps_6_0 -E PSMain -Fo "${VEGETATION_PS_CSO}" "${VEGETATION_SHADER_SRC}"
+            DEPENDS "${VEGETATION_SHADER_SRC}"
+            COMMENT "Compiling vegetation test shaders with dxc"
+        )
         add_custom_target(AetherTestShaders
             DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}"
                     "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
                     "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_PS_CSO}"
-                    "${INSTANCING_STRESS_VS_CSO}" "${INSTANCING_STRESS_PS_CSO}")
+                    "${INSTANCING_STRESS_VS_CSO}" "${INSTANCING_STRESS_PS_CSO}"
+                    "${VEGETATION_VS_CSO}" "${VEGETATION_PS_CSO}")
         add_dependencies(AetherIntegrationTests AetherTestShaders)
         target_compile_definitions(AetherIntegrationTests
             PRIVATE
@@ -876,6 +892,8 @@ if(AETHER_BUILD_TESTS)
                 AETHER_TERRAIN_LOD_PS_PATH="${TERRAIN_LOD_PS_CSO}"
                 AETHER_INSTANCING_STRESS_VS_PATH="${INSTANCING_STRESS_VS_CSO}"
                 AETHER_INSTANCING_STRESS_PS_PATH="${INSTANCING_STRESS_PS_CSO}"
+                AETHER_VEGETATION_VS_PATH="${VEGETATION_VS_CSO}"
+                AETHER_VEGETATION_PS_PATH="${VEGETATION_PS_CSO}"
         )
     endif()
 
