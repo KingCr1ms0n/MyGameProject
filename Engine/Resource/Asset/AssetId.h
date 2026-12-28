@@ -44,6 +44,7 @@ public:
     std::string ToString() const;
 
     friend constexpr bool operator==(AssetId, AssetId) noexcept = default;
+    friend constexpr auto operator<=>(AssetId, AssetId) noexcept = default;
 
 private:
     uint64_t m_hash = 0;

@@ -407,6 +407,10 @@ add_library(AetherResource STATIC
     Engine/Resource/Asset/AssetId.cpp
     Engine/Resource/Asset/AssetTypes.cpp
     Engine/Resource/Asset/AssetManager.cpp
+    Engine/Resource/Database/AssetDependencyGraph.cpp
+    Engine/Resource/Database/AssetMetadata.cpp
+    Engine/Resource/Database/AssetImportCache.cpp
+    Engine/Resource/Database/AssetHotReloader.cpp
     Engine/Resource/Import/GLTFImporter.cpp
     Engine/Resource/Import/ImageCodec.cpp
     Engine/Resource/Import/TextureImporter.cpp
@@ -679,6 +683,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage11PerformanceTests.cpp
         Tests/UnitTests/Stage11RenderRegressionTests.cpp
         Tests/UnitTests/Stage12CoreTests.cpp
+        Tests/UnitTests/Stage12AssetPipelineTests.cpp
         Editor/UI/EditorState.cpp
     )
 
