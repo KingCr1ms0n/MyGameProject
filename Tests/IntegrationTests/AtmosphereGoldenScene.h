@@ -502,7 +502,18 @@ public:
             {
                 const auto* pixels = static_cast<const std::vector<uint8_t>*>(payload.get());
                 if (!pixels) return false;
-                m_renderer.WaitForGPU();
+                // Retire the previous texture without stalling the whole GPU
+                // pipeline; OW-004 fence-gated release destroys it later.
+                if (m_streamedTextures[i].IsInitialized())
+                {
+                    auto retired = std::make_shared<Renderer::Texture2D>(
+                        std::move(m_streamedTextures[i]));
+                    m_streamedTextures[i] = Renderer::Texture2D{};
+                    m_context.DeferRelease([old = std::move(retired)]()
+                    {
+                        old->Shutdown();
+                    });
+                }
                 if (!m_streamedTextures[i].Initialize(*m_device, *m_context.GetQueue(),
                         *m_streamUploadFence, kStreamingTextureWidth,
                         kStreamingTextureHeight, pixels->data(), pixels->size(),
@@ -514,9 +525,17 @@ public:
             };
             entry.Release = [this, i]()
             {
-                m_renderer.WaitForGPU();
                 m_streamedMaterials[i].SetBaseColorTexture(&m_fallbackTexture);
-                m_streamedTextures[i].Shutdown();
+                if (m_streamedTextures[i].IsInitialized())
+                {
+                    auto retired = std::make_shared<Renderer::Texture2D>(
+                        std::move(m_streamedTextures[i]));
+                    m_streamedTextures[i] = Renderer::Texture2D{};
+                    m_context.DeferRelease([old = std::move(retired)]()
+                    {
+                        old->Shutdown();
+                    });
+                }
             };
             if (!m_streamer.Register(entry))
             {

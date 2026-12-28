@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 
+#include "Core/Threading/FencedReleaseQueue.h"
 #include "RHI/RHIDevice.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHICommandQueue.h"
@@ -63,6 +64,16 @@ public:
     bool Resize(uint32_t width, uint32_t height);
     void WaitForGPU();
 
+    // OW-004: retire GPU resources once the fence for this frame plus
+    // frameLag frames has completed, without stalling the entire pipeline.
+    void DeferRelease(
+        Threading::FencedReleaseQueue::ReleaseAction action,
+        uint32_t frameLag = kFramesInFlight);
+    std::size_t FlushDeferredReleases();
+    std::size_t GetDeferredReleaseCount() const;
+    uint64_t GetCompletedFenceValue() const { return m_fence ? m_fence->GetCompletedValue() : 0; }
+    uint64_t GetCurrentSubmissionFence() const { return m_nextFenceValue; }
+
     RHIDevice* GetDevice() const { return m_device; }
     RHISwapChain* GetSwapChain() const { return m_swapChain.get(); }
     RHICommandQueue* GetQueue() const { return m_commandQueue.get(); }
@@ -98,6 +109,7 @@ private:
         const FramePrePass& prePass);
 
     RHIDevice* m_device = nullptr;
+    Threading::FencedReleaseQueue m_releaseQueue;
     std::unique_ptr<RHICommandQueue> m_commandQueue;
     std::unique_ptr<RHISwapChain> m_swapChain;
     std::unique_ptr<RHIFence> m_fence;

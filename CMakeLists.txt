@@ -44,6 +44,7 @@ add_library(AetherCore STATIC
     Engine/Core/Logging/Log.cpp
     Engine/Core/Memory/MemoryAccountant.cpp
     Engine/Core/Profiling/PerformanceStats.cpp
+    Engine/Core/Threading/FencedReleaseQueue.cpp
     Engine/Core/Threading/TaskGraph.cpp
     Engine/Core/Time/TimeSystem.cpp
 )
@@ -728,6 +729,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage11CinematicTests.cpp
         Tests/IntegrationTests/Stage11PerformanceTests.cpp
         Tests/IntegrationTests/Stage11RenderRegressionTests.cpp
+        Tests/IntegrationTests/Stage12FencedReleaseTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests

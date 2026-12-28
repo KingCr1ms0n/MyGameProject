@@ -77,6 +77,7 @@ bool RHIContext::Initialize(
     m_lastGpuFrameTimeMs = 0.0f;
     m_lastFrameDrawCalls = 0;
     m_lastFrameTriangles = 0;
+    m_releaseQueue.Clear();
     m_initialized = true;
 
     AETHER_LOG_INFO("RHI", "Context initialized (backend = ",
@@ -111,6 +112,36 @@ void RHIContext::WaitForGPU()
     const uint64_t fenceValue = m_nextFenceValue++;
     m_commandQueue->Signal(*m_fence, fenceValue);
     WaitForFence(fenceValue);
+    m_releaseQueue.Flush(m_fence->GetCompletedValue());
+}
+
+void RHIContext::DeferRelease(
+    Threading::FencedReleaseQueue::ReleaseAction action, uint32_t frameLag)
+{
+    if (!action)
+    {
+        return;
+    }
+    if (!m_initialized || !m_fence)
+    {
+        action();
+        return;
+    }
+    m_releaseQueue.Defer(std::move(action), m_nextFenceValue, frameLag);
+}
+
+std::size_t RHIContext::FlushDeferredReleases()
+{
+    if (!m_fence)
+    {
+        return 0;
+    }
+    return m_releaseQueue.Flush(m_fence->GetCompletedValue());
+}
+
+std::size_t RHIContext::GetDeferredReleaseCount() const
+{
+    return m_releaseQueue.GetStats().PendingCount;
 }
 
 RHICommandList* RHIContext::BeginFrame(const float clearColor[4])
@@ -163,6 +194,11 @@ RHICommandList* RHIContext::BeginFrameInternal(
 
     FrameResource& frame = m_frames[m_currentFrameIndex];
     WaitForFence(frame.FenceValue);
+    if (m_fence)
+    {
+        // Non-blocking reclamation of resources retired in earlier frames.
+        m_releaseQueue.Flush(m_fence->GetCompletedValue());
+    }
 
     frame.CommandList->ResetFrameCounters();
     if (m_timestampQuery)
@@ -303,6 +339,7 @@ void RHIContext::Shutdown()
     }
 
     WaitForGPU();
+    m_releaseQueue.FlushAll();
     m_timestampQuery.reset();
 
     for (auto& frame : m_frames)

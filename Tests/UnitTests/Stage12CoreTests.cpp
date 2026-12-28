@@ -6,6 +6,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "Core/Events/EventBus.h"
 #include "Core/FileSystem/FileSystem.h"
 #include "Core/Memory/MemoryAccountant.h"
+#include "Core/Threading/FencedReleaseQueue.h"
 #include "Core/Threading/TaskGraph.h"
 #include "Core/Time/TimeSystem.h"
 #include "Resource/Asset/AssetManager.h"
@@ -289,6 +291,76 @@ TEST(MemoryAccountantTests, TracksLivePeakAndCategories)
     }
     EXPECT_EQ(accountant.GetCategoryStats("mesh").LiveBytes, 64u);
     EXPECT_EQ(accountant.GetCategories().size(), 2u);
+}
+
+TEST(FencedReleaseQueueTests, ReleaseIsGatedByFenceValueAndFrameLag)
+{
+    Threading::FencedReleaseQueue queue;
+    std::vector<int> released;
+    queue.Defer([&]() { released.push_back(1); }, 10, 2); // releaseFence = 12
+    queue.Defer([&]() { released.push_back(2); }, 11, 2); // releaseFence = 13
+
+    EXPECT_EQ(queue.Flush(11), 0u);
+    EXPECT_EQ(released.size(), 0u);
+    EXPECT_EQ(queue.GetStats().PendingCount, 2u);
+
+    EXPECT_EQ(queue.Flush(12), 1u);
+    EXPECT_EQ(released, (std::vector<int>{1}));
+    EXPECT_EQ(queue.Flush(13), 1u);
+    EXPECT_EQ(released, (std::vector<int>{1, 2}));
+    EXPECT_TRUE(queue.IsEmpty());
+    EXPECT_EQ(queue.GetStats().DeferredCount, 2u);
+    EXPECT_EQ(queue.GetStats().ReleasedCount, 2u);
+}
+
+TEST(FencedReleaseQueueTests, RetiredResourceSurvivesAcrossFrames)
+{
+    Threading::FencedReleaseQueue queue;
+    auto resource = std::make_shared<int>(42);
+    std::weak_ptr<int> observer = resource;
+    queue.Defer([resource = std::move(resource)]() mutable { resource.reset(); }, 100, 2);
+
+    EXPECT_EQ(queue.Flush(100), 0u);
+    EXPECT_FALSE(observer.expired());
+    EXPECT_EQ(queue.Flush(101), 0u);
+    EXPECT_FALSE(observer.expired());
+    EXPECT_EQ(queue.Flush(102), 1u);
+    EXPECT_TRUE(observer.expired());
+}
+
+TEST(FencedReleaseQueueTests, EarlyFenceCompletionFlushesImmediately)
+{
+    Threading::FencedReleaseQueue queue;
+    int count = 0;
+    queue.Defer([&]() { ++count; }, 5, 2);
+    EXPECT_EQ(queue.Flush([]() { return uint64_t{99}; }), 1u);
+    EXPECT_EQ(count, 1);
+    EXPECT_EQ(queue.GetStats().LastObservedFence, 99u);
+    EXPECT_EQ(queue.Flush(Threading::FencedReleaseQueue::CompletedFenceProvider{}), 0u);
+}
+
+TEST(FencedReleaseQueueTests, ShutdownAndExceptionPaths)
+{
+    Threading::FencedReleaseQueue queue;
+    queue.Defer({}, 1, 0); // empty action is ignored
+    EXPECT_TRUE(queue.IsEmpty());
+
+    std::vector<int> order;
+    queue.Defer([&]() { throw std::runtime_error("release failed"); }, 10, 1);
+    queue.Defer([&]() { order.push_back(2); }, 11, 1);
+    EXPECT_THROW(queue.Flush(12), std::runtime_error); // remaining items still release
+    EXPECT_EQ(order, (std::vector<int>{2}));
+
+    queue.Defer([&]() { order.push_back(3); }, 20, 8);
+    queue.Defer([&]() { order.push_back(4); }, 21, 8);
+    EXPECT_EQ(queue.FlushAll(), 2u);
+    EXPECT_EQ(order, (std::vector<int>{2, 3, 4}));
+
+    queue.Defer([&]() { order.push_back(5); }, 30, 8);
+    queue.Clear();
+    EXPECT_TRUE(queue.IsEmpty());
+    EXPECT_EQ(queue.FlushAll(), 0u);
+    EXPECT_EQ(order, (std::vector<int>{2, 3, 4}));
 }
 
 TEST(AssetManagerAsyncTests, LoadAsyncRunsOnSharedTaskGraph)
