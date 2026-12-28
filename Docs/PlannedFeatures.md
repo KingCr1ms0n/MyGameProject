@@ -12,7 +12,7 @@
 | 真正的 Terrain System | Missing | Implemented（高度场/splatmap/碰撞/序列化/GPU 分层混合已实证） | `OW-010` (N-02) | `Engine/World/Terrain/` |
 | Terrain Chunk + LOD | Missing | Implemented（四叉树 LOD、geomorph/边界缝合、chunk 流式、HLOD 合并与 GPU 接缝回归已实证） | `OW-011` (N-03) | `Engine/World/Terrain/Chunk/` |
 | 完整 Vegetation System | Missing | Planned | `OW-013` (N-04) | `Engine/World/Vegetation/` |
-| GPU Instancing 植被批处理 | Missing | Planned | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
+| GPU Instancing 植被批处理 | Missing | Partial（通用实例框架/批分组/每类型剔除/100k `ExecuteIndirect` 压测已实证；植被专用批处理待 `OW-013`） | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
 | Water System | Missing | Planned | `OW-014` (N-06) | `Engine/World/Water/` |
 | Spline 道路系统 | Missing | Planned | `OW-015` (N-07) | `Engine/World/Spline/` |
 | 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
@@ -49,7 +49,7 @@
 | N-02 | Terrain 高度场与材质分层 | **Implemented** | `OW-010` | `OW-008` 接口冻结 |
 | N-03 | Terrain Chunk + LOD | **Implemented** | `OW-011` | `OW-010` |
 | N-04 | Vegetation System | Planned | `OW-013` | `OW-010`、`OW-012` |
-| N-05 | GPU Instancing 泛化与植被批处理 | Planned | `OW-012` | `OW-008` |
+| N-05 | GPU Instancing 泛化与植被批处理 | **Implemented（通用框架）**；植被批处理待 `OW-013` | `OW-012` | `OW-008` |
 | N-06 | Water System | Planned | `OW-014` | `OW-010` |
 | N-07 | Spline 道路系统 | Planned | `OW-015` | `OW-010` |
 | N-08 | Character Controller | Planned | `OW-016` | `OW-010` |

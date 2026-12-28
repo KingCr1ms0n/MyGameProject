@@ -26,7 +26,7 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherRHID3D12` | STATIC | `Engine/RHI/D3D12/**` | `d3d12`、`dxgi`、`dxcompiler` | Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing |
 | `AetherRHI` | STATIC | `Engine/RHI/RHIContext.*`、`RHIFactory.*` | `AetherRHID3D12` | 后端工厂、`RHIContext` 帧编排、Copy 队列异步上传、延迟释放 |
 | `AetherApplication` | STATIC | `Engine/Application/**` | `AetherCore`、`AetherPlatform`、`AetherRHI` | 引擎生命周期、消息循环、Resize 协调 |
-| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Optimization |
+| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Instancing/Optimization |
 | `AetherResource` | STATIC | `Engine/Resource/**` | `AetherCore`、Assimp 5.4.3、DirectXTex sept2023 | `AssetId`/`AssetManager`、glTF 与 PNG 导入、依赖图、`.meta`、导入缓存、热重载、Streaming |
 | `AetherScene` | STATIC | `Engine/Scene/**` | `AetherCore` | Generational Slot Map `World`/`Entity`、8 类 Component、Transform 层级、JSON 序列化 |
 | `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield`、`TerrainChunk`/`TerrainQuadtree`/`TerrainChunkStreamer` |

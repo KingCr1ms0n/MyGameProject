@@ -247,6 +247,9 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/PostProcess/FullscreenPass.cpp
     Engine/Renderer/PostProcess/ModernPipeline.cpp
     Engine/Renderer/Culling/GpuCulling.cpp
+    Engine/Renderer/Instancing/InstanceBatchBuilder.cpp
+    Engine/Renderer/Instancing/InstanceBuffer.cpp
+    Engine/Renderer/Instancing/IndirectInstanceDrawer.cpp
     Engine/Renderer/Optimization/LargeScaleOptimizer.cpp
     Engine/Renderer/Optimization/GpuResourcePool.cpp
     Engine/Renderer/Optimization/MemoryBudgetManager.cpp
@@ -722,6 +725,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12CellStreamingTests.cpp
         Tests/UnitTests/Stage12TerrainTests.cpp
         Tests/UnitTests/Stage12TerrainChunkTests.cpp
+        Tests/UnitTests/Stage12InstancingTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -781,6 +785,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12RtxCacheTests.cpp
         Tests/IntegrationTests/Stage12TerrainRenderTests.cpp
         Tests/IntegrationTests/Stage12TerrainLodRenderTests.cpp
+        Tests/IntegrationTests/Stage12InstancingTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -830,6 +835,10 @@ if(AETHER_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/TerrainLodBlend.hlsl")
         set(TERRAIN_LOD_VS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLodBlendVS.cso")
         set(TERRAIN_LOD_PS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLodBlendPS.cso")
+        set(INSTANCING_STRESS_SHADER_SRC
+            "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/InstancingStress.hlsl")
+        set(INSTANCING_STRESS_VS_CSO "${CMAKE_BINARY_DIR}/Generated/InstancingStressVS.cso")
+        set(INSTANCING_STRESS_PS_CSO "${CMAKE_BINARY_DIR}/Generated/InstancingStressPS.cso")
         add_custom_command(
             OUTPUT "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
             COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_SHADER_SRC}"
@@ -844,10 +853,18 @@ if(AETHER_BUILD_TESTS)
             DEPENDS "${TERRAIN_LOD_SHADER_SRC}"
             COMMENT "Compiling terrain LOD seam test shaders with dxc"
         )
+        add_custom_command(
+            OUTPUT "${INSTANCING_STRESS_VS_CSO}" "${INSTANCING_STRESS_PS_CSO}"
+            COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${INSTANCING_STRESS_VS_CSO}" "${INSTANCING_STRESS_SHADER_SRC}"
+            COMMAND "${DXC_EXECUTABLE}" -T ps_6_0 -E PSMain -Fo "${INSTANCING_STRESS_PS_CSO}" "${INSTANCING_STRESS_SHADER_SRC}"
+            DEPENDS "${INSTANCING_STRESS_SHADER_SRC}"
+            COMMENT "Compiling instancing stress test shaders with dxc"
+        )
         add_custom_target(AetherTestShaders
             DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}"
                     "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
-                    "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_PS_CSO}")
+                    "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_PS_CSO}"
+                    "${INSTANCING_STRESS_VS_CSO}" "${INSTANCING_STRESS_PS_CSO}")
         add_dependencies(AetherIntegrationTests AetherTestShaders)
         target_compile_definitions(AetherIntegrationTests
             PRIVATE
@@ -857,6 +874,8 @@ if(AETHER_BUILD_TESTS)
                 AETHER_TERRAIN_BLEND_PS_PATH="${TERRAIN_BLEND_PS_CSO}"
                 AETHER_TERRAIN_LOD_VS_PATH="${TERRAIN_LOD_VS_CSO}"
                 AETHER_TERRAIN_LOD_PS_PATH="${TERRAIN_LOD_PS_CSO}"
+                AETHER_INSTANCING_STRESS_VS_PATH="${INSTANCING_STRESS_VS_CSO}"
+                AETHER_INSTANCING_STRESS_PS_PATH="${INSTANCING_STRESS_PS_CSO}"
         )
     endif()
 
