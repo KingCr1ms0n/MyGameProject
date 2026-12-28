@@ -468,6 +468,9 @@ add_library(AetherWorld STATIC
     Engine/World/WorldPartitionSerializer.cpp
     Engine/World/WorldStreamingController.cpp
     Engine/World/Terrain/TerrainHeightfield.cpp
+    Engine/World/Terrain/Chunk/TerrainChunk.cpp
+    Engine/World/Terrain/Chunk/TerrainQuadtree.cpp
+    Engine/World/Terrain/Chunk/TerrainChunkStreamer.cpp
 )
 
 target_include_directories(AetherWorld
@@ -718,6 +721,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12WorldPartitionTests.cpp
         Tests/UnitTests/Stage12CellStreamingTests.cpp
         Tests/UnitTests/Stage12TerrainTests.cpp
+        Tests/UnitTests/Stage12TerrainChunkTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -776,6 +780,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12AsyncUploadTests.cpp
         Tests/IntegrationTests/Stage12RtxCacheTests.cpp
         Tests/IntegrationTests/Stage12TerrainRenderTests.cpp
+        Tests/IntegrationTests/Stage12TerrainLodRenderTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -821,6 +826,10 @@ if(AETHER_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/TerrainLayerBlend.hlsl")
         set(TERRAIN_BLEND_VS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLayerBlendVS.cso")
         set(TERRAIN_BLEND_PS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLayerBlendPS.cso")
+        set(TERRAIN_LOD_SHADER_SRC
+            "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/TerrainLodBlend.hlsl")
+        set(TERRAIN_LOD_VS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLodBlendVS.cso")
+        set(TERRAIN_LOD_PS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLodBlendPS.cso")
         add_custom_command(
             OUTPUT "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
             COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_SHADER_SRC}"
@@ -828,9 +837,17 @@ if(AETHER_BUILD_TESTS)
             DEPENDS "${TERRAIN_BLEND_SHADER_SRC}"
             COMMENT "Compiling terrain layer blend test shaders with dxc"
         )
+        add_custom_command(
+            OUTPUT "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_PS_CSO}"
+            COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_SHADER_SRC}"
+            COMMAND "${DXC_EXECUTABLE}" -T ps_6_0 -E PSMain -Fo "${TERRAIN_LOD_PS_CSO}" "${TERRAIN_LOD_SHADER_SRC}"
+            DEPENDS "${TERRAIN_LOD_SHADER_SRC}"
+            COMMENT "Compiling terrain LOD seam test shaders with dxc"
+        )
         add_custom_target(AetherTestShaders
             DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}"
-                    "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}")
+                    "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
+                    "${TERRAIN_LOD_VS_CSO}" "${TERRAIN_LOD_PS_CSO}")
         add_dependencies(AetherIntegrationTests AetherTestShaders)
         target_compile_definitions(AetherIntegrationTests
             PRIVATE
@@ -838,6 +855,8 @@ if(AETHER_BUILD_TESTS)
                 AETHER_TEST_PS_PATH="${TEST_PS_CSO}"
                 AETHER_TERRAIN_BLEND_VS_PATH="${TERRAIN_BLEND_VS_CSO}"
                 AETHER_TERRAIN_BLEND_PS_PATH="${TERRAIN_BLEND_PS_CSO}"
+                AETHER_TERRAIN_LOD_VS_PATH="${TERRAIN_LOD_VS_CSO}"
+                AETHER_TERRAIN_LOD_PS_PATH="${TERRAIN_LOD_PS_CSO}"
         )
     endif()
 

@@ -29,7 +29,7 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Optimization |
 | `AetherResource` | STATIC | `Engine/Resource/**` | `AetherCore`、Assimp 5.4.3、DirectXTex sept2023 | `AssetId`/`AssetManager`、glTF 与 PNG 导入、依赖图、`.meta`、导入缓存、热重载、Streaming |
 | `AetherScene` | STATIC | `Engine/Scene/**` | `AetherCore` | Generational Slot Map `World`/`Entity`、8 类 Component、Transform 层级、JSON 序列化 |
-| `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield` |
+| `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield`、`TerrainChunk`/`TerrainQuadtree`/`TerrainChunkStreamer` |
 | `AetherAnimation` | STATIC | `Engine/Animation/**` | `AetherCore` | Skeleton/Clip/Controller、采样与混合、CPU 蒙皮 |
 | `AetherPhysics` | STATIC | `Engine/Physics/**` | Jolt 5.3.0 | 刚体、碰撞形状、传感器、事件、RayCast |
 | `AetherAudio` | STATIC | `Engine/Audio/**` | miniaudio | Listener、3D 空间音源、衰减与 cone |
@@ -48,4 +48,4 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 - `AetherResource` 不依赖 RHI/Renderer；GPU 资源由 `AetherRenderer` 创建。
 - `AetherScene` 只依赖 `AetherCore`，不持有 GPU 指针；`MeshAsset`/`MaterialAsset` 为稳定 `AssetId`。
 - `EditorState` 及其新增 CPU 交互类（`EditorCommandStack`/`AssetThumbnailCache`/`AssetOperations`）不含 ImGui/D3D12 依赖，单元测试可直接链接其源文件。
-- `AetherWorld`（`Engine/World/`）提供 Cell/Grid、Data Layer、HLOD、Origin Shifting、分块序列化与 `ITerrainQuery`/`TerrainHeightfield`；`Engine/World/Terrain/Chunk`、`Vegetation`、`Water`、`Spline` 尚未建立，规划见 `Docs/Audit/NextDevelopmentRoadmap.md` 与 `Docs/PlannedFeatures.md`。
+- `AetherWorld`（`Engine/World/`）提供 Cell/Grid、Data Layer、HLOD、Origin Shifting、分块序列化、`ITerrainQuery`/`TerrainHeightfield` 与 `Engine/World/Terrain/Chunk` 四叉树 LOD/边界缝合；`Vegetation`、`Water`、`Spline` 尚未建立，规划见 `Docs/Audit/NextDevelopmentRoadmap.md` 与 `Docs/PlannedFeatures.md`。

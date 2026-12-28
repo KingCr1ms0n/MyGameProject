@@ -9,14 +9,14 @@
 
 | 核查项 | 审计基线状态 | 当前状态 | 对应 Task ID | 目标模块 |
 |---|---|---|---|---|
-| 真正的 Terrain System | Missing | Implemented（高度场/splatmap/碰撞/序列化/GPU 分层混合已实证；Chunk+LOD 待 `OW-011`） | `OW-010` (N-02) | `Engine/World/Terrain/` |
-| Terrain Chunk + LOD | Missing | Planned | `OW-011` (N-03) | `Engine/World/Terrain/Chunk/` |
+| 真正的 Terrain System | Missing | Implemented（高度场/splatmap/碰撞/序列化/GPU 分层混合已实证） | `OW-010` (N-02) | `Engine/World/Terrain/` |
+| Terrain Chunk + LOD | Missing | Implemented（四叉树 LOD、geomorph/边界缝合、chunk 流式、HLOD 合并与 GPU 接缝回归已实证） | `OW-011` (N-03) | `Engine/World/Terrain/Chunk/` |
 | 完整 Vegetation System | Missing | Planned | `OW-013` (N-04) | `Engine/World/Vegetation/` |
 | GPU Instancing 植被批处理 | Missing | Planned | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
 | Water System | Missing | Planned | `OW-014` (N-06) | `Engine/World/Water/` |
 | Spline 道路系统 | Missing | Planned | `OW-015` (N-07) | `Engine/World/Spline/` |
 | 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
-| 真正的资源异步加载与安全卸载 | Partial | In Progress | `OW-004`/`OW-005`/`OW-006` 已 Implemented；`OW-009` Planned | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
+| 真正的资源异步加载与安全卸载 | Partial | Implemented（异步上传/延迟释放/依赖图/导入缓存/热重载与 Cell 流式产品链路已实证） | `OW-004`/`OW-005`/`OW-006`/`OW-009` | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
 | 完整角色控制器 | Missing | Planned | `OW-016` (N-08) | `Engine/Gameplay/Character/` |
 | Navigation Mesh 与寻路 | Missing | Planned | `OW-017` (N-09) | `Engine/Gameplay/Navigation/` |
 | NPC 行为系统 | Missing | Planned | `OW-018` (N-10) | `Engine/Gameplay/AI/` |
@@ -47,7 +47,7 @@
 |---|---|---|---|---|
 | N-01 | World Partition（Cell/Grid、Data Layer、HLOD、Origin Shifting） | **Implemented（核心）** | `OW-008` | `OW-004`/`OW-005` |
 | N-02 | Terrain 高度场与材质分层 | **Implemented** | `OW-010` | `OW-008` 接口冻结 |
-| N-03 | Terrain Chunk + LOD | Planned | `OW-011` | `OW-010` |
+| N-03 | Terrain Chunk + LOD | **Implemented** | `OW-011` | `OW-010` |
 | N-04 | Vegetation System | Planned | `OW-013` | `OW-010`、`OW-012` |
 | N-05 | GPU Instancing 泛化与植被批处理 | Planned | `OW-012` | `OW-008` |
 | N-06 | Water System | Planned | `OW-014` | `OW-010` |
@@ -58,6 +58,8 @@
 | N-11 | 编辑器环境编辑工具 | Planned | `OW-019`、`OW-025` | `OW-010`/`013`/`014`/`015` |
 | N-12 | 内容烘焙工具链（AssetCompiler / WorldBaker） | Planned | `OW-020` | `OW-006`、`OW-010` |
 | N-13 | 开放世界集成测试场景与新基准图 | Planned | `OW-024` | 全部系统 API 冻结 |
+
+> `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。
 
 ## 4. 其他明确 Planned 能力
 
