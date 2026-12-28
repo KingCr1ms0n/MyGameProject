@@ -350,9 +350,22 @@ bool ModernPipeline::InitializePasses()
             { hdrFormat }, 1, 2, linearSampler) ||
         !setupPass(PassIndex::PostFinal, "PostFinal",
             AETHER_POST_FINAL_SHADER_PATH, "PostFinalPS",
-            { m_context->GetSwapChain()->GetFormat() }, 1, 2, linearSampler))
+            { m_context->GetSwapChain()->GetFormat() }, 1, 2, linearSampler) ||
+        !setupPass(PassIndex::Water, "WaterCopy",
+            AETHER_WATER_SHADER_PATH, "WaterCopyPS",
+            { RHI::RHIFormat::R16G16B16A16_FLOAT }, 1, 1, linearSampler))
     {
         AETHER_LOG_ERROR("Renderer", "Failed to initialize Stage 7 fullscreen passes");
+        return false;
+    }
+
+    m_waterRenderer = std::make_unique<WaterRenderer>();
+    if (!m_waterRenderer->Initialize(*m_device, *m_compiler,
+            AETHER_WATER_SHADER_PATH,
+            RHI::RHIFormat::R16G16B16A16_FLOAT,
+            RHI::RHIFormat::D32_FLOAT))
+    {
+        AETHER_LOG_ERROR("Renderer", "Failed to initialize OW-014 water renderer");
         return false;
     }
 
@@ -414,10 +427,11 @@ bool ModernPipeline::EnsureSize(
     m_motionBlur.reset();
     m_depthOfField.reset();
     m_rayTracingOutput.reset();
+    m_water.reset();
 
     RHI::RHIDescriptorHeapDesc rtvDesc{};
     rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
-    rtvDesc.Capacity = 14;
+    rtvDesc.Capacity = 15;
     m_rtvHeap = m_device->CreateDescriptorHeap(rtvDesc);
     RHI::RHIDescriptorHeapDesc dsvDesc{};
     dsvDesc.Type = RHI::RHIDescriptorHeapType::DSV;
@@ -459,6 +473,8 @@ bool ModernPipeline::EnsureSize(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11Atmosphere"));
     m_lightShafts = m_device->CreateTexture(MakeColorDesc(
         width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "Stage11LightShafts"));
+    m_water = m_device->CreateTexture(MakeColorDesc(
+        width, height, RHI::RHIFormat::R16G16B16A16_FLOAT, "OW014Water"));
     for (uint32_t i = 0; i < 3; ++i)
     {
         RHI::RHITextureDesc desc = MakeColorDesc(
@@ -520,7 +536,8 @@ bool ModernPipeline::EnsureSize(
         m_rtvHeap->CreateRenderTargetView(*m_atmosphere, 10).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_motionBlur, 11).Valid &&
         m_rtvHeap->CreateRenderTargetView(*m_depthOfField, 12).Valid &&
-        m_rtvHeap->CreateRenderTargetView(*m_lightShafts, 13).Valid;
+        m_rtvHeap->CreateRenderTargetView(*m_lightShafts, 13).Valid &&
+        m_rtvHeap->CreateRenderTargetView(*m_water, 14).Valid;
     if (!allValid)
     {
         AETHER_LOG_ERROR("Renderer", "Failed to create Stage 7 render targets (",
@@ -549,6 +566,12 @@ void ModernPipeline::SetConfig(const Stage7Config& config)
     }
 }
 
+bool ModernPipeline::SubmitWaterMesh(const WaterSurfaceMesh& mesh)
+{
+    if (!m_waterRenderer || !m_waterRenderer->IsInitialized()) return false;
+    return m_waterRenderer->Upload(mesh);
+}
+
 void ModernPipeline::Shutdown()
 {
     m_graph.Clear();
@@ -575,6 +598,9 @@ void ModernPipeline::Shutdown()
     m_motionBlur.reset();
     m_depthOfField.reset();
     m_rayTracingOutput.reset();
+    m_water.reset();
+    if (m_waterRenderer) m_waterRenderer->Shutdown();
+    m_waterRenderer.reset();
     m_rtScene.reset();
     m_rtPipeline.reset();
     m_rtLibraryBytecode.clear();
@@ -1450,9 +1476,12 @@ void ModernPipeline::Render(
     const std::string atmosphereSource = atmosphere ? "Atmosphere" : rtSource;
     const RHI::RHITexture& atmosphereTexture =
         atmosphere ? *m_atmosphere : rtTexture;
-    const std::string colorSource = lightShafts ? "LightShafts" : atmosphereSource;
-    const RHI::RHITexture& colorTexture =
-        lightShafts ? *m_lightShafts : atmosphereTexture;
+    std::string colorSource = lightShafts ? "LightShafts" : atmosphereSource;
+    const RHI::RHITexture* colorTexturePtr =
+        lightShafts ? m_lightShafts.get() : &atmosphereTexture;
+    const bool water = m_config.WaterEnabled && m_waterRenderer &&
+        m_waterRenderer->IsInitialized() && m_waterRenderer->HasGeometry() &&
+        m_water != nullptr;
     const uint32_t prevHistoryIndex = m_historyIndex;
     const uint32_t currentHistoryIndex = 1u - prevHistoryIndex;
 
@@ -1490,6 +1519,10 @@ void ModernPipeline::Render(
     addResource("MotionBlur", *m_motionBlur, RHI::RHIResourceState::ShaderResource);
     addResource("DepthOfField", *m_depthOfField,
                 RHI::RHIResourceState::ShaderResource);
+    if (water)
+    {
+        addResource("Water", *m_water, RHI::RHIResourceState::ShaderResource);
+    }
     if (rayTracing)
     {
         RenderGraphResource resource;
@@ -1623,9 +1656,48 @@ void ModernPipeline::Render(
             });
     }
 
+    if (water)
+    {
+        WaterConstants wc{};
+        wc.ViewProjection = jitteredCamera.GetViewProjectionMatrix();
+        wc.CameraParams = { jitteredCamera.Position.X,
+                            jitteredCamera.Position.Y,
+                            jitteredCamera.Position.Z,
+                            m_config.WaterTimeSeconds };
+        wc.WaterParams = { m_config.WaterReflectionStrength,
+                           m_config.WaterRefractionStrength,
+                           m_config.WaterFoamEnabled ? 1.0f : 0.0f,
+                           m_config.WaterShallowDepth };
+        wc.ColorParams = { 0.16f, 0.52f, 0.55f, 0.85f };
+        wc.SunParams = { lightDirection.X, lightDirection.Y,
+                         lightDirection.Z, lightColor.W };
+        wc.ScreenParams = { static_cast<float>(m_width),
+                            static_cast<float>(m_height),
+                            1.0f,
+                            m_config.WaterUnderwaterTint ? 1.0f : 0.0f };
+        m_waterRenderer->SetConstants(frameIndex, wc);
+        addPass("Water", { colorSource, "Depth" }, { "Water" },
+            [this, postCB, frameIndex, colorTexturePtr](
+                RHI::RHICommandList& list)
+            {
+                auto& waterHeap = GetPassSRVHeap(frameIndex, PassIndex::Water);
+                CreateSRV(waterHeap, 0, *colorTexturePtr);
+                CreateSRV(waterHeap, 1, *m_depth);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(14));
+                m_passes[static_cast<uint32_t>(PassIndex::Water)].Draw(
+                    list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                    waterHeap, 0);
+                list.SetRenderTarget(m_rtvHeap->GetCPUHandle(14),
+                    m_depthDSVHeap->GetCPUHandle(0));
+                m_waterRenderer->Draw(list, frameIndex, waterHeap, 0);
+            });
+        colorSource = "Water";
+        colorTexturePtr = m_water.get();
+    }
+
     if (bloom)
     {
-        BindBloomSRVs(frameIndex, colorTexture);
+        BindBloomSRVs(frameIndex, *colorTexturePtr);
         addPass("BloomBright", { colorSource }, { "BloomA" },
             [this, postCB, frameIndex](RHI::RHICommandList& list)
             {
@@ -1657,7 +1729,7 @@ void ModernPipeline::Render(
     if (taa)
     {
         const std::string prevSource = prevHistoryIndex == 0 ? "History0" : "History1";
-        BindTAASRVs(frameIndex, prevHistoryIndex, colorTexture);
+        BindTAASRVs(frameIndex, prevHistoryIndex, *colorTexturePtr);
         std::vector<std::string> reads = { colorSource, prevSource, "Depth" };
         if (bloom) reads.push_back("BloomA");
         addPass("TAAResolve", std::move(reads), { taaSource },
@@ -1675,7 +1747,7 @@ void ModernPipeline::Render(
     // TAA keeps a sharp temporal history, while motion blur and DOF blur the
     // resolved frame before exposure/tone mapping in PostFinal.
     const RHI::RHITexture* lensSource = taa
-        ? m_history[currentHistoryIndex].get() : &colorTexture;
+        ? m_history[currentHistoryIndex].get() : colorTexturePtr;
     if (motionBlur)
     {
         BindMotionBlurSRVs(frameIndex, *lensSource);

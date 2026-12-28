@@ -13,7 +13,7 @@
 | Terrain Chunk + LOD | Missing | Implemented（四叉树 LOD、geomorph/边界缝合、chunk 流式、HLOD 合并与 GPU 接缝回归已实证） | `OW-011` (N-03) | `Engine/World/Terrain/Chunk/` |
 | 完整 Vegetation System | Missing | Implemented（生物群系/密度图/确定性散布/坡度高度排斥/LOD 交叉淡入/风动画/按 Cell 流式/碰撞交互开关，GPU 基准与三类扰动检出已实证） | `OW-013` (N-04) | `Engine/World/Vegetation/` |
 | GPU Instancing 植被批处理 | Missing | Implemented（通用实例框架 + 植被按 Cell 批分组与 `InstanceSource`/`GpuWindData` 输出；100k Draw Call 预算与 GPU 回归已实证） | `OW-012` (N-05)、`OW-013` | `Engine/Renderer/Instancing/`、`Engine/World/Vegetation/` |
-| Water System | Missing | Planned | `OW-014` (N-06) | `Engine/World/Water/` |
+| Water System | Missing | Implemented（Gerstner 波、岸线裁剪/泡沫、浅水深色、屏幕空间反射/折射、浮力与 PhysicsWorld 交互、按 Cell 流式水面、opt-in Water Pass 与 `WaterGolden.png` 回归） | `OW-014` (N-06) | `Engine/World/Water/`、`Engine/Renderer/Water/` |
 | Spline 道路系统 | Missing | Planned | `OW-015` (N-07) | `Engine/World/Spline/` |
 | 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
 | 真正的资源异步加载与安全卸载 | Partial | Implemented（异步上传/延迟释放/依赖图/导入缓存/热重载与 Cell 流式产品链路已实证） | `OW-004`/`OW-005`/`OW-006`/`OW-009` | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
@@ -50,7 +50,7 @@
 | N-03 | Terrain Chunk + LOD | **Implemented** | `OW-011` | `OW-010` |
 | N-04 | Vegetation System | **Implemented** | `OW-013` | `OW-010`、`OW-012` |
 | N-05 | GPU Instancing 泛化与植被批处理 | **Implemented** | `OW-012`、`OW-013` | `OW-008` |
-| N-06 | Water System | Planned | `OW-014` | `OW-010` |
+| N-06 | Water System | **Implemented** | `OW-014` | `OW-010` |
 | N-07 | Spline 道路系统 | Planned | `OW-015` | `OW-010` |
 | N-08 | Character Controller | Planned | `OW-016` | `OW-010` |
 | N-09 | Navigation Mesh 与寻路 | Planned | `OW-017` | `OW-010`、`OW-015` |
@@ -59,7 +59,7 @@
 | N-12 | 内容烘焙工具链（AssetCompiler / WorldBaker） | Planned | `OW-020` | `OW-006`、`OW-010` |
 | N-13 | 开放世界集成测试场景与新基准图 | Planned | `OW-024` | 全部系统 API 冻结 |
 
-> `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。`OW-013` 已新增独立 `vegetation` 机位与 `Tests/Baselines/VegetationGolden.png`（`Stage12VegetationRender` 覆盖基线容差与关闭风/降低密度/关闭交叉淡入三类扰动检出）。
+> `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。`OW-013` 已新增独立 `vegetation` 机位与 `Tests/Baselines/VegetationGolden.png`（`Stage12VegetationRender` 覆盖基线容差与关闭风/降低密度/关闭交叉淡入三类扰动检出）。`OW-014` 新增独立 `water` 机位与 `Tests/Baselines/WaterGolden.png`（`Stage12WaterRender` 覆盖基线容差与关闭反射/关闭折射/关闭泡沫/波浪时间偏移四类扰动检出）；水面 Pass 默认 `WaterEnabled=false`，保持既有 9 张固定场景基准图不回归。
 
 ## 4. 其他明确 Planned 能力
 

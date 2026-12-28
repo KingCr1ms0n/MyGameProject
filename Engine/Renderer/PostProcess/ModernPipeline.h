@@ -17,6 +17,7 @@
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/RenderItem.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Water/WaterRenderer.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
 #include "RHI/RHIDevice.h"
@@ -110,6 +111,16 @@ struct Stage7Config
     bool GpuDrivenRenderingEnabled = false;
     float GpuCullingMaxDistance = 150.0f;
     float GpuCullingScreenSizeThreshold = 0.0f;
+    // Stage 12 OW-014: water surface pass (opt-in; off preserves all Stage 11 goldens).
+    bool WaterEnabled = false;
+    float WaterLevel = 0.0f;
+    float WaterReflectionStrength = 0.6f;
+    float WaterRefractionStrength = 0.55f;
+    float WaterFoamWidth = 1.5f;
+    float WaterShallowDepth = 2.5f;
+    float WaterTimeSeconds = 0.0f;
+    bool WaterFoamEnabled = true;
+    bool WaterUnderwaterTint = true;
 };
 
 // PostConstants layout shared with PostCommon.hlsl (464 bytes).
@@ -222,6 +233,11 @@ public:
     {
         return m_rtCacheStats;
     }
+
+    // OW-014: submit Cell-streamed water surface mesh to the GPU water pass.
+    bool SubmitWaterMesh(const WaterSurfaceMesh& mesh);
+    WaterRenderer* GetWaterRenderer() noexcept { return m_waterRenderer.get(); }
+    const WaterRenderer* GetWaterRenderer() const noexcept { return m_waterRenderer.get(); }
     // Public for integrator / regression tests; only called from Render in
     // normal operation. Transforms no longer force a full BLAS rebuild.
     bool UpdateRayTracingScene(const std::vector<RenderItem>& items);
@@ -242,6 +258,7 @@ private:
         MotionBlur,
         DepthOfField,
         PostFinal,
+        Water,
         Count
     };
     static constexpr uint32_t kPassCount = static_cast<uint32_t>(PassIndex::Count);
@@ -320,6 +337,8 @@ private:
     std::unique_ptr<RHI::RHITexture> m_motionBlur;
     std::unique_ptr<RHI::RHITexture> m_depthOfField;
     std::unique_ptr<RHI::RHITexture> m_rayTracingOutput;
+    std::unique_ptr<RHI::RHITexture> m_water;
+    std::unique_ptr<WaterRenderer> m_waterRenderer;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_rtvHeap;
 
     // Stage 11 DXR ray tracing state (null when hardware DXR is unavailable).

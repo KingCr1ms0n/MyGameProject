@@ -26,10 +26,10 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherRHID3D12` | STATIC | `Engine/RHI/D3D12/**` | `d3d12`、`dxgi`、`dxcompiler` | Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing |
 | `AetherRHI` | STATIC | `Engine/RHI/RHIContext.*`、`RHIFactory.*` | `AetherRHID3D12` | 后端工厂、`RHIContext` 帧编排、Copy 队列异步上传、延迟释放 |
 | `AetherApplication` | STATIC | `Engine/Application/**` | `AetherCore`、`AetherPlatform`、`AetherRHI` | 引擎生命周期、消息循环、Resize 协调 |
-| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Instancing/Optimization |
+| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Instancing/Optimization/Water |
 | `AetherResource` | STATIC | `Engine/Resource/**` | `AetherCore`、Assimp 5.4.3、DirectXTex sept2023 | `AssetId`/`AssetManager`、glTF 与 PNG 导入、依赖图、`.meta`、导入缓存、热重载、Streaming |
 | `AetherScene` | STATIC | `Engine/Scene/**` | `AetherCore` | Generational Slot Map `World`/`Entity`、8 类 Component、Transform 层级、JSON 序列化 |
-| `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield`、`TerrainChunk`/`TerrainQuadtree`/`TerrainChunkStreamer`、`VegetationDensityMap`/`VegetationScatter`/`VegetationSystem` |
+| `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield`、`TerrainChunk`/`TerrainQuadtree`/`TerrainChunkStreamer`、`VegetationDensityMap`/`VegetationScatter`/`VegetationSystem`、`WaterWaves`/`WaterShoreline`/`WaterBuoyancy`/`WaterSystem` |
 | `AetherAnimation` | STATIC | `Engine/Animation/**` | `AetherCore` | Skeleton/Clip/Controller、采样与混合、CPU 蒙皮 |
 | `AetherPhysics` | STATIC | `Engine/Physics/**` | Jolt 5.3.0 | 刚体、碰撞形状、传感器、事件、RayCast |
 | `AetherAudio` | STATIC | `Engine/Audio/**` | miniaudio | Listener、3D 空间音源、衰减与 cone |
@@ -48,4 +48,4 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 - `AetherResource` 不依赖 RHI/Renderer；GPU 资源由 `AetherRenderer` 创建。
 - `AetherScene` 只依赖 `AetherCore`，不持有 GPU 指针；`MeshAsset`/`MaterialAsset` 为稳定 `AssetId`。
 - `EditorState` 及其新增 CPU 交互类（`EditorCommandStack`/`AssetThumbnailCache`/`AssetOperations`）不含 ImGui/D3D12 依赖，单元测试可直接链接其源文件。
-- `AetherWorld`（`Engine/World/`）提供 Cell/Grid、Data Layer、HLOD、Origin Shifting、分块序列化、`ITerrainQuery`/`TerrainHeightfield`、`Engine/World/Terrain/Chunk` 四叉树 LOD/边界缝合与 `Engine/World/Vegetation` 植被系统；`Water`、`Spline` 尚未建立，规划见 `Docs/Audit/NextDevelopmentRoadmap.md` 与 `Docs/PlannedFeatures.md`。
+- `AetherWorld`（`Engine/World/`）提供 Cell/Grid、Data Layer、HLOD、Origin Shifting、分块序列化、`ITerrainQuery`/`TerrainHeightfield`、`Engine/World/Terrain/Chunk` 四叉树 LOD/边界缝合、`Engine/World/Vegetation` 植被系统与 `Engine/World/Water` 水体系统；`Spline` 尚未建立，规划见 `Docs/Audit/NextDevelopmentRoadmap.md` 与 `Docs/PlannedFeatures.md`。
