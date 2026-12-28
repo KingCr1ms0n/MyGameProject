@@ -445,6 +445,7 @@ private:
             outMax = mesh->GetLocalMax();
             return true;
         };
+        callbacks.OwnerWindowHandle = static_cast<void*>(GetWindow().GetHandle());
 
         m_ui = std::make_unique<Aether::Editor::EditorUI>(
             m_editorState, m_world, m_assets, m_sceneRenderer, m_camera,

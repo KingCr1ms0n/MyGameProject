@@ -59,6 +59,7 @@ target_include_directories(AetherCore
 add_library(AetherPlatform STATIC
     Engine/Platform/Windows/Win32Window.cpp
     Engine/Platform/Windows/Input/WindowsInput.cpp
+    Engine/Platform/Windows/FileDialog/Win32FileDialog.cpp
 )
 
 target_include_directories(AetherPlatform
@@ -541,6 +542,9 @@ target_link_libraries(AetherGameFramework
 # -----------------------------------------------------------------------------
 add_library(AetherEditorUI STATIC
     Editor/UI/EditorState.cpp
+    Editor/UI/EditorCommandStack.cpp
+    Editor/UI/AssetThumbnailCache.cpp
+    Editor/UI/AssetOperations.cpp
     Editor/UI/ImGuiRenderer.cpp
     Editor/UI/EditorUI.cpp
 )
@@ -685,6 +689,9 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12CoreTests.cpp
         Tests/UnitTests/Stage12AssetPipelineTests.cpp
         Editor/UI/EditorState.cpp
+        Editor/UI/EditorCommandStack.cpp
+        Editor/UI/AssetThumbnailCache.cpp
+        Editor/UI/AssetOperations.cpp
     )
 
     target_include_directories(AetherUnitTests

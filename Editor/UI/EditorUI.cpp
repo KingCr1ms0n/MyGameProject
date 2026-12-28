@@ -4,8 +4,10 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 #include "Core/Logging/Log.h"
 #include "Core/Math/MathUtils.h"
@@ -207,6 +209,19 @@ void EditorUI::Draw(float deltaTime, float fps)
     const float menuHeight = ImGui::GetFrameHeight() * s;
     const ViewportRect vp = GetViewportRect();
 
+    if (io.KeyCtrl)
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_Z))
+        {
+            if (io.KeyShift) m_commands.Redo();
+            else m_commands.Undo();
+        }
+        else if (ImGui::IsKeyPressed(ImGuiKey_Y))
+        {
+            m_commands.Redo();
+        }
+    }
+
     if (ImGui::BeginMainMenuBar())
     {
         if (ImGui::BeginMenu("File"))
@@ -225,20 +240,52 @@ void EditorUI::Draw(float deltaTime, float fps)
             if (ImGui::MenuItem("Save Scene As..."))
             {
                 m_saveAsPath = m_state.ScenePath;
-                m_showSaveAs = true;
+                if (m_callbacks.OwnerWindowHandle)
+                {
+                    const auto chosen = Platform::Win32FileDialog::SaveFile(
+                        m_callbacks.OwnerWindowHandle, "Save Scene As",
+                        { { "Aether Scene", "*.scene.json" } },
+                        m_saveAsPath, m_contentRoot);
+                    if (chosen && m_callbacks.SaveScene && m_callbacks.SaveScene(*chosen))
+                    {
+                        m_state.ScenePath = chosen->generic_string();
+                    }
+                }
+                else
+                {
+                    m_showSaveAs = true;
+                }
             }
             if (ImGui::MenuItem("Load Scene..."))
             {
-                m_state.ScenePath = (m_contentRoot / "Scenes/ManorEstate.scene.json").string();
-                if (m_callbacks.LoadScene)
+                if (m_callbacks.OwnerWindowHandle)
                 {
-                    m_callbacks.LoadScene(m_state.ScenePath);
+                    const auto chosen = Platform::Win32FileDialog::OpenFile(
+                        m_callbacks.OwnerWindowHandle, "Load Scene",
+                        { { "Aether Scene", "*.scene.json" } }, m_contentRoot);
+                    if (chosen && m_callbacks.LoadScene)
+                    {
+                        m_callbacks.LoadScene(*chosen);
+                    }
+                }
+                else if (m_callbacks.LoadScene)
+                {
+                    m_callbacks.LoadScene(m_contentRoot / "Scenes/ManorEstate.scene.json");
                 }
             }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Edit"))
         {
+            if (ImGui::MenuItem("Undo", "Ctrl+Z", nullptr, m_commands.CanUndo()))
+            {
+                m_commands.Undo();
+            }
+            if (ImGui::MenuItem("Redo", "Ctrl+Y", nullptr, m_commands.CanRedo()))
+            {
+                m_commands.Redo();
+            }
+            ImGui::Separator();
             if (ImGui::MenuItem(m_state.Playing ? "Stop Play" : "Play"))
             {
                 m_state.Playing = !m_state.Playing;
@@ -273,6 +320,14 @@ void EditorUI::Draw(float deltaTime, float fps)
     {
         m_state.Playing = !m_state.Playing;
     }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!m_commands.CanUndo());
+    if (ImGui::Button("Undo", ImVec2(52.0f, 0.0f))) m_commands.Undo();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!m_commands.CanRedo());
+    if (ImGui::Button("Redo", ImVec2(52.0f, 0.0f))) m_commands.Redo();
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Trans", ImVec2(56.0f, 0.0f))) m_state.Mode = GizmoMode::Translate;
     ImGui::SameLine();
@@ -368,17 +423,21 @@ void EditorUI::DrawHierarchy()
     ImGui::Begin("Scene Hierarchy", nullptr,
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
 
+    Scene::EntityId createdId = Scene::EntityId::Invalid();
     if (ImGui::Button("+ Empty Entity", ImVec2(-1.0f, 0.0f)))
     {
-        const Scene::Entity created = EditorState::CreateEntity(m_world, "New Entity");
-        m_state.Selected = created.GetId();
+        m_commands.Execute(std::make_unique<CreateEntityCommand>(
+            m_world, "New Entity", Resource::AssetId{}, &createdId, m_entityIdSlot));
     }
     if (ImGui::Button("+ Cube", ImVec2(-1.0f, 0.0f)))
     {
-        const Scene::Entity created = EditorState::CreateEntity(
+        m_commands.Execute(std::make_unique<CreateEntityCommand>(
             m_world, "New Cube",
-            Renderer::SceneRenderer::BuiltinMeshId("cube"));
-        m_state.Selected = created.GetId();
+            Renderer::SceneRenderer::BuiltinMeshId("cube"), &createdId, m_entityIdSlot));
+    }
+    if (createdId.IsValid())
+    {
+        m_state.Selected = createdId;
     }
     ImGui::Separator();
 
@@ -402,8 +461,20 @@ void EditorUI::DrawHierarchy()
     }
     if (deleteRequested && m_state.Selected.IsValid())
     {
-        EditorState::DeleteEntity(m_world, m_state.Selected);
+        m_commands.Execute(std::make_unique<DeleteEntityCommand>(
+            m_world, m_state.Selected, m_entityIdSlot));
         m_state.Selected = Scene::EntityId::Invalid();
+    }
+    if (ImGui::BeginDragDropTarget())
+    {
+        if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(
+                std::string(kAssetDragPayloadType).c_str()))
+        {
+            std::string relativePath(
+                static_cast<const char*>(payload->Data), payload->DataSize);
+            HandleAssetDrop(relativePath);
+        }
+        ImGui::EndDragDropTarget();
     }
     ImGui::End();
 }
@@ -430,9 +501,15 @@ void EditorUI::DrawInspector()
     char nameBuffer[256]{};
     const std::string& currentName = m_world.GetEntityName(m_state.Selected);
     std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", currentName.c_str());
-    if (ImGui::InputText("Name", nameBuffer, sizeof(nameBuffer)))
+    if (ImGui::InputText("Name", nameBuffer, sizeof(nameBuffer),
+            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll))
     {
-        m_world.SetEntityName(m_state.Selected, nameBuffer);
+        const std::string nextName(nameBuffer);
+        if (nextName != currentName)
+        {
+            m_commands.Execute(std::make_unique<SetEntityNameCommand>(
+                m_world, m_state.Selected, currentName, nextName, m_entityIdSlot));
+        }
     }
     ImGui::TextDisabled("ID: %u (gen %u)",
         m_state.Selected.GetIndex(), m_state.Selected.GetGeneration());
@@ -453,21 +530,66 @@ void EditorUI::DrawInspector()
             }
             else
             {
-                ImGui::InputFloat3("Position", &transform->Position.X, "%.3f");
+                auto captureBefore = [&]()
+                {
+                    if (!m_editTransformBeforeValid)
+                    {
+                        m_editTransformBefore = {
+                            transform->Position, transform->Rotation, transform->Scale };
+                        m_editTransformBeforeValid = true;
+                    }
+                };
+                if (ImGui::InputFloat3("Position", &transform->Position.X, "%.3f"))
+                {
+                    captureBefore();
+                }
+                if (ImGui::IsItemActivated()) captureBefore();
                 Math::Vector3 degrees = Math::Vector3(
                     Math::RadiansToDegrees(transform->Rotation.X),
                     Math::RadiansToDegrees(transform->Rotation.Y),
                     Math::RadiansToDegrees(transform->Rotation.Z));
                 if (ImGui::InputFloat3("Rotation (deg)", &degrees.X, "%.1f"))
                 {
+                    captureBefore();
                     transform->Rotation = Math::Vector3(
                         Math::DegreesToRadians(degrees.X),
                         Math::DegreesToRadians(degrees.Y),
                         Math::DegreesToRadians(degrees.Z));
                 }
-                ImGui::InputFloat3("Scale", &transform->Scale.X, "%.3f");
+                if (ImGui::IsItemActivated()) captureBefore();
+                if (ImGui::InputFloat3("Scale", &transform->Scale.X, "%.3f"))
+                {
+                    captureBefore();
+                }
+                if (ImGui::IsItemActivated()) captureBefore();
                 transform->RefreshLocal();
                 transform->MarkDirty();
+                const EntityTransformSnapshot current = {
+                    transform->Position, transform->Rotation, transform->Scale };
+                if (m_editTransformBeforeValid &&
+                    (current.Position.X != m_editTransformBefore.Position.X ||
+                     current.Position.Y != m_editTransformBefore.Position.Y ||
+                     current.Position.Z != m_editTransformBefore.Position.Z ||
+                     current.Rotation.X != m_editTransformBefore.Rotation.X ||
+                     current.Rotation.Y != m_editTransformBefore.Rotation.Y ||
+                     current.Rotation.Z != m_editTransformBefore.Rotation.Z ||
+                     current.Scale.X != m_editTransformBefore.Scale.X ||
+                     current.Scale.Y != m_editTransformBefore.Scale.Y ||
+                     current.Scale.Z != m_editTransformBefore.Scale.Z))
+                {
+                    transform->Position = m_editTransformBefore.Position;
+                    transform->Rotation = m_editTransformBefore.Rotation;
+                    transform->Scale = m_editTransformBefore.Scale;
+                    m_commands.Execute(std::make_unique<SetTransformCommand>(
+                        m_world, m_state.Selected, m_editTransformBefore, current,
+                        m_entityIdSlot));
+                    m_editTransformBeforeValid = false;
+                }
+                if (m_editTransformBeforeValid &&
+                    !ImGui::IsItemActive() && !ImGui::IsAnyItemActive())
+                {
+                    m_editTransformBeforeValid = false;
+                }
             }
         }
     }
@@ -600,6 +722,70 @@ void EditorUI::DrawMaterialSection(Resource::AssetId materialAsset)
     }
 }
 
+ImTextureRef EditorUI::GetThumbnailTexture(const std::filesystem::path& path)
+{
+    const std::string key = path.generic_string();
+    const auto it = m_gpuThumbnails.find(key);
+    if (it != m_gpuThumbnails.end())
+    {
+        return it->second ? it->second->GetTexRef() : ImTextureRef{};
+    }
+    const AssetThumbnail* thumbnail = m_thumbnails.GetOrGenerate(path);
+    if (!thumbnail || !thumbnail->Valid())
+    {
+        return ImTextureRef{};
+    }
+    auto* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32,
+        static_cast<int>(thumbnail->Width), static_cast<int>(thumbnail->Height));
+    std::memcpy(tex->GetPixels(), thumbnail->Pixels.data(), thumbnail->Pixels.size());
+    tex->SetStatus(ImTextureStatus_WantCreate);
+    ImGui::GetPlatformIO().Textures.push_back(tex);
+    m_gpuThumbnails.emplace(key, tex);
+    return tex->GetTexRef();
+}
+
+bool EditorUI::HandleAssetDrop(std::string_view relativePath)
+{
+    const auto resolved = ResolveAssetPath(m_contentRoot, relativePath);
+    if (!resolved)
+    {
+        AETHER_LOG_ERROR("EditorUI", "Rejected unsafe asset path: ", relativePath);
+        return false;
+    }
+    const AssetKind kind = ClassifyAsset(*resolved);
+    if (kind == AssetKind::Scene)
+    {
+        return m_callbacks.LoadScene && m_callbacks.LoadScene(*resolved);
+    }
+    if (kind == AssetKind::Prefab)
+    {
+        PrefabData prefab;
+        if (!LoadPrefab(*resolved, prefab))
+        {
+            AETHER_LOG_ERROR("EditorUI", "Failed to load prefab: ", resolved->string());
+            return false;
+        }
+        std::vector<Scene::EntityId> spawned;
+        const bool ok = InstantiatePrefab(prefab, m_world, &spawned);
+        if (ok && m_callbacks.RebuildSystems) m_callbacks.RebuildSystems();
+        if (!spawned.empty()) m_state.Selected = spawned.front();
+        return ok;
+    }
+    if (kind == AssetKind::Model)
+    {
+        std::string error;
+        if (m_sceneRenderer.ImportGltfScene(resolved->generic_string(), m_world, error))
+        {
+            if (m_callbacks.RebuildSystems) m_callbacks.RebuildSystems();
+            return true;
+        }
+        AETHER_LOG_ERROR("EditorUI", "Failed to import glTF: ", error);
+        return false;
+    }
+    return false;
+}
+
 void EditorUI::DrawAssetBrowser()
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -614,46 +800,154 @@ void EditorUI::DrawAssetBrowser()
     {
         m_assetEntries = EditorState::EnumerateAssets(m_contentRoot);
         m_assetsDirty = false;
+        m_thumbnails.Clear();
     }
-    if (ImGui::BeginChild("AssetList", ImVec2(0, -58.0f), ImGuiChildFlags_Border))
+    if (ImGui::BeginChild("AssetList", ImVec2(0, -64.0f), ImGuiChildFlags_Border))
     {
         for (const auto& entry : m_assetEntries)
         {
             const bool selected = (m_selectedAsset == entry.RelativePath);
+            const std::string id = "##asset_" + entry.RelativePath;
+            const auto fullPath = ResolveAssetPath(m_contentRoot, entry.RelativePath);
+            if (fullPath)
+            {
+                const ImTextureRef tex = GetThumbnailTexture(*fullPath);
+                ImGui::ImageButton(id.c_str(), tex, ImVec2(28.0f, 28.0f));
+                ImGui::SameLine();
+            }
             if (ImGui::Selectable(entry.RelativePath.c_str(), selected))
             {
                 m_selectedAsset = entry.RelativePath;
+            }
+            if (ImGui::BeginDragDropSource())
+            {
+                const std::string payload = MakeAssetDragPayload(entry.RelativePath);
+                ImGui::SetDragDropPayload(
+                    std::string(kAssetDragPayloadType).c_str(),
+                    payload.data(), payload.size());
+                ImGui::TextUnformatted(entry.RelativePath.c_str());
+                ImGui::EndDragDropSource();
             }
         }
     }
     ImGui::EndChild();
     if (!m_selectedAsset.empty())
     {
-        if (ImGui::Button("Import", ImVec2(72.0f, 0.0f)))
+        const auto fullPath = ResolveAssetPath(m_contentRoot, m_selectedAsset);
+        if (fullPath)
         {
-            std::string error;
-            if (m_selectedAsset.find(".scene.json") != std::string::npos)
+            ImGui::TextDisabled("%s", AssetKindName(ClassifyAsset(*fullPath)));
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("Import", ImVec2(58.0f, 0.0f)))
+        {
+            HandleAssetDrop(m_selectedAsset);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Rename", ImVec2(62.0f, 0.0f)))
+        {
+            std::snprintf(m_renameBuffer, sizeof(m_renameBuffer), "%s",
+                std::filesystem::path(m_selectedAsset).stem().string().c_str());
+            m_showRename = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Delete", ImVec2(58.0f, 0.0f)))
+        {
+            m_showDeleteConfirm = true;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Prefab", ImVec2(58.0f, 0.0f)))
+        {
+            std::snprintf(m_prefabNameBuffer, sizeof(m_prefabNameBuffer), "NewPrefab");
+            m_showPrefabName = true;
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("%zu", m_assetEntries.size());
+    }
+
+    if (m_showRename)
+    {
+        ImGui::OpenPopup("Rename Asset");
+        m_showRename = false;
+    }
+    if (ImGui::BeginPopupModal("Rename Asset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::InputText("New Name", m_renameBuffer, sizeof(m_renameBuffer));
+        if (ImGui::Button("OK", ImVec2(100.0f, 0.0f)))
+        {
+            const auto fullPath = ResolveAssetPath(m_contentRoot, m_selectedAsset);
+            std::filesystem::path renamed;
+            if (fullPath && RenameAsset(*fullPath, m_renameBuffer, renamed))
             {
-                if (m_callbacks.LoadScene && !m_callbacks.LoadScene(m_contentRoot / m_selectedAsset))
-                {
-                    AETHER_LOG_ERROR("EditorUI", "Failed to load scene: ", error);
-                }
+                m_selectedAsset = std::filesystem::relative(renamed, m_contentRoot).generic_string();
+                m_thumbnails.Invalidate(*fullPath);
+                m_assetsDirty = true;
+                ImGui::CloseCurrentPopup();
             }
-            else if (m_selectedAsset.find(".gltf") != std::string::npos ||
-                     m_selectedAsset.find(".glb") != std::string::npos)
+            else
             {
-                if (m_sceneRenderer.ImportGltfScene(m_selectedAsset, m_world, error))
-                {
-                    if (m_callbacks.RebuildSystems) m_callbacks.RebuildSystems();
-                }
-                else
-                {
-                    AETHER_LOG_ERROR("EditorUI", "Failed to import glTF: ", error);
-                }
+                AETHER_LOG_ERROR("EditorUI", "Rename failed: ", m_renameBuffer);
             }
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("%zu assets", m_assetEntries.size());
+        if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    if (m_showDeleteConfirm)
+    {
+        ImGui::OpenPopup("Delete Asset");
+        m_showDeleteConfirm = false;
+    }
+    if (ImGui::BeginPopupModal("Delete Asset", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::Text("Delete '%s'?", m_selectedAsset.c_str());
+        if (ImGui::Button("Delete", ImVec2(100.0f, 0.0f)))
+        {
+            const auto fullPath = ResolveAssetPath(m_contentRoot, m_selectedAsset);
+            if (fullPath && DeleteAsset(*fullPath))
+            {
+                m_thumbnails.Invalidate(*fullPath);
+                m_selectedAsset.clear();
+                m_assetsDirty = true;
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    if (m_showPrefabName)
+    {
+        ImGui::OpenPopup("Create Prefab");
+        m_showPrefabName = false;
+    }
+    if (ImGui::BeginPopupModal("Create Prefab", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::InputText("Prefab Name", m_prefabNameBuffer, sizeof(m_prefabNameBuffer));
+        if (ImGui::Button("Create", ImVec2(100.0f, 0.0f)))
+        {
+            PrefabData prefab;
+            if (m_state.Selected.IsValid() &&
+                CaptureEntityAsPrefab(m_world, m_state.Selected, m_prefabNameBuffer, prefab))
+            {
+                const auto path = ResolveAssetPath(m_contentRoot,
+                    std::string("Prefabs/") + m_prefabNameBuffer + ".prefab.json");
+                if (path && SavePrefab(prefab, *path))
+                {
+                    m_assetsDirty = true;
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            else
+            {
+                AETHER_LOG_ERROR("EditorUI", "Select an entity before creating a prefab");
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
     ImGui::End();
 }
@@ -768,6 +1062,54 @@ void EditorUI::DrawPerformance(const ViewportRect& viewport)
     ImGui::End();
 }
 
+void EditorUI::DrawViewportGrid(const ViewportRect& viewport, ImDrawList* drawList)
+{
+    constexpr float kExtent = 20.0f;
+    constexpr float kStep = 2.0f;
+    auto project = [&](const Math::Vector3& world, ImVec2& out) -> bool
+    {
+        const Math::Vector3 s = EditorState::ProjectToScreen(
+            world, m_camera, viewport.Width(), viewport.Height());
+        if (s.Z < -1.0f || s.Z > 1.0f) return false;
+        out = ImVec2(viewport.MinX + s.X, viewport.MinY + s.Y);
+        return true;
+    };
+    for (float i = -kExtent; i <= kExtent; i += kStep)
+    {
+        const ImU32 color = (i == 0.0f)
+            ? IM_COL32(120, 120, 130, 120)
+            : IM_COL32(70, 70, 80, 90);
+        ImVec2 a, b;
+        if (project({ i, 0.0f, -kExtent }, a) && project({ i, 0.0f, kExtent }, b))
+        {
+            drawList->AddLine(a, b, color, 1.0f);
+        }
+        if (project({ -kExtent, 0.0f, i }, a) && project({ kExtent, 0.0f, i }, b))
+        {
+            drawList->AddLine(a, b, color, 1.0f);
+        }
+    }
+    ImVec2 origin, axisEnd;
+    if (project(Math::Vector3::Zero(), origin))
+    {
+        struct Axis { Math::Vector3 Dir; ImU32 Color; const char* Label; };
+        constexpr Axis kAxes[] = {
+            { { 4.0f, 0.0f, 0.0f }, IM_COL32(235, 80, 80, 255), "X" },
+            { { 0.0f, 4.0f, 0.0f }, IM_COL32(90, 220, 110, 255), "Y" },
+            { { 0.0f, 0.0f, 4.0f }, IM_COL32(90, 150, 245, 255), "Z" }
+        };
+        for (const auto& axis : kAxes)
+        {
+            if (project(axis.Dir, axisEnd))
+            {
+                drawList->AddLine(origin, axisEnd, axis.Color, 2.0f);
+                drawList->AddText(ImVec2(axisEnd.x + 4.0f, axisEnd.y - 8.0f),
+                    axis.Color, axis.Label);
+            }
+        }
+    }
+}
+
 void EditorUI::DrawViewportGizmo(const ViewportRect& viewport)
 {
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
@@ -775,6 +1117,8 @@ void EditorUI::DrawViewportGizmo(const ViewportRect& viewport)
     {
         return;
     }
+
+    DrawViewportGrid(viewport, drawList);
 
     if (m_state.Selected.IsValid() && m_world.IsAlive(m_state.Selected))
     {

@@ -3,13 +3,22 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "Editor/UI/AssetOperations.h"
+#include "Editor/UI/AssetThumbnailCache.h"
+#include "Editor/UI/EditorCommandStack.h"
 #include "Editor/UI/EditorState.h"
+#include "Platform/Windows/FileDialog/Win32FileDialog.h"
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/SceneRenderer.h"
 #include "Resource/Asset/AssetManager.h"
 #include "Scene/World.h"
+
+struct ImDrawList;
+struct ImTextureData;
+struct ImTextureRef;
 
 namespace Aether::Editor
 {
@@ -27,6 +36,7 @@ public:
         std::function<bool(const std::filesystem::path&)> SaveScene;
         std::function<void()> RebuildSystems;
         EditorState::BoundsLookup GetBounds;
+        void* OwnerWindowHandle = nullptr;
     };
 
     EditorUI(
@@ -49,6 +59,13 @@ public:
 
     bool IsMouseOverViewport() const noexcept;
 
+    // Handles a dropped asset path from the Asset Browser or OS drag/drop.
+    // Returns true when the asset was imported, instantiated or opened.
+    bool HandleAssetDrop(std::string_view relativePath);
+
+    EditorCommandStack& GetCommandStack() noexcept { return m_commands; }
+    AssetThumbnailCache& GetThumbnailCache() noexcept { return m_thumbnails; }
+
 private:
     struct ViewportRect
     {
@@ -67,6 +84,8 @@ private:
     void DrawConsole();
     void DrawPerformance(const ViewportRect& viewport);
     void DrawViewportGizmo(const ViewportRect& viewport);
+    void DrawViewportGrid(const ViewportRect& viewport, ImDrawList* drawList);
+    ImTextureRef GetThumbnailTexture(const std::filesystem::path& path);
 
     EditorState& m_state;
     Scene::World& m_world;
@@ -77,11 +96,24 @@ private:
     std::filesystem::path m_contentRoot;
     Callbacks m_callbacks;
 
+    EditorCommandStack m_commands;
+    TrackedEntityId m_entityIdSlot =
+        std::make_shared<Scene::EntityId>(Scene::EntityId::Invalid());
+    AssetThumbnailCache m_thumbnails;
+    std::unordered_map<std::string, ImTextureData*> m_gpuThumbnails;
+
     std::vector<AssetEntry> m_assetEntries;
     bool m_assetsDirty = true;
     std::string m_selectedAsset;
     std::string m_saveAsPath;
     bool m_showSaveAs = false;
+    bool m_showRename = false;
+    bool m_showDeleteConfirm = false;
+    bool m_showPrefabName = false;
+    char m_renameBuffer[128]{};
+    char m_prefabNameBuffer[128]{};
+    bool m_editTransformBeforeValid = false;
+    EntityTransformSnapshot m_editTransformBefore;
     GizmoDragState m_drag;
 };
 
