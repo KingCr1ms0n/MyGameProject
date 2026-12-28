@@ -6,7 +6,18 @@
 namespace Aether::RHI
 {
 
-bool D3D12Buffer::Initialize(ID3D12Device* device, const RHIBufferDesc& desc)
+D3D12Buffer::~D3D12Buffer()
+{
+    if (m_memoryTracker)
+    {
+        m_memoryTracker->Release(m_trackedBytes);
+    }
+}
+
+bool D3D12Buffer::Initialize(
+    ID3D12Device* device,
+    const RHIBufferDesc& desc,
+    std::shared_ptr<GpuMemoryTracker> tracker)
 {
     if (!device || desc.SizeInBytes == 0)
     {
@@ -61,6 +72,13 @@ bool D3D12Buffer::Initialize(ID3D12Device* device, const RHIBufferDesc& desc)
     {
         const std::wstring name = D3D12Compat::Utf8ToWide(desc.DebugName);
         m_resource->SetName(name.c_str());
+    }
+
+    m_memoryTracker = std::move(tracker);
+    m_trackedBytes = alignedSize;
+    if (m_memoryTracker)
+    {
+        m_memoryTracker->Add(m_trackedBytes);
     }
     return true;
 }

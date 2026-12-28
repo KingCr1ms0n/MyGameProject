@@ -1,9 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <d3d12.h>
 #include <wrl/client.h>
 
+#include "RHI/D3D12/Device/GpuMemoryTracker.h"
 #include "RHI/D3D12/D3D12ResourceAdapter.h"
 #include "RHI/RHITexture.h"
 
@@ -13,7 +15,12 @@ namespace Aether::RHI
 class D3D12Texture final : public RHITexture, public D3D12ResourceAdapter
 {
 public:
-    bool Initialize(ID3D12Device* device, const RHITextureDesc& desc);
+    ~D3D12Texture() override;
+
+    bool Initialize(
+        ID3D12Device* device,
+        const RHITextureDesc& desc,
+        std::shared_ptr<GpuMemoryTracker> tracker = nullptr);
     bool InitializeFromResource(
         Microsoft::WRL::ComPtr<ID3D12Resource> resource, const RHITextureDesc& desc);
 
@@ -38,6 +45,8 @@ public:
 private:
     Microsoft::WRL::ComPtr<ID3D12Resource> m_resource;
     RHITextureDesc m_desc{};
+    std::shared_ptr<GpuMemoryTracker> m_memoryTracker;
+    uint64_t m_trackedBytes = 0;
 };
 
 } // namespace Aether::RHI

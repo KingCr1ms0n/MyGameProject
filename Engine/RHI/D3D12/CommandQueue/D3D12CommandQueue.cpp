@@ -27,6 +27,12 @@ bool D3D12CommandQueue::Initialize(ID3D12Device* device, RHICommandQueueType typ
         AETHER_LOG_ERROR("D3D12", "Failed to create command queue");
         return false;
     }
+
+    UINT64 frequency = 0;
+    if (SUCCEEDED(m_queue->GetTimestampFrequency(&frequency)) && frequency > 0)
+    {
+        m_timestampFrequency = static_cast<double>(frequency);
+    }
     return true;
 }
 

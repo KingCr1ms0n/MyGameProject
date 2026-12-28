@@ -3,6 +3,7 @@
 #include <chrono>
 
 #include "Core/Logging/Log.h"
+#include "Core/Profiling/PerformanceStats.h"
 
 namespace Aether
 {
@@ -111,7 +112,21 @@ int Application::Run()
             std::chrono::duration<float>(now - lastFrame).count();
         lastFrame = now;
 
+        const auto cpuStart = Clock::now();
         OnUpdate(deltaTime);
+        const float cpuFrameMs =
+            std::chrono::duration<float, std::milli>(Clock::now() - cpuStart).count();
+
+        auto& stats = Profiling::GlobalPerformanceStats();
+        stats.RecordFrame(
+            cpuFrameMs,
+            m_rhi.GetLastGpuFrameTimeMs(),
+            m_rhi.GetLastFrameDrawCalls(),
+            m_rhi.GetLastFrameTriangles(),
+            deltaTime * 1000.0f);
+        stats.SetGpuMemoryBytes(
+            m_device->GetAllocatedGpuMemoryBytes(),
+            m_device->GetDedicatedVideoMemory());
     }
 
     OnShutdown();

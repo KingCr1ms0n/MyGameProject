@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "RHI/RHITimestampQuery.h"
 #include "RHI/RHITypes.h"
 
 namespace Aether::RHI
@@ -18,6 +19,7 @@ class RHIRootSignature;
 class RHISwapChain;
 class RHIBuffer;
 class RHITexture;
+class RHITimestampQuery;
 
 // Lifetime contract: an RHIDevice must outlive every object created from it.
 // The backend can be created and destroyed independently of any renderer or
@@ -38,6 +40,13 @@ public:
     virtual RHIFeatureLevel GetFeatureLevel() const = 0;
     virtual std::string GetAdapterName() const = 0;
     virtual uint64_t GetDedicatedVideoMemory() const = 0;
+    // Live GPU allocation bytes committed by this device (Stage 11.4).
+    virtual uint64_t GetAllocatedGpuMemoryBytes() const { return 0; }
+    virtual std::unique_ptr<RHITimestampQuery> CreateTimestampQuery(
+        uint32_t /*frameSlots*/, double /*timestampFrequency*/)
+    {
+        return nullptr;
+    }
     virtual bool IsDebugLayerEnabled() const = 0;
 
     // Cumulative count of Corruption/Error messages emitted by the debug layer.

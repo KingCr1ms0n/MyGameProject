@@ -18,12 +18,14 @@ public:
     void Signal(RHIFence& fence, uint64_t value) override;
     void Wait(RHIFence& fence, uint64_t value) override;
     RHICommandQueueType GetType() const override { return m_type; }
+    double GetGpuTimestampFrequency() const override { return m_timestampFrequency; }
 
     ID3D12CommandQueue* GetNativeQueue() const { return m_queue.Get(); }
 
 private:
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> m_queue;
     RHICommandQueueType m_type = RHICommandQueueType::Direct;
+    double m_timestampFrequency = 0.0;
 };
 
 } // namespace Aether::RHI

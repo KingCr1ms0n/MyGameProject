@@ -9,6 +9,7 @@
 
 #include "Core/Logging/Log.h"
 #include "Core/Math/MathUtils.h"
+#include "Core/Profiling/PerformanceStats.h"
 #include "Scene/Component/AnimationComponent.h"
 #include "Scene/Component/AudioListenerComponent.h"
 #include "Scene/Component/AudioSourceComponent.h"
@@ -257,6 +258,7 @@ void EditorUI::Draw(float deltaTime, float fps)
             ImGui::MenuItem("Inspector", nullptr, &m_state.ShowInspector);
             ImGui::MenuItem("Asset Browser", nullptr, &m_state.ShowAssetBrowser);
             ImGui::MenuItem("Console", nullptr, &m_state.ShowConsole);
+            ImGui::MenuItem("Performance", nullptr, &m_state.ShowPerformance);
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
@@ -282,6 +284,23 @@ void EditorUI::Draw(float deltaTime, float fps)
     ImGui::SameLine();
     ImGui::Text("FPS %.1f  Frame %.2f ms  Entities %zu",
         fps, deltaTime * 1000.0f, m_world.GetEntityCount());
+    if (m_state.ShowPerformance)
+    {
+        const auto snap = Profiling::GlobalPerformanceStats().GetSnapshot();
+        char gpuText[32]{};
+        if (snap.GpuFrameTimeMs > 0.0f)
+        {
+            std::snprintf(gpuText, sizeof(gpuText), "%.2f ms", snap.GpuFrameTimeMs);
+        }
+        else
+        {
+            std::snprintf(gpuText, sizeof(gpuText), "N/A");
+        }
+        ImGui::SameLine();
+        ImGui::TextDisabled("| CPU %.2f ms  GPU %s  Draws %u  Tris %.1fK",
+            snap.CpuFrameTimeMs, gpuText,
+            snap.DrawCalls, static_cast<double>(snap.Triangles) / 1000.0);
+    }
     ImGui::SameLine(0.0f, 20.0f);
     ImGui::Text("Viewport: drag RMB to look, LMB pick / gizmo, WASD/QE move");
     ImGui::End();
@@ -301,6 +320,10 @@ void EditorUI::Draw(float deltaTime, float fps)
     if (m_state.ShowConsole)
     {
         DrawConsole();
+    }
+    if (m_state.ShowPerformance)
+    {
+        DrawPerformance(vp);
     }
 
     DrawViewportGizmo(vp);
@@ -672,6 +695,76 @@ void EditorUI::DrawConsole()
         }
     }
     ImGui::EndChild();
+    ImGui::End();
+}
+
+void EditorUI::DrawPerformance(const ViewportRect& viewport)
+{
+    const float s = UiScale();
+    ImGui::SetNextWindowPos(
+        ImVec2(viewport.MaxX - 326.0f * s, viewport.MinY + 8.0f * s),
+        ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(
+        ImVec2(318.0f * s, std::min(400.0f * s, viewport.Height() - 16.0f)),
+        ImGuiCond_FirstUseEver);
+    ImGui::Begin("Performance", &m_state.ShowPerformance,
+        ImGuiWindowFlags_NoCollapse);
+
+    auto& stats = Profiling::GlobalPerformanceStats();
+    const auto snap = stats.GetSnapshot();
+    const auto cpuHistory = stats.CpuHistory();
+    const auto gpuHistory = stats.GpuHistory();
+
+    if (ImGui::Button("Reset Stats", ImVec2(96.0f, 0.0f)))
+    {
+        stats.Reset();
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("Frame %llu", static_cast<unsigned long long>(snap.FrameNumber));
+
+    ImGui::SeparatorText("Frame Timing");
+    ImGui::Text("FPS                 %6.1f", snap.Fps);
+    ImGui::Text("CPU Frame Time      %6.2f ms   (avg %.2f / p95 %.2f)",
+        snap.CpuFrameTimeMs, snap.CpuAvgMs, snap.CpuP95Ms);
+    const char* gpuStatus = snap.GpuFrameTimeMs > 0.0f ? "ms" : "N/A (timestamp unavailable)";
+    ImGui::Text("GPU Frame Time      %6.2f %s",
+        snap.GpuFrameTimeMs, gpuStatus);
+    if (snap.GpuFrameTimeMs > 0.0f)
+    {
+        ImGui::SameLine();
+        ImGui::TextDisabled("(avg %.2f / p95 %.2f)", snap.GpuAvgMs, snap.GpuP95Ms);
+    }
+
+    float maxCpu = 16.0f;
+    for (float value : cpuHistory) maxCpu = std::max(maxCpu, value);
+    float maxGpu = 16.0f;
+    for (float value : gpuHistory) maxGpu = std::max(maxGpu, value);
+    const ImVec2 graphSize(-1.0f, 48.0f * s);
+    if (!cpuHistory.empty())
+    {
+        ImGui::PlotLines("CPU ms", cpuHistory.data(), static_cast<int>(cpuHistory.size()),
+            0, nullptr, 0.0f, maxCpu * 1.25f, graphSize);
+    }
+    if (!gpuHistory.empty())
+    {
+        ImGui::PlotLines("GPU ms", gpuHistory.data(), static_cast<int>(gpuHistory.size()),
+            0, nullptr, 0.0f, maxGpu * 1.25f, graphSize);
+    }
+
+    ImGui::SeparatorText("Render Workload");
+    ImGui::Text("Draw Calls          %u", snap.DrawCalls);
+    ImGui::Text("Triangles           %llu",
+        static_cast<unsigned long long>(snap.Triangles));
+    ImGui::Text("GPU Memory          %.1f MB / %.1f MB adapter",
+        static_cast<double>(snap.GpuMemoryBytes) / (1024.0 * 1024.0),
+        static_cast<double>(snap.AdapterVideoMemoryBytes) / (1024.0 * 1024.0));
+
+    ImGui::SeparatorText("Loading & Compilation");
+    ImGui::Text("Resource Loads      %u   total %.2f ms   last %.2f ms",
+        snap.ResourceLoadCount, snap.ResourceLoadTotalMs, snap.ResourceLoadLastMs);
+    ImGui::Text("Shader Compilations %u   total %.2f ms   last %.2f ms",
+        snap.ShaderCompileCount, snap.ShaderCompileTotalMs, snap.ShaderCompileLastMs);
+
     ImGui::End();
 }
 

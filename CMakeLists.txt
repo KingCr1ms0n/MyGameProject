@@ -38,6 +38,7 @@ add_compile_definitions(
 # -----------------------------------------------------------------------------
 add_library(AetherCore STATIC
     Engine/Core/Logging/Log.cpp
+    Engine/Core/Profiling/PerformanceStats.cpp
 )
 
 target_include_directories(AetherCore
@@ -85,6 +86,7 @@ add_library(AetherRHID3D12 STATIC
     Engine/RHI/D3D12/Fence/D3D12Fence.cpp
     Engine/RHI/D3D12/Descriptor/D3D12DescriptorHeap.cpp
     Engine/RHI/D3D12/Pipeline/D3D12Pipeline.cpp
+    Engine/RHI/D3D12/Timing/D3D12TimestampQuery.cpp
 )
 
 target_include_directories(AetherRHID3D12
@@ -634,6 +636,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage10GameProjectTests.cpp
         Tests/UnitTests/Stage10ScriptingTests.cpp
         Tests/UnitTests/Stage11AtmosphereTests.cpp
+        Tests/UnitTests/Stage11PerformanceTests.cpp
         Editor/UI/EditorState.cpp
     )
 
@@ -682,6 +685,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage8AnimationRenderTest.cpp
         Tests/IntegrationTests/Stage8ManorFullSceneTest.cpp
         Tests/IntegrationTests/Stage11CinematicTests.cpp
+        Tests/IntegrationTests/Stage11PerformanceTests.cpp
     )
 
     target_link_libraries(AetherIntegrationTests

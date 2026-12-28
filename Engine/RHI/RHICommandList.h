@@ -90,6 +90,31 @@ public:
         uint32_t sourceX, uint32_t sourceY,
         uint32_t width, uint32_t height,
         uint32_t subresourceIndex = 0) = 0;
+
+    // Per-frame draw statistics accumulated by Draw/DrawIndexed (Stage 11.4).
+    void ResetFrameCounters() noexcept { m_drawCalls = 0; m_triangles = 0; }
+    uint32_t GetFrameDrawCalls() const noexcept { return m_drawCalls; }
+    uint64_t GetFrameTriangles() const noexcept { return m_triangles; }
+
+protected:
+    void RecordTopology(RHIPrimitiveTopology topology) noexcept { m_topology = topology; }
+    void RecordDraw(uint64_t primitiveCount, uint32_t instanceCount) noexcept
+    {
+        ++m_drawCalls;
+        if (m_topology == RHIPrimitiveTopology::TriangleList)
+        {
+            m_triangles += (primitiveCount / 3) * instanceCount;
+        }
+        else if (m_topology == RHIPrimitiveTopology::TriangleStrip && primitiveCount >= 3)
+        {
+            m_triangles += (primitiveCount - 2) * instanceCount;
+        }
+    }
+
+private:
+    RHIPrimitiveTopology m_topology = RHIPrimitiveTopology::TriangleList;
+    uint32_t m_drawCalls = 0;
+    uint64_t m_triangles = 0;
 };
 
 } // namespace Aether::RHI

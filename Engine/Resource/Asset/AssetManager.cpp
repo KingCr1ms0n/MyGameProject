@@ -1,7 +1,10 @@
 #include "Resource/Asset/AssetManager.h"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
+
+#include "Core/Profiling/PerformanceStats.h"
 
 namespace Aether::Resource
 {
@@ -147,14 +150,21 @@ std::shared_ptr<void> AssetManager::LoadUntyped(AssetId id, std::type_index requ
     }
 
     std::shared_ptr<void> imported;
+    const auto loadStart = std::chrono::steady_clock::now();
     try
     {
         imported = importer(sourcePath);
     }
     catch (...)
     {
+        Profiling::GlobalPerformanceStats().RecordResourceLoad(
+            std::chrono::duration<float, std::milli>(
+                std::chrono::steady_clock::now() - loadStart).count());
         return nullptr;
     }
+    const float loadMs = std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - loadStart).count();
+    Profiling::GlobalPerformanceStats().RecordResourceLoad(loadMs);
     if (!imported)
     {
         return nullptr;

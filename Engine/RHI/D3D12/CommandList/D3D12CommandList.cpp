@@ -190,6 +190,7 @@ void D3D12CommandList::SetPipelineState(RHIPipelineState& pipelineState)
     auto& native = static_cast<D3D12PipelineState&>(pipelineState);
     m_list->SetPipelineState(native.GetNativePipelineState());
     m_list->IASetPrimitiveTopology(D3D12Compat::ToPrimitiveTopology(native.GetTopology()));
+    RecordTopology(native.GetTopology());
     m_vertexStrideInBytes = native.GetVertexStrideInBytes();
 }
 
@@ -264,6 +265,7 @@ void D3D12CommandList::Draw(
     uint32_t firstVertex, uint32_t firstInstance)
 {
     m_list->DrawInstanced(vertexCount, instanceCount, firstVertex, firstInstance);
+    RecordDraw(vertexCount, instanceCount);
 }
 
 void D3D12CommandList::DrawIndexed(
@@ -272,6 +274,7 @@ void D3D12CommandList::DrawIndexed(
 {
     m_list->DrawIndexedInstanced(
         indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+    RecordDraw(indexCount, instanceCount);
 }
 
 void D3D12CommandList::CopyBuffer(

@@ -65,6 +65,7 @@ private:
     void DrawMaterialSection(Resource::AssetId materialAsset);
     void DrawAssetBrowser();
     void DrawConsole();
+    void DrawPerformance(const ViewportRect& viewport);
     void DrawViewportGizmo(const ViewportRect& viewport);
 
     EditorState& m_state;

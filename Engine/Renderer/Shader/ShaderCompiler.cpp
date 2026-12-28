@@ -1,5 +1,6 @@
 #include "Renderer/Shader/ShaderCompiler.h"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -16,6 +17,7 @@
 #include <wrl/client.h>
 
 #include "Core/Logging/Log.h"
+#include "Core/Profiling/PerformanceStats.h"
 
 namespace Aether::Renderer
 {
@@ -231,6 +233,18 @@ ShaderCompileResult ShaderCompiler::CompileSource(
         result.Diagnostics = "ShaderCompiler is not initialized or arguments are empty";
         return result;
     }
+
+    const auto compileStart = std::chrono::steady_clock::now();
+    struct CompileTimer
+    {
+        std::chrono::steady_clock::time_point Start;
+        ~CompileTimer()
+        {
+            const float ms = std::chrono::duration<float, std::milli>(
+                std::chrono::steady_clock::now() - Start).count();
+            Profiling::GlobalPerformanceStats().RecordShaderCompilation(ms);
+        }
+    } compileTimer{ compileStart };
 
     const std::wstring entry = Utf8ToWide(entryPoint);
     const std::wstring target = Utf8ToWide(targetProfile);

@@ -15,6 +15,7 @@
 #include "RHI/D3D12/Pipeline/D3D12Pipeline.h"
 #include "RHI/D3D12/SwapChain/D3D12SwapChain.h"
 #include "RHI/D3D12/Texture/D3D12Texture.h"
+#include "RHI/D3D12/Timing/D3D12TimestampQuery.h"
 
 namespace Aether::RHI
 {
@@ -201,6 +202,8 @@ bool D3D12Device::Initialize()
     }
 
     m_device.As(&m_infoQueue);
+    m_memoryTracker = std::make_shared<GpuMemoryTracker>();
+
     m_initialized = true;
 
     AETHER_LOG_INFO("D3D12", "Adapter: ", m_adapterName,
@@ -276,6 +279,7 @@ void D3D12Device::Shutdown()
     FlushDebugMessages();
 
     m_infoQueue.Reset();
+    m_memoryTracker.reset();
     m_device.Reset();
     m_adapter.Reset();
     m_factory.Reset();
@@ -327,16 +331,31 @@ std::unique_ptr<RHIFence> D3D12Device::CreateFence()
     return fence->Initialize(m_device.Get()) ? std::move(fence) : nullptr;
 }
 
+std::unique_ptr<RHITimestampQuery> D3D12Device::CreateTimestampQuery(
+    uint32_t frameSlots, double timestampFrequency)
+{
+    if (timestampFrequency <= 0.0)
+    {
+        return nullptr;
+    }
+    auto query = std::make_unique<D3D12TimestampQuery>();
+    return query->Initialize(
+        m_device.Get(), timestampFrequency, frameSlots, m_memoryTracker)
+        ? std::move(query) : nullptr;
+}
+
 std::unique_ptr<RHIBuffer> D3D12Device::CreateBuffer(const RHIBufferDesc& desc)
 {
     auto buffer = std::make_unique<D3D12Buffer>();
-    return buffer->Initialize(m_device.Get(), desc) ? std::move(buffer) : nullptr;
+    return buffer->Initialize(m_device.Get(), desc, m_memoryTracker)
+        ? std::move(buffer) : nullptr;
 }
 
 std::unique_ptr<RHITexture> D3D12Device::CreateTexture(const RHITextureDesc& desc)
 {
     auto texture = std::make_unique<D3D12Texture>();
-    return texture->Initialize(m_device.Get(), desc) ? std::move(texture) : nullptr;
+    return texture->Initialize(m_device.Get(), desc, m_memoryTracker)
+        ? std::move(texture) : nullptr;
 }
 
 std::unique_ptr<RHIDescriptorHeap> D3D12Device::CreateDescriptorHeap(

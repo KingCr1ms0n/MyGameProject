@@ -293,6 +293,10 @@ protected:
         {
             return false;
         }
+        if (std::string(GetCommandLineA()).find("--stats") != std::string::npos)
+        {
+            m_editorState.ShowPerformance = true;
+        }
 
         AETHER_LOG_INFO("Editor",
             "AetherEditor started (AssetManager -> glTF Import -> SceneRenderer -> Stage 7/11 Atmosphere / Volumetric Fog / DOF / Motion Blur -> Stage 9 Editor UI)");

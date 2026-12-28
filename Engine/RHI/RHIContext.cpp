@@ -58,10 +58,25 @@ bool RHIContext::Initialize(
         m_frames[i].FenceValue = 0;
     }
 
+    const double timestampFrequency = m_commandQueue->GetGpuTimestampFrequency();
+    if (timestampFrequency > 0.0)
+    {
+        m_timestampQuery = m_device->CreateTimestampQuery(
+            kFramesInFlight, timestampFrequency);
+        if (m_timestampQuery)
+        {
+            AETHER_LOG_INFO("RHI", "GPU timestamp queries enabled (frequency = ",
+                timestampFrequency, " Hz)");
+        }
+    }
+
     m_currentFrameIndex = 0;
     m_currentBackBufferIndex = 0;
     m_nextFenceValue = 1;
     m_frameCounter = 0;
+    m_lastGpuFrameTimeMs = 0.0f;
+    m_lastFrameDrawCalls = 0;
+    m_lastFrameTriangles = 0;
     m_initialized = true;
 
     AETHER_LOG_INFO("RHI", "Context initialized (backend = ",
@@ -149,10 +164,25 @@ RHICommandList* RHIContext::BeginFrameInternal(
     FrameResource& frame = m_frames[m_currentFrameIndex];
     WaitForFence(frame.FenceValue);
 
+    frame.CommandList->ResetFrameCounters();
+    if (m_timestampQuery)
+    {
+        double gpuMs = 0.0;
+        if (m_timestampQuery->TryRead(m_currentFrameIndex, gpuMs))
+        {
+            m_lastGpuFrameTimeMs = static_cast<float>(gpuMs);
+        }
+    }
+
     if (!frame.CommandList->Reset())
     {
         AETHER_LOG_ERROR("RHI", "CommandList::Reset failed");
         return nullptr;
+    }
+
+    if (m_timestampQuery)
+    {
+        m_timestampQuery->Begin(*frame.CommandList, m_currentFrameIndex);
     }
 
     if (prePass)
@@ -218,6 +248,14 @@ void RHIContext::EndFrame()
     }
     m_usingOverrideTarget = false;
 
+    if (m_timestampQuery)
+    {
+        m_timestampQuery->End(*frame.CommandList, m_currentFrameIndex);
+        m_timestampQuery->Resolve(*frame.CommandList, m_currentFrameIndex);
+    }
+    m_lastFrameDrawCalls = frame.CommandList->GetFrameDrawCalls();
+    m_lastFrameTriangles = frame.CommandList->GetFrameTriangles();
+
     if (!frame.CommandList->Close())
     {
         AETHER_LOG_ERROR("RHI", "CommandList::Close failed");
@@ -265,6 +303,7 @@ void RHIContext::Shutdown()
     }
 
     WaitForGPU();
+    m_timestampQuery.reset();
 
     for (auto& frame : m_frames)
     {

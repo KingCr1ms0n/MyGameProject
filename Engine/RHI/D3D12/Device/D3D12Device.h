@@ -8,6 +8,7 @@
 #include <string>
 #include <wrl/client.h>
 
+#include "RHI/D3D12/Device/GpuMemoryTracker.h"
 #include "RHI/RHIDevice.h"
 
 namespace Aether::RHI
@@ -24,6 +25,12 @@ public:
     RHIFeatureLevel GetFeatureLevel() const override { return m_featureLevel; }
     std::string GetAdapterName() const override { return m_adapterName; }
     uint64_t GetDedicatedVideoMemory() const override { return m_dedicatedVideoMemory; }
+    uint64_t GetAllocatedGpuMemoryBytes() const override
+    {
+        return m_memoryTracker ? m_memoryTracker->Get() : 0;
+    }
+    std::unique_ptr<RHITimestampQuery> CreateTimestampQuery(
+        uint32_t frameSlots, double timestampFrequency) override;
     bool IsDebugLayerEnabled() const override { return m_debugLayerEnabled; }
     uint32_t GetDebugErrorCount() const override { return m_totalDebugErrors; }
     uint32_t FlushDebugMessages() override;
@@ -62,6 +69,7 @@ private:
     Microsoft::WRL::ComPtr<IDXGIAdapter1> m_adapter;
     Microsoft::WRL::ComPtr<ID3D12Device> m_device;
     Microsoft::WRL::ComPtr<ID3D12InfoQueue> m_infoQueue;
+    std::shared_ptr<GpuMemoryTracker> m_memoryTracker;
 
     RHIFeatureLevel m_featureLevel = RHIFeatureLevel::Level11_0;
     std::string m_adapterName;

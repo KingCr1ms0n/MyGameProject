@@ -9,6 +9,7 @@
 #include "RHI/RHICommandQueue.h"
 #include "RHI/RHIFence.h"
 #include "RHI/RHISwapChain.h"
+#include "RHI/RHITimestampQuery.h"
 
 namespace Aether::RHI
 {
@@ -72,6 +73,13 @@ public:
     uint32_t GetDebugErrorCount() const { return m_device ? m_device->GetDebugErrorCount() : 0; }
     bool IsInitialized() const { return m_initialized; }
 
+    // Stage 11.4 frame telemetry (timestamp readback is one frame delayed by
+    // design so the CPU never stalls waiting for the GPU).
+    bool IsGpuTimingEnabled() const { return m_timestampQuery != nullptr; }
+    float GetLastGpuFrameTimeMs() const { return m_lastGpuFrameTimeMs; }
+    uint32_t GetLastFrameDrawCalls() const { return m_lastFrameDrawCalls; }
+    uint64_t GetLastFrameTriangles() const { return m_lastFrameTriangles; }
+
 private:
     struct FrameResource
     {
@@ -99,6 +107,10 @@ private:
     uint64_t m_nextFenceValue = 1;
     uint32_t m_frameCounter = 0;
     FrameOverlay m_frameOverlay;
+    std::unique_ptr<RHITimestampQuery> m_timestampQuery;
+    float m_lastGpuFrameTimeMs = 0.0f;
+    uint32_t m_lastFrameDrawCalls = 0;
+    uint64_t m_lastFrameTriangles = 0;
     bool m_usingOverrideTarget = false;
     bool m_initialized = false;
 };
