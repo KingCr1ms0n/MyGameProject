@@ -134,14 +134,29 @@ protected:
         stage7Config.BloomScale = 0.5f;
         stage7Config.ToneMappingEnabled = true;
         stage7Config.ToneMappingMode = 1; // ACES filmic
-        stage7Config.Exposure = 0.88f;
+        stage7Config.Exposure = 0.62f;
         stage7Config.ColorGradingEnabled = true;
-        stage7Config.Contrast = 1.18f;
-        stage7Config.Saturation = 1.18f;
-        stage7Config.Temperature = 0.12f;
+        stage7Config.Contrast = 1.32f;
+        stage7Config.Saturation = 1.25f;
+        stage7Config.Temperature = 0.30f;
         stage7Config.Gamma = 2.2f;
         stage7Config.TAAEnabled = true;
         stage7Config.TAABlend = 0.88f;
+        stage7Config.AtmosphereEnabled = true;
+        stage7Config.VolumetricFogEnabled = true;
+        stage7Config.FogDensity = 0.0012f;
+        stage7Config.FogHeightFalloff = 0.04f;
+        stage7Config.FogBaseHeight = 0.0f;
+        stage7Config.FogAnisotropy = 0.78f;
+        stage7Config.FogMaxDistance = 220.0f;
+        stage7Config.RayleighScale = 1.0f;
+        stage7Config.MieScale = 1.0f;
+        stage7Config.FogStepCount = 16;
+        stage7Config.AerialPerspective = 0.35f;
+        stage7Config.SkyIntensity = 0.75f;
+        stage7Config.HighlightWarmth = 0.65f;
+        stage7Config.ShadowCoolness = 0.40f;
+        stage7Config.FilmicContrast = 0.55f;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();

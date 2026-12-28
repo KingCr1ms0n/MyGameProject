@@ -56,6 +56,23 @@ struct Stage7Config
     // Temporal anti-aliasing
     bool TAAEnabled = false;
     float TAABlend = 0.9f;
+    // Stage 11: atmospheric scattering + volumetric height fog
+    bool AtmosphereEnabled = false;
+    bool VolumetricFogEnabled = false;
+    float FogDensity = 0.006f;
+    float FogHeightFalloff = 0.03f;
+    float FogBaseHeight = 0.0f;
+    float FogAnisotropy = 0.72f;
+    float FogMaxDistance = 280.0f;
+    float RayleighScale = 1.0f;
+    float MieScale = 1.0f;
+    uint32_t FogStepCount = 16;
+    float AerialPerspective = 0.65f;
+    float SkyIntensity = 1.0f;
+    // Cinematic split toning (warm highlights, cool shadows, filmic S-curve)
+    float HighlightWarmth = 0.0f;
+    float ShadowCoolness = 0.0f;
+    float FilmicContrast = 0.0f;
 };
 
 // PostConstants layout shared with PostCommon.hlsl (400 bytes).
@@ -74,6 +91,16 @@ struct PostConstants
     Math::Vector4 Params5;
     Math::Vector4 Params6;
     Math::Vector4 Params7;
+};
+
+// Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (80 bytes).
+struct AtmosphereConstants
+{
+    Math::Vector4 FogParams0;          // density, heightFalloff, baseHeight, anisotropy
+    Math::Vector4 FogParams1;          // rayleighScale, mieScale, maxDistance, atmosphereEnabled
+    Math::Vector4 FogParams2;          // volumetricEnabled, stepCount, aerialPerspective, skyIntensity
+    Math::Vector4 SunColorIntensity;   // rgb = linear sun color, w = intensity
+    Math::Vector4 SunDirection;        // xyz = normalized direction toward the sun
 };
 
 // Stage 7 modern rendering pipeline: owns HDR/GBuffer/post-processing
@@ -128,6 +155,7 @@ private:
         SSAORaw = 0,
         SSAOBlur,
         DeferredLighting,
+        AtmosphereFog,
         BloomBright,
         BloomBlurH,
         BloomBlurV,
@@ -148,6 +176,9 @@ private:
     void WritePostConstants(
         uint32_t frameIndex, const Camera& jitteredCamera,
         const float clearColor[4]);
+    void WriteAtmosphereConstants(
+        uint32_t frameIndex, const Math::Vector4& lightDirection,
+        const Math::Vector4& lightColor);
     void DrawGeometry(
         RHI::RHICommandList& commandList,
         uint32_t frameIndex,
@@ -165,11 +196,13 @@ private:
         const Camera& jitteredCamera,
         const std::vector<RenderItem>& items,
         const float clearColor[4]);
+    void BindAtmosphereFogSRVs(uint32_t frameIndex);
     void BindDeferredLightingSRVs(uint32_t frameIndex, bool ssaoActive);
     void BindSSAORawSRVs(uint32_t frameIndex);
     void BindSSAOBlurSRVs(uint32_t frameIndex);
-    void BindBloomSRVs(uint32_t frameIndex);
-    void BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex);
+    void BindBloomSRVs(uint32_t frameIndex, bool useAtmosphere);
+    void BindTAASRVs(uint32_t frameIndex, uint32_t prevHistoryIndex,
+                     bool useAtmosphere);
     void BindFinalSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
                        const RHI::RHITexture& bloom, float bloomIntensity);
     void UpdateJitter(uint32_t width, uint32_t height);
@@ -184,6 +217,7 @@ private:
     std::unique_ptr<RHI::RHITexture> m_depth;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_depthDSVHeap;
     std::unique_ptr<RHI::RHITexture> m_hdr;
+    std::unique_ptr<RHI::RHITexture> m_atmosphere;
     std::array<std::unique_ptr<RHI::RHITexture>, 3> m_gbuffer;
     std::unique_ptr<RHI::RHITexture> m_ssaoRaw;
     std::unique_ptr<RHI::RHITexture> m_ssaoBlur;
@@ -199,6 +233,7 @@ private:
         std::array<std::unique_ptr<RHI::RHIDescriptorHeap>, kPassCount>,
         RHI::RHIContext::kFramesInFlight> m_passSRVHeaps;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_postConstants;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_atmosphereConstants;
     std::unique_ptr<RHI::RHIBuffer> m_defaultPBRConstants;
     std::unique_ptr<RHI::RHIRootSignature> m_gbufferRootSignature;
     std::unique_ptr<RHI::RHIPipelineState> m_gbufferPipeline;

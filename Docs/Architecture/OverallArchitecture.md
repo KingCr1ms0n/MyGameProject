@@ -57,7 +57,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherEditorUI | 已实现（Stage 9） | CPU-only `EditorState` 交互逻辑、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI` 面板与视口叠加，链接 `AetherImGui` |
 | AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
 | AetherRuntime | 已实现（Stage 5–10） | 数据驱动加载 `GameProject.json`（场景/配置/输入/脚本）并逐帧模拟 Stage 8 三套系统与 Lua 脚本，可从打包目录独立运行 |
-| AetherRenderer | 已实现（Stage 4–8） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合 |
+| AetherRenderer | 已实现（Stage 4–11 第一批） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾与电影级 split toning |
 | AetherScene | 已实现（Stage 6, 8） | Generational Slot Map 的 `World`、`EntityId`/`Entity`、稠密 `ComponentPool<T>`、Transform Hierarchy、Camera/MeshRenderer/Light/Animation/Physics/AudioListener/AudioSource Component、轻量 JSON 与 `SceneSerializer` |
 | AetherResource | 已实现（Stage 6, 8） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
@@ -165,3 +165,11 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **项目描述**：`GameProject.json` 记录 `name`/`version`/`description`、`contentDirectory`、`scene`（相对 Content）、`shaderDirectory`（仅打包项目）、`scripts`（相对项目根）与 `window`/`render`/`physics`/`input`/`properties` 配置段；路径全部相对 `RootDirectory`，不依赖绝对路径。`GameConfig::ApplyCommandLineOverrides` 处理 `--width`/`--height`/`--title`/`--exposure`。
 - **脚本生命周期**：`ScriptRuntime` 用 PIMPL 隔离 `lua.h`。加载脚本时执行顶层 chunk，随后按 `OnStart` → 每帧 `OnUpdate(dt)` 与 `OnEvent(name, payload)` → `OnStop` 调用钩子；`OnScriptReloaded(path)` 在热重载后触发。`engine` 全局表提供日志、配置、时间、实体查询/变换、物理冲量、动作输入与事件回传，全部经 `ScriptBindings` 转发，缺失绑定返回安全默认值。脚本编译失败时不覆盖已有全局状态，Runtime 保持可用。`EntityId` 以 64 位整数传入 Lua（低 32 位 index、高 32 位 generation），宿主侧按 `(index, generation)` 重建并校验存活。
 - **独立运行与打包**：Runtime 按 `--project` → 可执行文件目录 → 工作目录及祖先搜索 `GameProject.json` 或 `*.project.json`；`--scene=procedural`/`stage6` 保留历史回退路径。`ShaderCompiler::SetShaderRoot` 在 `ShaderCompiler` 对象上持久保存（跨 `Shutdown()`/`Initialize()` 有效），按文件名把编译期绝对路径重定向到包内 `Shaders` 目录并清空字节码缓存；DXC 优先按完整路径加载可执行文件旁的 `dxcompiler.dll`（同目录 `dxil.dll` 由系统加载器解析），否则回退 Windows SDK 路径。`AetherGamePackager` 复制 Runtime/DXC/着色器/Content/项目描述，写入 `manifest.json`（FNV-1a 哈希与字节数），`--verify` 逐文件校验并验证场景与脚本存在。
+
+## 大气散射、体积雾与电影调色约定（Stage 11 第一批）
+
+- **渲染图通道**：`ModernPipeline::PassIndex::AtmosphereFog` 位于 `DeferredLighting` 之后、`BloomBright` 之前，读取 `HDR` 与 `Depth` 并写入独立的 `Stage11Atmosphere` 全分辨率 HDR 纹理（避免 RenderGraph 的读写 hazard），后续 Bloom、TAA、PostFinal 按 `colorSource` 切换读该纹理；前向与延迟路径均兼容。
+- **大气散射**：`AtmosphereFog.hlsl` 用 Rayleigh（尺度高度 8 km，β=(0.0058,0.0135,0.0331)/km）与 Mie（尺度高度 1.2 km，β=0.021/km）单散射 + Chapman 空气质量近似计算天空辐射、太阳透射率与太阳盘；`sunDir` 由主方向光 `lightDirection` 取反得到，保证天空太阳与场景光源方向一致。无几何像素（depth≈1）直接输出大气天空，其余像素按视线距离叠加空气透视。
+- **体积雾**：指数高度密度 `FogDensity * exp(-(y - FogBaseHeight) * FogHeightFalloff)`，沿视线 4–48 步（默认 16，每像素哈希抖动由 TAA 时域平滑），按 Henyey-Greenstein 相函数积分太阳散射与环境散射；能量守恒积分使用 `T * L * (1 - exp(-sigma_t * ds))`。太阳方向强前向散射在逆光时产生金色光晕。
+- **电影调色**：`PostConstants::Params6.yzw` 传 `HighlightWarmth` / `ShadowCoolness` / `FilmicContrast`；`PostCommon.hlsl::ApplyColorGrading` 在 ACES 之后按亮度掩码做暖高光/冷阴影 split toning 与胶片 S 曲线。
+- **可配置与回退**：`Stage7Config` 与 `GameConfig::Render` 同步 Stage 11 参数并由 `GameProject.json` 的 `render` 段驱动；`AtmosphereEnabled` 与 `VolumetricFogEnabled` 均为默认关闭的 opt-in 开关，关闭时 `ModernPipeline` 不插入 `AtmosphereFog` 通道，完全保持 Stage 10 渲染结果。

@@ -212,3 +212,12 @@
 - **打包工具**：新增 `Tools/GamePackager/main.cpp`（`AetherGamePackager`），复制 Runtime、DXC、着色器、Content 与项目描述，重写包内相对路径与 `shaderDirectory`，生成带 FNV-1a 哈希与字节数的 `manifest.json`，`--verify` 逐文件校验并验证场景/脚本完整性。
 - **关键 bug 修复**：（1）`ShaderCompiler::SetShaderRoot` 在 `Renderer::Initialize` 之前调用时 `m_impl` 仍为空，导致打包 Runtime 段错误；把 `m_shaderRoot` 提升为 `ShaderCompiler` 成员并允许 `Initialize`/`Shutdown` 周期保持设置；（2）`Win32 wingdi.h` 的 `GetObject` 宏与 `JsonValue::GetObject()` 冲突，在 `GameConfig.cpp` 中 `#undef GetObject`；（3）打包时仅复制 `dxcompiler.dll` 缺少同目录 `dxil.dll`，同时补齐两者。
 - **测试与验收**：新增 `Tests/UnitTests/Stage10GameProjectTests.cpp`（5 项）与 `Stage10ScriptingTests.cpp`（3 项：生命周期/配置/事件、实体绑定与热重载、语法错误容错）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 127/127 全部通过；Debug Layer + GPU-Based Validation 0 错误/0 警告；12 组 Editor/Runtime × Debug/Release × 三种场景模式 + Debug/Release 打包独立运行（从非工程目录启动）+ 显式项目覆盖 + `--no-scripts` + 非法项目失败 + Lua 热重载共 17/17 冒烟通过，打包清单 `PACKAGED`/`VERIFIED`（43 文件）通过。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。
+
+## 2026-12-28 — Stage 11 第一批：大气散射、体积雾与电影级调色
+
+- **背景**：按参考图（低角度金色太阳、湖畔道路、远景蓝灰大气透视与林间暖光）拆解引擎侧差距，确认当前缺失 Atmospheric Scattering、Volumetric Fog 与电影级 split toning；用户选择先推进 Stage 11 引擎氛围渲染（游戏内容开发仍在后续独立阶段）。
+- **大气与体积雾通道**：新增 `Engine/Renderer/Shaders/AtmosphereFog.hlsl` 与 `ModernPipeline::PassIndex::AtmosphereFog`（位于 `DeferredLighting` 之后、`BloomBright` 之前）。Rayleigh/Mie 单散射天空（Chapman 空气质量、Henyey-Greenstein 相函数、太阳盘与地平线暖光）随太阳方向自动同步；无几何像素直接输出大气天空，几何像素叠加指数高度体积雾（4–48 步抖动光线步进、能量守恒积分）与空气透视。为避免 RenderGraph 读写 hazard，通道写入独立 `Stage11Atmosphere` HDR 纹理，后续 Bloom/TAA/PostFinal 按 `colorSource` 读该纹理，前向与延迟路径均兼容。
+- **电影调色**：`PostCommon.hlsl::ApplyColorGrading` 扩展暖高光/冷阴影 split toning 与胶片 S 曲线，参数经 `PostConstants::Params6.yzw` 传递；`Stage7Config` 与 `GameConfig::Render` 同步新增全部 Stage 11 参数，`GameProject.json` 的 `render` 段可独立开关与调节（含 `sunDirection`），关闭时完全回退 Stage 10 管线。
+- **实机调参**：首版散射能量过高导致画面洗白，逐轮降低天空散射系数（4π→1.35π）、雾环境散射（0.16→0.035）、空气透视（0.35→0.12）与雾密度（0.0035→0.0012），压低曝光（0.88→0.62）、提高对比（1.18→1.32）与暖高光（0.65）/冷阴影（0.40），最终庄园呈现金色黄昏光照与蓝灰天空。
+- **关键修复**：HLSL 不支持 `static_cast<float>`，改为 C 风格 `(float)` 转换；`Vector3` 接口为 `LengthSquared()` 而非 `LengthSq()`。
+- **测试与验收**：新增 `Stage11AtmosphereTests`（3 项）；Debug/Release `/W4` 零警告零错误；Debug/Release `ctest` 130/130 全部通过（含大立面 CSM 回归）；Debug Layer + GPU-Based Validation 0 错误/0 警告；17/17 冒烟通过（12 组 Editor/Runtime × Debug/Release × 三模式 + Debug/Release 打包独立运行 + 项目覆盖 + `--no-scripts` + 非法项目失败）；Debug/Release 打包清单 44 文件 PACKAGED/VERIFIED。文档同步：`README.md`、`Docs/Architecture/OverallArchitecture.md`。

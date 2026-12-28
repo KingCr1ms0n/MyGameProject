@@ -179,7 +179,7 @@ set(AETHER_SHADOW_SHADER_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Shadow.hlsl")
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
-    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal)
+    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal AtmosphereFog)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -285,6 +285,7 @@ target_compile_definitions(AetherRenderer
         AETHER_BLOOM_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Bloom.hlsl"
         AETHER_TAA_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/TAAResolve.hlsl"
         AETHER_POST_FINAL_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/PostFinal.hlsl"
+        AETHER_ATMOSPHERE_FOG_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/AtmosphereFog.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -628,6 +629,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage9EditorStateTests.cpp
         Tests/UnitTests/Stage10GameProjectTests.cpp
         Tests/UnitTests/Stage10ScriptingTests.cpp
+        Tests/UnitTests/Stage11AtmosphereTests.cpp
         Editor/UI/EditorState.cpp
     )
 

@@ -64,7 +64,10 @@ float3 ToneMapReinhard(float3 x)
 
 float3 ApplyColorGrading(float3 color, float contrast, float saturation,
                          float temperature, float tint, float vignette,
-                         float gamma, float2 uv)
+                         float gamma, float2 uv,
+                         float highlightWarmth = 0.0f,
+                         float shadowCoolness = 0.0f,
+                         float filmicContrast = 0.0f)
 {
     float3 graded = color;
     // White balance in linear space (warm = +R / -B).
@@ -72,6 +75,25 @@ float3 ApplyColorGrading(float3 color, float contrast, float saturation,
                      1.0f + tint * 0.12f,
                      1.0f - temperature * 0.25f);
     graded = max(graded, 0.0f);
+    // Stage 11 split toning: golden highlights against cool bluish shadows.
+    if (abs(highlightWarmth) + abs(shadowCoolness) > 0.001f)
+    {
+        const float luma = Luminance(graded);
+        const float highlightMask = smoothstep(0.25f, 0.85f, luma);
+        const float shadowMask = 1.0f - smoothstep(0.05f, 0.55f, luma);
+        graded *= float3(1.0f + highlightWarmth * 0.22f * highlightMask,
+                         1.0f + highlightWarmth * 0.03f * highlightMask,
+                         1.0f - highlightWarmth * 0.24f * highlightMask);
+        graded *= float3(1.0f - shadowCoolness * 0.18f * shadowMask,
+                         1.0f + shadowCoolness * 0.02f * shadowMask,
+                         1.0f + shadowCoolness * 0.22f * shadowMask);
+        graded = max(graded, 0.0f);
+    }
+    if (filmicContrast > 0.001f)
+    {
+        graded = lerp(graded, graded * graded * (3.0f - 2.0f * saturate(graded)),
+                      saturate(filmicContrast) * 0.6f);
+    }
     graded = (graded - 0.5f) * contrast + 0.5f;
     const float luma = Luminance(max(graded, 0.0f));
     graded = lerp(float3(luma, luma, luma), graded, saturation);

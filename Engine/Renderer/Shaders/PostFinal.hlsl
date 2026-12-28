@@ -48,7 +48,8 @@ float4 PostFinalPS(FullscreenVSOut input) : SV_TARGET0
         color = ApplyColorGrading(
             color, g_PostParams2.z, g_PostParams2.w,
             g_PostParams3.x, g_PostParams3.y, g_PostParams3.z,
-            g_PostParams3.w, input.UV);
+            g_PostParams3.w, input.UV,
+            g_PostParams6.y, g_PostParams6.z, g_PostParams6.w);
     }
     return float4(saturate(color), 1.0f);
 }

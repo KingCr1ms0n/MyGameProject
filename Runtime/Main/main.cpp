@@ -259,11 +259,28 @@ protected:
         stage7Config.Gamma = rc.Gamma;
         stage7Config.TAAEnabled = rc.TAAEnabled;
         stage7Config.TAABlend = 0.88f;
+        stage7Config.AtmosphereEnabled = rc.AtmosphereEnabled;
+        stage7Config.VolumetricFogEnabled = rc.VolumetricFogEnabled;
+        stage7Config.FogDensity = rc.FogDensity;
+        stage7Config.FogHeightFalloff = rc.FogHeightFalloff;
+        stage7Config.FogBaseHeight = rc.FogBaseHeight;
+        stage7Config.FogAnisotropy = rc.FogAnisotropy;
+        stage7Config.FogMaxDistance = rc.FogMaxDistance;
+        stage7Config.RayleighScale = rc.RayleighScale;
+        stage7Config.MieScale = rc.MieScale;
+        stage7Config.FogStepCount = static_cast<uint32_t>(rc.FogStepCount);
+        stage7Config.AerialPerspective = rc.AerialPerspective;
+        stage7Config.SkyIntensity = rc.SkyIntensity;
+        stage7Config.HighlightWarmth = rc.HighlightWarmth;
+        stage7Config.ShadowCoolness = rc.ShadowCoolness;
+        stage7Config.FilmicContrast = rc.FilmicContrast;
         m_renderer.SetStage7Config(stage7Config);
 
         m_uploadFence = GetDevice().CreateFence();
         Aether::Renderer::EnvironmentMap::SkyParams skyParams;
-        skyParams.SunDirection = { 0.759f, 0.375f, -0.532f };
+        skyParams.SunDirection = {
+            rc.SunDirectionX, rc.SunDirectionY, rc.SunDirectionZ
+        };
         skyParams.SkyIntensity = 0.58f;
         skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =

@@ -35,6 +35,25 @@ struct RenderConfig
     float Saturation = 1.18f;
     float Temperature = 0.12f;
     float Gamma = 2.2f;
+    // Stage 11: atmospheric scattering, volumetric height fog and split toning
+    bool AtmosphereEnabled = false;
+    bool VolumetricFogEnabled = false;
+    float FogDensity = 0.004f;
+    float FogHeightFalloff = 0.025f;
+    float FogBaseHeight = 0.0f;
+    float FogAnisotropy = 0.72f;
+    float FogMaxDistance = 280.0f;
+    float RayleighScale = 1.0f;
+    float MieScale = 1.0f;
+    int32_t FogStepCount = 16;
+    float AerialPerspective = 0.65f;
+    float SkyIntensity = 1.0f;
+    float HighlightWarmth = 0.0f;
+    float ShadowCoolness = 0.0f;
+    float FilmicContrast = 0.0f;
+    float SunDirectionX = 0.759f;
+    float SunDirectionY = 0.375f;
+    float SunDirectionZ = -0.532f;
 };
 
 struct PhysicsConfig

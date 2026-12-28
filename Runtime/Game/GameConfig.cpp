@@ -242,6 +242,28 @@ void GameConfig::Load(const Json& root)
         Render.Saturation = ParseFloat(render->Find("saturation"), Render.Saturation);
         Render.Temperature = ParseFloat(render->Find("temperature"), Render.Temperature);
         Render.Gamma = ParseFloat(render->Find("gamma"), Render.Gamma);
+        Render.AtmosphereEnabled = ParseBool(render->Find("atmosphere"), Render.AtmosphereEnabled);
+        Render.VolumetricFogEnabled = ParseBool(render->Find("volumetricFog"), Render.VolumetricFogEnabled);
+        Render.FogDensity = ParseFloat(render->Find("fogDensity"), Render.FogDensity);
+        Render.FogHeightFalloff = ParseFloat(render->Find("fogHeightFalloff"), Render.FogHeightFalloff);
+        Render.FogBaseHeight = ParseFloat(render->Find("fogBaseHeight"), Render.FogBaseHeight);
+        Render.FogAnisotropy = ParseFloat(render->Find("fogAnisotropy"), Render.FogAnisotropy);
+        Render.FogMaxDistance = ParseFloat(render->Find("fogMaxDistance"), Render.FogMaxDistance);
+        Render.RayleighScale = ParseFloat(render->Find("rayleighScale"), Render.RayleighScale);
+        Render.MieScale = ParseFloat(render->Find("mieScale"), Render.MieScale);
+        Render.FogStepCount = std::clamp(
+            ParseInt(render->Find("fogStepCount"), Render.FogStepCount), 4, 48);
+        Render.AerialPerspective = ParseFloat(render->Find("aerialPerspective"), Render.AerialPerspective);
+        Render.SkyIntensity = ParseFloat(render->Find("skyIntensity"), Render.SkyIntensity);
+        Render.HighlightWarmth = ParseFloat(render->Find("highlightWarmth"), Render.HighlightWarmth);
+        Render.ShadowCoolness = ParseFloat(render->Find("shadowCoolness"), Render.ShadowCoolness);
+        Render.FilmicContrast = ParseFloat(render->Find("filmicContrast"), Render.FilmicContrast);
+        if (const Json* sun = render->Find("sunDirection"); sun && sun->IsArray() && sun->Size() >= 3)
+        {
+            Render.SunDirectionX = sun->GetArray()[0].AsFloat(Render.SunDirectionX);
+            Render.SunDirectionY = sun->GetArray()[1].AsFloat(Render.SunDirectionY);
+            Render.SunDirectionZ = sun->GetArray()[2].AsFloat(Render.SunDirectionZ);
+        }
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -293,6 +315,26 @@ Json GameConfig::ToJson() const
     render["saturation"] = Json(static_cast<double>(Render.Saturation));
     render["temperature"] = Json(static_cast<double>(Render.Temperature));
     render["gamma"] = Json(static_cast<double>(Render.Gamma));
+    render["atmosphere"] = Json(Render.AtmosphereEnabled);
+    render["volumetricFog"] = Json(Render.VolumetricFogEnabled);
+    render["fogDensity"] = Json(static_cast<double>(Render.FogDensity));
+    render["fogHeightFalloff"] = Json(static_cast<double>(Render.FogHeightFalloff));
+    render["fogBaseHeight"] = Json(static_cast<double>(Render.FogBaseHeight));
+    render["fogAnisotropy"] = Json(static_cast<double>(Render.FogAnisotropy));
+    render["fogMaxDistance"] = Json(static_cast<double>(Render.FogMaxDistance));
+    render["rayleighScale"] = Json(static_cast<double>(Render.RayleighScale));
+    render["mieScale"] = Json(static_cast<double>(Render.MieScale));
+    render["fogStepCount"] = Json(static_cast<double>(Render.FogStepCount));
+    render["aerialPerspective"] = Json(static_cast<double>(Render.AerialPerspective));
+    render["skyIntensity"] = Json(static_cast<double>(Render.SkyIntensity));
+    render["highlightWarmth"] = Json(static_cast<double>(Render.HighlightWarmth));
+    render["shadowCoolness"] = Json(static_cast<double>(Render.ShadowCoolness));
+    render["filmicContrast"] = Json(static_cast<double>(Render.FilmicContrast));
+    Json sunDirection = Json::Array();
+    sunDirection.PushBack(Json(static_cast<double>(Render.SunDirectionX)));
+    sunDirection.PushBack(Json(static_cast<double>(Render.SunDirectionY)));
+    sunDirection.PushBack(Json(static_cast<double>(Render.SunDirectionZ)));
+    render["sunDirection"] = sunDirection;
     root["render"] = render;
 
     Json physics = Json::Object();
