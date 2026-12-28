@@ -14,6 +14,7 @@
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
 #include "Scene/Component/PhysicsComponent.h"
+#include "Scene/Component/TerrainComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/Json.h"
 
@@ -52,6 +53,68 @@ Json MatrixJson(const Math::Matrix4x4& m)
         array.PushBack(Json(static_cast<double>(m[i])));
     }
     return array;
+}
+
+std::string Base64Encode(const std::vector<uint8_t>& bytes)
+{
+    static constexpr char kAlphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((bytes.size() + 2) / 3) * 4);
+    for (std::size_t i = 0; i < bytes.size(); i += 3)
+    {
+        const uint32_t b0 = bytes[i];
+        const uint32_t b1 = i + 1 < bytes.size() ? bytes[i + 1] : 0;
+        const uint32_t b2 = i + 2 < bytes.size() ? bytes[i + 2] : 0;
+        const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push_back(kAlphabet[(triple >> 18) & 0x3F]);
+        out.push_back(kAlphabet[(triple >> 12) & 0x3F]);
+        out.push_back(i + 1 < bytes.size() ? kAlphabet[(triple >> 6) & 0x3F] : '=');
+        out.push_back(i + 2 < bytes.size() ? kAlphabet[triple & 0x3F] : '=');
+    }
+    return out;
+}
+
+bool Base64Decode(const std::string& text, std::vector<uint8_t>& out)
+{
+    static const std::array<int8_t, 256> kDecode = []()
+    {
+        std::array<int8_t, 256> table{};
+        table.fill(-1);
+        for (int i = 0; i < 26; ++i)
+        {
+            table[static_cast<uint8_t>('A' + i)] = static_cast<int8_t>(i);
+            table[static_cast<uint8_t>('a' + i)] = static_cast<int8_t>(26 + i);
+        }
+        for (int i = 0; i < 10; ++i)
+        {
+            table[static_cast<uint8_t>('0' + i)] = static_cast<int8_t>(52 + i);
+        }
+        table[static_cast<uint8_t>('+')] = 62;
+        table[static_cast<uint8_t>('/')] = 63;
+        return table;
+    }();
+    if (text.size() % 4 != 0) return false;
+    out.clear();
+    out.reserve((text.size() / 4) * 3);
+    for (std::size_t i = 0; i < text.size(); i += 4)
+    {
+        const int8_t c0 = kDecode[static_cast<uint8_t>(text[i])];
+        const int8_t c1 = kDecode[static_cast<uint8_t>(text[i + 1])];
+        const bool pad2 = text[i + 2] == '=';
+        const bool pad3 = text[i + 3] == '=';
+        if (c0 < 0 || c1 < 0 || pad2 && !pad3) return false;
+        const int8_t c2 = pad2 ? 0 : kDecode[static_cast<uint8_t>(text[i + 2])];
+        const int8_t c3 = pad3 ? 0 : kDecode[static_cast<uint8_t>(text[i + 3])];
+        if (c2 < 0 || c3 < 0) return false;
+        const uint32_t triple = (static_cast<uint32_t>(c0) << 18) |
+            (static_cast<uint32_t>(c1) << 12) |
+            (static_cast<uint32_t>(c2) << 6) | static_cast<uint32_t>(c3);
+        out.push_back(static_cast<uint8_t>((triple >> 16) & 0xFF));
+        if (!pad2) out.push_back(static_cast<uint8_t>((triple >> 8) & 0xFF));
+        if (!pad3) out.push_back(static_cast<uint8_t>(triple & 0xFF));
+    }
+    return true;
 }
 
 Math::Vector3 ReadVec3(const Json* node, const Math::Vector3& fallback)
@@ -254,6 +317,16 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             p["layer"] = Json(static_cast<double>(physics->Layer));
             entry["physics"] = std::move(p);
         }
+        if (const auto* terrain = world.GetComponent<TerrainComponent>(id))
+        {
+            std::vector<uint8_t> blob;
+            if (terrain->Serialize(blob))
+            {
+                Json t = Json::Object();
+                t["blob"] = Json(Base64Encode(blob));
+                entry["terrain"] = std::move(t);
+            }
+        }
         if (const auto* listener = world.GetComponent<AudioListenerComponent>(id))
         {
             Json a = Json::Object();
@@ -454,6 +527,21 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
             physics.IsSensor = node->Find("isSensor") ? node->Find("isSensor")->AsBool() : physics.IsSensor;
             physics.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : physics.Enabled;
             physics.Layer = node->Find("layer") ? static_cast<uint32_t>(node->Find("layer")->AsInt(0)) : physics.Layer;
+        }
+        if (const Json* node = item.Find("terrain"))
+        {
+            if (const Json* blobNode = node->Find("blob"); blobNode && blobNode->IsString())
+            {
+                std::vector<uint8_t> blob;
+                if (Base64Decode(blobNode->AsString(), blob))
+                {
+                    TerrainComponent terrain;
+                    if (terrain.Deserialize(blob.data(), blob.size()))
+                    {
+                        world.AddComponent<TerrainComponent>(id) = std::move(terrain);
+                    }
+                }
+            }
         }
         if (const Json* node = item.Find("audioListener"))
         {

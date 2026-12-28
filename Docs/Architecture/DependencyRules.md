@@ -26,4 +26,4 @@ AetherCore ← AetherGameFramework
 
 ## 待建立的新依赖（Planned）
 
-`OW-008` 引入 `AetherWorld` 后：`AetherWorld` 依赖 `AetherCore` + `AetherScene`；`AetherWorld/Terrain` 对上层暴露 `ITerrainQuery`；`AetherWorld/Vegetation`、`Water`、`Spline`、`Gameplay/Character`、`Gameplay/Navigation` 仅依赖 `ITerrainQuery` 与 `Cell` 契约头文件，不直接依赖彼此的具体实现。
+`OW-008` 引入 `AetherWorld` 后：`AetherWorld` 依赖 `AetherCore` + `AetherScene`；`OW-010` 已冻结 `ITerrainQuery` 并实现 `TerrainHeightfield` 与 `Scene::TerrainComponent`（`AetherScene` 保存数据，`AetherWorld` 提供查询与碰撞适配，避免 `AetherWorld` 与序列化器循环依赖）；`AetherWorld/Vegetation`、`Water`、`Spline`、`Gameplay/Character`、`Gameplay/Navigation` 仅依赖 `ITerrainQuery` 与 `Cell` 契约头文件，不直接依赖彼此的具体实现。

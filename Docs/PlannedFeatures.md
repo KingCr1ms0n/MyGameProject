@@ -9,7 +9,7 @@
 
 | 核查项 | 审计基线状态 | 当前状态 | 对应 Task ID | 目标模块 |
 |---|---|---|---|---|
-| 真正的 Terrain System | Missing | Planned | `OW-010` (N-02) | `Engine/World/Terrain/` |
+| 真正的 Terrain System | Missing | Implemented（高度场/splatmap/碰撞/序列化/GPU 分层混合已实证；Chunk+LOD 待 `OW-011`） | `OW-010` (N-02) | `Engine/World/Terrain/` |
 | Terrain Chunk + LOD | Missing | Planned | `OW-011` (N-03) | `Engine/World/Terrain/Chunk/` |
 | 完整 Vegetation System | Missing | Planned | `OW-013` (N-04) | `Engine/World/Vegetation/` |
 | GPU Instancing 植被批处理 | Missing | Planned | `OW-012` (N-05) | `Engine/Renderer/Instancing/` |
@@ -46,7 +46,7 @@
 | ID | 新系统 | 状态 | Task ID | 前置依赖 |
 |---|---|---|---|---|
 | N-01 | World Partition（Cell/Grid、Data Layer、HLOD、Origin Shifting） | **Implemented（核心）** | `OW-008` | `OW-004`/`OW-005` |
-| N-02 | Terrain 高度场与材质分层 | Planned | `OW-010` | `OW-008` 接口冻结 |
+| N-02 | Terrain 高度场与材质分层 | **Implemented** | `OW-010` | `OW-008` 接口冻结 |
 | N-03 | Terrain Chunk + LOD | Planned | `OW-011` | `OW-010` |
 | N-04 | Vegetation System | Planned | `OW-013` | `OW-010`、`OW-012` |
 | N-05 | GPU Instancing 泛化与植被批处理 | Planned | `OW-012` | `OW-008` |

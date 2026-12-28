@@ -441,6 +441,7 @@ target_link_libraries(AetherResource
 # -----------------------------------------------------------------------------
 add_library(AetherScene STATIC
     Engine/Scene/World.cpp
+    Engine/Scene/Component/TerrainComponent.cpp
     Engine/Scene/Serialization/Json.cpp
     Engine/Scene/Serialization/SceneSerializer.cpp
 )
@@ -466,6 +467,7 @@ add_library(AetherWorld STATIC
     Engine/World/WorldPartition.cpp
     Engine/World/WorldPartitionSerializer.cpp
     Engine/World/WorldStreamingController.cpp
+    Engine/World/Terrain/TerrainHeightfield.cpp
 )
 
 target_include_directories(AetherWorld
@@ -715,6 +717,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12AssetPipelineTests.cpp
         Tests/UnitTests/Stage12WorldPartitionTests.cpp
         Tests/UnitTests/Stage12CellStreamingTests.cpp
+        Tests/UnitTests/Stage12TerrainTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -772,6 +775,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12FencedReleaseTests.cpp
         Tests/IntegrationTests/Stage12AsyncUploadTests.cpp
         Tests/IntegrationTests/Stage12RtxCacheTests.cpp
+        Tests/IntegrationTests/Stage12TerrainRenderTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -813,12 +817,27 @@ if(AETHER_BUILD_TESTS)
             DEPENDS "${TEST_SHADER_SRC}"
             COMMENT "Compiling Stage 3 RHI test shaders with dxc"
         )
-        add_custom_target(AetherTestShaders DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}")
+        set(TERRAIN_BLEND_SHADER_SRC
+            "${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/TerrainLayerBlend.hlsl")
+        set(TERRAIN_BLEND_VS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLayerBlendVS.cso")
+        set(TERRAIN_BLEND_PS_CSO "${CMAKE_BINARY_DIR}/Generated/TerrainLayerBlendPS.cso")
+        add_custom_command(
+            OUTPUT "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}"
+            COMMAND "${DXC_EXECUTABLE}" -T vs_6_0 -E VSMain -Fo "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_SHADER_SRC}"
+            COMMAND "${DXC_EXECUTABLE}" -T ps_6_0 -E PSMain -Fo "${TERRAIN_BLEND_PS_CSO}" "${TERRAIN_BLEND_SHADER_SRC}"
+            DEPENDS "${TERRAIN_BLEND_SHADER_SRC}"
+            COMMENT "Compiling terrain layer blend test shaders with dxc"
+        )
+        add_custom_target(AetherTestShaders
+            DEPENDS "${TEST_VS_CSO}" "${TEST_PS_CSO}"
+                    "${TERRAIN_BLEND_VS_CSO}" "${TERRAIN_BLEND_PS_CSO}")
         add_dependencies(AetherIntegrationTests AetherTestShaders)
         target_compile_definitions(AetherIntegrationTests
             PRIVATE
                 AETHER_TEST_VS_PATH="${TEST_VS_CSO}"
                 AETHER_TEST_PS_PATH="${TEST_PS_CSO}"
+                AETHER_TERRAIN_BLEND_VS_PATH="${TERRAIN_BLEND_VS_CSO}"
+                AETHER_TERRAIN_BLEND_PS_PATH="${TERRAIN_BLEND_PS_CSO}"
         )
     endif()
 
