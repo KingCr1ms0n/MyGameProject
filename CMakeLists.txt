@@ -192,7 +192,7 @@ set(AETHER_SHADOW_SHADER_SRC
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
     Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal
-    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven Water)
+    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven Water Road)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -254,6 +254,7 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Optimization/GpuResourcePool.cpp
     Engine/Renderer/Optimization/MemoryBudgetManager.cpp
     Engine/Renderer/Water/WaterRenderer.cpp
+    Engine/Renderer/Road/RoadRenderer.cpp
     Engine/Renderer/Geometry/Mesh.cpp
     Engine/Renderer/Geometry/ManorGeometry.cpp
     Engine/Renderer/Lighting/Light.h
@@ -314,6 +315,7 @@ target_compile_definitions(AetherRenderer
         AETHER_GPU_CULLING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GpuCulling.hlsl"
         AETHER_GPU_DRIVEN_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GpuDriven.hlsl"
         AETHER_WATER_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Water.hlsl"
+        AETHER_ROAD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Road.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -483,6 +485,11 @@ add_library(AetherWorld STATIC
     Engine/World/Water/WaterShoreline.cpp
     Engine/World/Water/WaterBuoyancy.cpp
     Engine/World/Water/WaterSystem.cpp
+    Engine/World/Spline/RoadSpline.cpp
+    Engine/World/Spline/RoadTerrainConform.cpp
+    Engine/World/Spline/RoadSurfaceBuilder.cpp
+    Engine/World/Spline/RoadNetwork.cpp
+    Engine/World/Spline/RoadSystem.cpp
 )
 
 target_include_directories(AetherWorld
@@ -737,6 +744,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12InstancingTests.cpp
         Tests/UnitTests/Stage12VegetationTests.cpp
         Tests/UnitTests/Stage12WaterTests.cpp
+        Tests/UnitTests/Stage12RoadTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -799,6 +807,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12InstancingTests.cpp
         Tests/IntegrationTests/Stage12VegetationRenderTests.cpp
         Tests/IntegrationTests/Stage12WaterRenderTests.cpp
+        Tests/IntegrationTests/Stage12RoadRenderTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -904,6 +913,8 @@ if(AETHER_BUILD_TESTS)
                 AETHER_VEGETATION_PS_PATH="${VEGETATION_PS_CSO}"
                 AETHER_WATER_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Water.hlsl"
                 AETHER_WATER_BACKDROP_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/WaterBackdrop.hlsl"
+                AETHER_ROAD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Road.hlsl"
+                AETHER_ROAD_TERRAIN_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/RoadTerrainProbe.hlsl"
         )
     endif()
 

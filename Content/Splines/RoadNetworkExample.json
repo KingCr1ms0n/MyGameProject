@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "description": "OW-015 default road network reference (data-only; runtime splines come from RoadControlPoint/RoadConfig structs).",
+  "config": {
+    "cellSize": 64.0,
+    "stationSpacing": 2.0,
+    "blendWidth": 2.0,
+    "conformOffset": 0.04,
+    "crownHeight": 0.08,
+    "maxGrade": 0.22,
+    "smoothingRadius": 5.0,
+    "textureTileMeters": 4.0,
+    "maxCullDistance": 256.0,
+    "nodeSnapRadius": 3.0,
+    "intersectionRadius": 4.0,
+    "applyEarthworksToSurface": true
+  },
+  "roads": [
+    {
+      "id": 1,
+      "name": "ManorApproach",
+      "closed": false,
+      "controlPoints": [
+        { "x": 8.0,  "y": 0.0, "z": 16.0, "width": 7.0, "shoulderWidth": 1.2, "bankAngle": 0.0,  "surfaceType": 0.0 },
+        { "x": 40.0, "y": 0.0, "z": 28.0, "width": 7.0, "shoulderWidth": 1.2, "bankAngle": 0.04, "surfaceType": 0.0 },
+        { "x": 80.0, "y": 0.0, "z": 40.0, "width": 6.0, "shoulderWidth": 1.0, "bankAngle": 0.0,  "surfaceType": 0.0 },
+        { "x": 128.0,"y": 0.0, "z": 56.0, "width": 6.0, "shoulderWidth": 1.0, "bankAngle": 0.0,  "surfaceType": 1.0 }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "VillageSpur",
+      "closed": false,
+      "controlPoints": [
+        { "x": 80.0, "y": 0.0, "z": 40.0, "width": 5.0, "shoulderWidth": 1.0, "bankAngle": 0.0, "surfaceType": 1.0 },
+        { "x": 72.0, "y": 0.0, "z": 76.0, "width": 5.0, "shoulderWidth": 1.0, "bankAngle": 0.0, "surfaceType": 1.0 },
+        { "x": 64.0, "y": 0.0, "z": 120.0,"width": 5.0, "shoulderWidth": 1.0, "bankAngle": 0.0, "surfaceType": 2.0 }
+      ]
+    }
+  ]
+}

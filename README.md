@@ -109,8 +109,7 @@ Editor 操作：菜单/工具栏与面板交互（Hierarchy 选择、Inspector �
 
 未实现功能一律标注为 **Planned**，完整清单与 Task ID 映射见 `Docs/PlannedFeatures.md`，架构模块状态见 `Docs/Architecture/OverallArchitecture.md`，开发计划见 `Docs/Audit/NextDevelopmentRoadmap.md`。当前主要 Planned 项：
 
-- Spline 道路系统与地形贴合（`OW-015`；`OW-008` World Partition 核心、`OW-009` Runtime 流式链路、`OW-010` Terrain 高度场/splatmap/碰撞/序列化、`OW-011` Terrain Chunk + 四叉树 LOD + 边界缝合、`OW-012` 通用 GPU Instancing 框架、`OW-013` Vegetation System 与 `OW-014` Water System 已实现）。
-- Character Controller、Navigation Mesh 与寻路、NPC 行为系统（`OW-016`–`OW-018`）。
+- Character Controller、Navigation Mesh 与寻路、NPC 行为系统（`OW-016`–`OW-018`；`OW-008` World Partition 核心、`OW-009` Runtime 流式链路、`OW-010` Terrain 高度场/splatmap/碰撞/序列化、`OW-011` Terrain Chunk + 四叉树 LOD + 边界缝合、`OW-012` 通用 GPU Instancing 框架、`OW-013` Vegetation System、`OW-014` Water System 与 `OW-015` Spline 道路系统/地形贴合已实现，道路数据契约见 `Docs/Architecture/RoadDataContract.md`）。
 - GPU Skinning 与 Animation State Machine、Virtual Texture/VRS、性能预算与长时压测（`OW-021`–`OW-023`）。
 - 编辑器四类环境编辑工具、内容烘焙工具链、开放世界集成测试场景与基准图扩展（`OW-019`、`OW-020`、`OW-024`–`OW-026`）。
 
