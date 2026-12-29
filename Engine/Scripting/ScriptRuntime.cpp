@@ -222,6 +222,88 @@ struct ScriptRuntime::Impl
         return 3;
     }
 
+    static int DefineBehavior(lua_State* L)
+    {
+        const char* name = luaL_checkstring(L, 1);
+        const char* spec = luaL_checkstring(L, 2);
+        auto* impl = Impl::GetFromLua(L);
+        const bool ok = impl && impl->Bindings.DefineBehavior &&
+                        impl->Bindings.DefineBehavior(name, spec);
+        lua_pushboolean(L, ok ? 1 : 0);
+        return 1;
+    }
+
+    static int AssignBehavior(lua_State* L)
+    {
+        const char* npc = luaL_checkstring(L, 1);
+        const char* tree = luaL_checkstring(L, 2);
+        auto* impl = Impl::GetFromLua(L);
+        const bool ok = impl && impl->Bindings.AssignBehavior &&
+                        impl->Bindings.AssignBehavior(npc, tree);
+        lua_pushboolean(L, ok ? 1 : 0);
+        return 1;
+    }
+
+    static int SetNpcGoal(lua_State* L)
+    {
+        const char* npc = luaL_checkstring(L, 1);
+        const float x = static_cast<float>(luaL_checknumber(L, 2));
+        const float y = static_cast<float>(luaL_checknumber(L, 3));
+        const float z = static_cast<float>(luaL_checknumber(L, 4));
+        auto* impl = Impl::GetFromLua(L);
+        const bool ok = impl && impl->Bindings.SetNpcGoal &&
+                        impl->Bindings.SetNpcGoal(npc, x, y, z);
+        lua_pushboolean(L, ok ? 1 : 0);
+        return 1;
+    }
+
+    static int GetNpcPosition(lua_State* L)
+    {
+        const char* npc = luaL_checkstring(L, 1);
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        auto* impl = Impl::GetFromLua(L);
+        const bool ok = impl && impl->Bindings.GetNpcPosition &&
+                        impl->Bindings.GetNpcPosition(npc, x, y, z);
+        if (!ok) return 0;
+        lua_pushnumber(L, x);
+        lua_pushnumber(L, y);
+        lua_pushnumber(L, z);
+        return 3;
+    }
+
+    static int GetNpcState(lua_State* L)
+    {
+        const char* npc = luaL_checkstring(L, 1);
+        auto* impl = Impl::GetFromLua(L);
+        const std::string state = impl && impl->Bindings.GetNpcState
+            ? impl->Bindings.GetNpcState(npc) : std::string{};
+        if (state.empty()) return 0;
+        lua_pushstring(L, state.c_str());
+        return 1;
+    }
+
+    static int GetNpcCount(lua_State* L)
+    {
+        auto* impl = Impl::GetFromLua(L);
+        const uint32_t count = impl && impl->Bindings.GetNpcCount
+            ? impl->Bindings.GetNpcCount() : 0u;
+        lua_pushinteger(L, static_cast<lua_Integer>(count));
+        return 1;
+    }
+
+    static int EmitSound(lua_State* L)
+    {
+        const float x = static_cast<float>(luaL_checknumber(L, 1));
+        const float y = static_cast<float>(luaL_checknumber(L, 2));
+        const float z = static_cast<float>(luaL_checknumber(L, 3));
+        const float radius = static_cast<float>(luaL_checknumber(L, 4));
+        if (auto* impl = Impl::GetFromLua(L); impl && impl->Bindings.EmitSound)
+        {
+            impl->Bindings.EmitSound(x, y, z, radius);
+        }
+        return 0;
+    }
+
     static int EmitEvent(lua_State* L)
     {
         const char* name = luaL_checkstring(L, 1);
@@ -253,6 +335,13 @@ struct ScriptRuntime::Impl
         lua_pushcfunction(L, &GetCharacterMode); lua_setfield(L, -2, "get_character_mode");
         lua_pushcfunction(L, &SetCharacterMode); lua_setfield(L, -2, "set_character_mode");
         lua_pushcfunction(L, &GetCharacterPosition); lua_setfield(L, -2, "get_character_position");
+        lua_pushcfunction(L, &DefineBehavior);   lua_setfield(L, -2, "define_behavior");
+        lua_pushcfunction(L, &AssignBehavior);   lua_setfield(L, -2, "assign_behavior");
+        lua_pushcfunction(L, &SetNpcGoal);       lua_setfield(L, -2, "set_npc_goal");
+        lua_pushcfunction(L, &GetNpcPosition);   lua_setfield(L, -2, "get_npc_position");
+        lua_pushcfunction(L, &GetNpcState);      lua_setfield(L, -2, "get_npc_state");
+        lua_pushcfunction(L, &GetNpcCount);      lua_setfield(L, -2, "get_npc_count");
+        lua_pushcfunction(L, &EmitSound);        lua_setfield(L, -2, "emit_sound");
         lua_pushcfunction(L, &EmitEvent);        lua_setfield(L, -2, "emit_event");
         lua_setglobal(L, "engine");
     }

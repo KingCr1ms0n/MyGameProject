@@ -29,6 +29,14 @@ struct ScriptBindings
     std::function<std::string()> GetCharacterMode;
     std::function<bool(std::string_view)> SetCharacterMode;
     std::function<bool(float&, float&, float&)> GetCharacterPosition;
+    // OW-018: NPC behavior tree definition, assignment and runtime queries.
+    std::function<bool(std::string_view, std::string_view)> DefineBehavior;
+    std::function<bool(std::string_view, std::string_view)> AssignBehavior;
+    std::function<bool(std::string_view, float, float, float)> SetNpcGoal;
+    std::function<bool(std::string_view, float&, float&, float&)> GetNpcPosition;
+    std::function<std::string(std::string_view)> GetNpcState;
+    std::function<uint32_t()> GetNpcCount;
+    std::function<void(float, float, float, float)> EmitSound;
     std::function<void(std::string_view, std::string_view)> EmitEvent;
 };
 

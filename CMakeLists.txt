@@ -618,13 +618,18 @@ target_link_libraries(AetherGameFramework
 )
 
 # -----------------------------------------------------------------------------
-# AetherGameplay: Stage 12 OW-016 character controller and OW-017 navigation
+# AetherGameplay: Stage 12 OW-016 character, OW-017 navigation, OW-018 NPC AI
 # -----------------------------------------------------------------------------
 add_library(AetherGameplay STATIC
     Engine/Gameplay/Character/CharacterController.cpp
     Engine/Gameplay/Character/CharacterInputMapper.cpp
     Engine/Gameplay/Navigation/NavMeshVoxelizer.cpp
     Engine/Gameplay/Navigation/NavigationSystem.cpp
+    Engine/Gameplay/AI/BehaviorTree.cpp
+    Engine/Gameplay/AI/NpcPerception.cpp
+    Engine/Gameplay/AI/NpcPathFollower.cpp
+    Engine/Gameplay/AI/NpcScheduler.cpp
+    Engine/Gameplay/AI/NpcSystem.cpp
 )
 
 target_include_directories(AetherGameplay
@@ -807,6 +812,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12RoadTests.cpp
         Tests/UnitTests/Stage12CharacterTests.cpp
         Tests/UnitTests/Stage12NavigationTests.cpp
+        Tests/UnitTests/Stage12NpcTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -873,6 +879,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12RoadRenderTests.cpp
         Tests/IntegrationTests/Stage12CharacterRenderTests.cpp
         Tests/IntegrationTests/Stage12NavigationIntegrationTest.cpp
+        Tests/IntegrationTests/Stage12NpcIntegrationTest.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests

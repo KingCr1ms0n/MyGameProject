@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Audio/AudioSystem.h"
@@ -15,8 +16,10 @@
 #include "Core/Logging/Log.h"
 #include "Game/GameConfig.h"
 #include "Game/GameProject.h"
+#include "Gameplay/AI/NpcSystem.h"
 #include "Gameplay/Character/CharacterController.h"
 #include "Gameplay/Character/CharacterInputMapper.h"
+#include "Gameplay/Navigation/NavigationSystem.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
 #include "RHI/RHIFence.h"
@@ -31,7 +34,10 @@
 #include "Resource/Streaming/ResourceStreamer.h"
 #include "Scene/Component/AudioListenerComponent.h"
 #include "Scene/Component/CharacterComponent.h"
+#include "Scene/Component/NpcComponent.h"
+#include "Scene/Component/TerrainComponent.h"
 #include "Scene/Component/TransformComponent.h"
+#include "World/Terrain/ITerrainQuery.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
 #include "Scripting/ScriptRuntime.h"
@@ -44,6 +50,35 @@ namespace
 using namespace Aether;
 
 constexpr float kClearColor[4] = { 0.04f, 0.06f, 0.10f, 1.0f };
+
+// OW-018: bridges the serialized Scene::TerrainComponent to the frozen
+// ITerrainQuery contract consumed by OW-017 NavigationSystem / OW-018 NpcSystem.
+class SceneTerrainBridge final : public Aether::World::ITerrainQuery
+{
+public:
+    explicit SceneTerrainBridge(const Aether::Scene::TerrainComponent* terrain) noexcept
+        : m_terrain(terrain) {}
+    float HeightAt(float x, float z) const noexcept override
+    {
+        return m_terrain ? m_terrain->HeightAt(x, z) : 0.0f;
+    }
+    Aether::Math::Vector3 NormalAt(float x, float z) const noexcept override
+    {
+        return m_terrain ? m_terrain->NormalAt(x, z)
+                         : Aether::Math::Vector3{ 0.0f, 1.0f, 0.0f };
+    }
+    uint32_t LayerAt(float x, float z, float* weights, uint32_t maxLayers) const noexcept override
+    {
+        return m_terrain ? m_terrain->LayerAt(x, z, weights, maxLayers) : 0u;
+    }
+    bool HasTerrain() const noexcept override
+    {
+        return m_terrain && m_terrain->IsValid();
+    }
+
+private:
+    const Aether::Scene::TerrainComponent* m_terrain = nullptr;
+};
 
 struct LaunchOptions
 {
@@ -522,6 +557,11 @@ protected:
 
         ConfigureCellStreaming();
 
+        if (!InitializeNpcs())
+        {
+            return false;
+        }
+
         if (!InitializeScripts())
         {
             return false;
@@ -642,6 +682,73 @@ protected:
             m_streamingConfig.Enabled ? "enabled" : "disabled");
     }
 
+    // OW-018: NPC systems are opt-in — scenes with no NpcComponent keep the
+    // exact same runtime path as before (no navmesh bake, no AI tick).
+    bool InitializeNpcs()
+    {
+        struct NpcSpawn
+        {
+            Aether::Scene::EntityId Id;
+            std::string Name;
+            Aether::Scene::NpcComponent Component;
+            Aether::Math::Vector3 Position;
+        };
+        std::vector<NpcSpawn> spawns;
+        const Aether::Scene::TerrainComponent* terrainComponent = nullptr;
+        m_world.ForEachComponent<Aether::Scene::TerrainComponent>(
+            [&](Aether::Scene::EntityId, const Aether::Scene::TerrainComponent& terrain)
+        {
+            if (!terrainComponent && terrain.IsValid()) terrainComponent = &terrain;
+        });
+        m_world.ForEachComponent<Aether::Scene::NpcComponent>(
+            [&](Aether::Scene::EntityId id, const Aether::Scene::NpcComponent& component)
+        {
+            const auto* transform = m_world.GetComponent<Aether::Scene::TransformComponent>(id);
+            if (!transform) return;
+            spawns.push_back({ id, m_world.GetEntityName(id), component, transform->Position });
+        });
+        if (spawns.empty()) return true;
+
+        m_runtimeTerrain = std::make_unique<SceneTerrainBridge>(terrainComponent);
+        const bool navReady = terrainComponent != nullptr &&
+            m_navigation.Initialize(Aether::Gameplay::NavMeshConfig{}, m_runtimeTerrain.get());
+        if (navReady)
+        {
+            const float cellSize = m_navigation.GetConfig().CellSize;
+            std::unordered_set<Aether::Gameplay::NavCellCoord> cells;
+            for (const NpcSpawn& spawn : spawns)
+            {
+                const int32_t cx = static_cast<int32_t>(std::floor(spawn.Position.X / cellSize));
+                const int32_t cz = static_cast<int32_t>(std::floor(spawn.Position.Z / cellSize));
+                for (int32_t dx = -1; dx <= 1; ++dx)
+                {
+                    for (int32_t dz = -1; dz <= 1; ++dz)
+                    {
+                        cells.insert({ cx + dx, cz + dz });
+                    }
+                }
+            }
+            for (const Aether::Gameplay::NavCellCoord cell : cells)
+            {
+                m_navigation.BakeCell(cell);
+            }
+        }
+
+        Aether::Gameplay::NpcSystemConfig npcConfig;
+        npcConfig.CellSize = m_worldPartition.GetSpace().GetCellSize();
+        m_npcs.SetConfig(npcConfig);
+        m_npcs.Initialize(&m_physics, navReady ? &m_navigation : nullptr,
+            m_runtimeTerrain.get(), &m_worldPartition.GetLifecycle());
+        for (const NpcSpawn& spawn : spawns)
+        {
+            m_npcs.RegisterNpc(spawn.Id, spawn.Component, spawn.Position, spawn.Name);
+        }
+        m_npcsInitialized = true;
+        AETHER_LOG_INFO("Runtime", "NPC system ready (", spawns.size(), " NPCs, navmesh=",
+            navReady ? "baked" : "kinematic fallback", ")");
+        return true;
+    }
+
     void OnUpdate(float deltaTime) override
     {
         TickGame(deltaTime);
@@ -720,6 +827,8 @@ protected:
         m_scripts.Shutdown();
         m_audio.Shutdown();
         m_animations.Shutdown();
+        m_npcs.Shutdown();
+        m_navigation.Shutdown();
         m_character.Shutdown();
         m_physics.Shutdown();
         m_cellStreamer.Shutdown();
@@ -867,6 +976,43 @@ private:
             z = snapshot.FeetPosition.Z;
             return true;
         };
+        bindings.DefineBehavior = [this](std::string_view name, std::string_view spec) -> bool
+        {
+            if (!m_npcsInitialized) return false;
+            std::string error;
+            const bool ok = m_npcs.DefineBehavior(std::string(name), spec, error);
+            if (!ok) AETHER_LOG_WARNING("Script", "define_behavior('", name, "') failed: ", error);
+            return ok;
+        };
+        bindings.AssignBehavior = [this](std::string_view npc, std::string_view tree) -> bool
+        {
+            return m_npcsInitialized && m_npcs.AssignBehaviorByName(npc, tree);
+        };
+        bindings.SetNpcGoal = [this](std::string_view npc, float x, float y, float z) -> bool
+        {
+            return m_npcsInitialized && m_npcs.SetNpcGoalByName(npc, { x, y, z });
+        };
+        bindings.GetNpcPosition = [this](std::string_view npc,
+            float& x, float& y, float& z) -> bool
+        {
+            if (!m_npcsInitialized) return false;
+            Aether::Math::Vector3 position;
+            if (!m_npcs.GetNpcPositionByName(npc, position)) return false;
+            x = position.X; y = position.Y; z = position.Z;
+            return true;
+        };
+        bindings.GetNpcState = [this](std::string_view npc) -> std::string
+        {
+            return m_npcsInitialized ? m_npcs.GetNpcStateByName(npc) : std::string{};
+        };
+        bindings.GetNpcCount = [this]() -> uint32_t
+        {
+            return m_npcsInitialized ? m_npcs.GetStats().RegisteredCount : 0u;
+        };
+        bindings.EmitSound = [this](float x, float y, float z, float radius)
+        {
+            if (m_npcsInitialized) m_npcs.EmitSound({ x, y, z }, radius);
+        };
         bindings.EmitEvent = [this](std::string_view name, std::string_view payload)
         {
             m_scripts.DispatchEvent(name, payload);
@@ -927,6 +1073,17 @@ private:
             m_scripts.DispatchEvent("Interact", "pressed");
         }
         m_scripts.Tick(deltaTime);
+
+        if (m_npcsInitialized)
+        {
+            const Aether::Math::Vector3 playerFeet =
+                m_character.GetControlMode() ==
+                Aether::Scene::CharacterComponent::ControlMode::Character
+                    ? m_character.GetSnapshot().FeetPosition
+                    : m_camera.Position;
+            m_npcs.Tick(deltaTime, playerFeet, m_camera.GetForwardVector());
+            m_npcs.SyncToWorld(m_world);
+        }
     }
 
     void UpdateStage8Systems(float deltaTime)
@@ -960,6 +1117,10 @@ private:
     Aether::Audio::AudioSystem m_audio;
     Aether::Physics::PhysicsWorld m_physics;
     Aether::Gameplay::CharacterController m_character{ m_physics };
+    Aether::Gameplay::NavigationSystem m_navigation;
+    Aether::Gameplay::NpcSystem m_npcs;
+    std::unique_ptr<SceneTerrainBridge> m_runtimeTerrain;
+    bool m_npcsInitialized = false;
     Aether::Resource::AssetManager m_assets;
     Aether::Resource::ResourceStreamer m_streamer;
     Aether::World::WorldPartition m_worldPartition{ Aether::World::WorldSpace(64.0f) };

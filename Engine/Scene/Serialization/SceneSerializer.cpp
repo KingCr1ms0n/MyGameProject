@@ -1,5 +1,6 @@
 #include "Scene/Serialization/SceneSerializer.h"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <sstream>
@@ -14,6 +15,7 @@
 #include "Scene/Component/CharacterComponent.h"
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
+#include "Scene/Component/NpcComponent.h"
 #include "Scene/Component/PhysicsComponent.h"
 #include "Scene/Component/TerrainComponent.h"
 #include "Scene/Component/TransformComponent.h"
@@ -343,6 +345,35 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             c["enabled"] = Json(character->Enabled);
             entry["character"] = std::move(c);
         }
+        if (const auto* npc = world.GetComponent<NpcComponent>(id))
+        {
+            Json n = Json::Object();
+            n["behaviorTree"] = Json(npc->BehaviorTree);
+            n["groupId"] = Json(static_cast<double>(npc->GroupId));
+            n["followTargetId"] = Json(static_cast<double>(npc->FollowTargetId));
+            n["role"] = Json(static_cast<double>(static_cast<uint32_t>(npc->NpcRole)));
+            n["task"] = Json(static_cast<double>(static_cast<uint32_t>(npc->CurrentTask)));
+            n["motion"] = Json(static_cast<double>(static_cast<uint32_t>(npc->Motion)));
+            n["walkSpeed"] = Json(static_cast<double>(npc->WalkSpeed));
+            n["runSpeed"] = Json(static_cast<double>(npc->RunSpeed));
+            n["sightRange"] = Json(static_cast<double>(npc->SightRange));
+            n["sightFovDegrees"] = Json(static_cast<double>(npc->SightFovDegrees));
+            n["hearingRange"] = Json(static_cast<double>(npc->HearingRange));
+            n["attackRange"] = Json(static_cast<double>(npc->AttackRange));
+            n["attackDamage"] = Json(static_cast<double>(npc->AttackDamage));
+            n["health"] = Json(static_cast<double>(npc->Health));
+            n["maxHealth"] = Json(static_cast<double>(npc->MaxHealth));
+            n["repathInterval"] = Json(static_cast<double>(npc->RepathInterval));
+            n["arriveRadius"] = Json(static_cast<double>(npc->ArriveRadius));
+            n["gold"] = Json(static_cast<double>(npc->Gold));
+            n["inventoryCapacity"] = Json(static_cast<double>(npc->InventoryCapacity));
+            n["goalItemCount"] = Json(static_cast<double>(npc->GoalItemCount));
+            n["active"] = Json(npc->Active);
+            n["sleeping"] = Json(npc->Sleeping);
+            n["homePosition"] = Vec3Json(npc->HomePosition);
+            n["goalPosition"] = Vec3Json(npc->GoalPosition);
+            entry["npc"] = std::move(n);
+        }
         if (const auto* terrain = world.GetComponent<TerrainComponent>(id))
         {
             std::vector<uint8_t> blob;
@@ -590,6 +621,48 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
                 }
             }
             character.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : character.Enabled;
+        }
+        if (const Json* node = item.Find("npc"))
+        {
+            auto& npc = world.AddComponent<NpcComponent>(id);
+            const auto readFloat = [node](const char* key, float fallback)
+            {
+                return node->Find(key) ? node->Find(key)->AsFloat() : fallback;
+            };
+            const auto readInt = [node](const char* key, int32_t fallback)
+            {
+                return node->Find(key) ? node->Find(key)->AsInt(fallback) : fallback;
+            };
+            const auto readEnum = [node](const char* key, uint32_t fallback, uint32_t maxValue)
+            {
+                const uint32_t value = node->Find(key)
+                    ? static_cast<uint32_t>(std::max(0, node->Find(key)->AsInt(0))) : fallback;
+                return value <= maxValue ? value : fallback;
+            };
+            npc.BehaviorTree = node->Find("behaviorTree") ? node->Find("behaviorTree")->AsString() : "";
+            npc.GroupId = static_cast<uint32_t>(std::max(0, readInt("groupId", 0)));
+            npc.FollowTargetId = static_cast<uint32_t>(std::max(0, readInt("followTargetId", 0)));
+            npc.NpcRole = static_cast<NpcComponent::Role>(readEnum("role", 0, 3));
+            npc.CurrentTask = static_cast<NpcComponent::Task>(readEnum("task", 0, 5));
+            npc.Motion = static_cast<NpcComponent::MotionState>(readEnum("motion", 0, 3));
+            npc.WalkSpeed = readFloat("walkSpeed", npc.WalkSpeed);
+            npc.RunSpeed = readFloat("runSpeed", npc.RunSpeed);
+            npc.SightRange = readFloat("sightRange", npc.SightRange);
+            npc.SightFovDegrees = readFloat("sightFovDegrees", npc.SightFovDegrees);
+            npc.HearingRange = readFloat("hearingRange", npc.HearingRange);
+            npc.AttackRange = readFloat("attackRange", npc.AttackRange);
+            npc.AttackDamage = readFloat("attackDamage", npc.AttackDamage);
+            npc.Health = readFloat("health", npc.Health);
+            npc.MaxHealth = readFloat("maxHealth", npc.MaxHealth);
+            npc.RepathInterval = readFloat("repathInterval", npc.RepathInterval);
+            npc.ArriveRadius = readFloat("arriveRadius", npc.ArriveRadius);
+            npc.Gold = readInt("gold", npc.Gold);
+            npc.InventoryCapacity = readInt("inventoryCapacity", npc.InventoryCapacity);
+            npc.GoalItemCount = readInt("goalItemCount", npc.GoalItemCount);
+            npc.Active = node->Find("active") ? node->Find("active")->AsBool() : npc.Active;
+            npc.Sleeping = node->Find("sleeping") ? node->Find("sleeping")->AsBool() : npc.Sleeping;
+            npc.HomePosition = ReadVec3(node->Find("homePosition"), npc.HomePosition);
+            npc.GoalPosition = ReadVec3(node->Find("goalPosition"), npc.GoalPosition);
         }
         if (const Json* node = item.Find("terrain"))
         {
