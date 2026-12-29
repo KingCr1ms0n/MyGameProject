@@ -82,7 +82,7 @@ public:
 private:
     const Mesh* ResolveMesh(Resource::AssetId id);
     const PBRMaterial* ResolveMaterial(Resource::AssetId id);
-    const Texture2D* ResolveTexture(Resource::AssetId id);
+    const Texture2D* ResolveTexture(Resource::AssetId id, bool srgb = false);
     const Texture2D* ResolveNormalTexture(Resource::AssetId id);
     std::shared_ptr<Resource::ImportedTextureData> ResolveEmbeddedTexture(
         std::string_view path);

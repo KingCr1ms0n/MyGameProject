@@ -88,3 +88,15 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 1. `AetherDemo001` CMake 目标已注册，输出 `Build/vs2026-<cfg>/<Cfg>/AetherDemo001.exe`（Debug/Release `/W4` 零警告）。
 2. 已将 `Demo001/GameProject.json` 的 `contentDirectory` 设为 `"../Content"`，并扩展 `Tools/GamePackager/main.cpp` 在保留 `AetherRuntime.exe` 的同时额外输出源 exe 同名文件 `AetherDemo001.exe`；`Demo001/Source/Main/main.cpp` 优先加载 exe 同目录的 `GameProject.json` 与 `Content`，确保包内自包含。
 3. M5 CTest Debug/Release 均 **471/471**；最终演示截图 `Demo001/Docs/Demo001Final.png`；交付包 `Build/Packages/Demo001-Release`；tag `demo001-m5`。
+
+## 6. 画面灰雾专项优化后回归
+
+| 项目 | 结果 |
+|---|---|
+| Debug / Release `/W4` 全量编译 | 零警告、零错误 |
+| CTest Debug / Release | 471/471、471/471 PASS |
+| `Build/smoke_ow026.py` | 18/18 PASS |
+| `Build/smoke_demo001.py` | 20/20 PASS |
+| `Build/Packages/Demo001-Release` | 87 files / 51,013,492 bytes，`VERIFIED`；包内截图与 `Demo001/Docs/Demo001Final.png` 区域 RGB 完全一致 |
+
+详细根因分析、参数前后对比与同机位截图见 `Demo001/Docs/RenderingQualityReport.md` 与 `Demo001/Docs/Compare/`。

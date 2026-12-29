@@ -21,7 +21,8 @@ bool Texture2D::Initialize(
     const uint8_t* rgbaPixels,
     uint64_t pixelByteCount,
     const char* debugName,
-    RHI::RHIContext* context)
+    RHI::RHIContext* context,
+    bool srgb)
 {
     Shutdown();
     const bool asyncUpload = context != nullptr && context->IsAsyncUploadEnabled();
@@ -34,7 +35,9 @@ bool Texture2D::Initialize(
     RHI::RHITextureDesc textureDesc{};
     textureDesc.Width = width;
     textureDesc.Height = height;
-    textureDesc.Format = RHI::RHIFormat::R8G8B8A8_UNORM;
+    textureDesc.Format = srgb
+        ? RHI::RHIFormat::R8G8B8A8_UNORM_SRGB
+        : RHI::RHIFormat::R8G8B8A8_UNORM;
     textureDesc.Usage = RHI::RHITextureUsage::ShaderResource |
                         RHI::RHITextureUsage::CopyDest;
     // Cross-queue copy requires COMMON layout on the Copy queue; the Direct

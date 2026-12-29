@@ -267,13 +267,36 @@ void GameConfig::Load(const Json& root)
         Render.TAAEnabled = ParseBool(render->Find("taa"), Render.TAAEnabled);
         Render.ToneMappingEnabled = ParseBool(render->Find("toneMapping"), Render.ToneMappingEnabled);
         Render.Exposure = ParseFloat(render->Find("exposure"), Render.Exposure);
+        Render.ExposureCompensation = ParseFloat(
+            render->Find("exposureCompensation"), Render.ExposureCompensation);
+        Render.ToneMappingMode = std::clamp(
+            ParseInt(render->Find("toneMappingMode"), Render.ToneMappingMode), 0, 1);
         Render.Contrast = ParseFloat(render->Find("contrast"), Render.Contrast);
         Render.Saturation = ParseFloat(render->Find("saturation"), Render.Saturation);
         Render.Temperature = ParseFloat(render->Find("temperature"), Render.Temperature);
         Render.Gamma = ParseFloat(render->Find("gamma"), Render.Gamma);
+        Render.AmbientIntensity = ParseFloat(
+            render->Find("ambientIntensity"), Render.AmbientIntensity);
+        Render.AmbientFillStrength = std::clamp(
+            ParseFloat(render->Find("ambientFillStrength"), Render.AmbientFillStrength),
+            0.0f, 64.0f);
+        Render.DirectionalLightIntensity = ParseFloat(
+            render->Find("directionalLightIntensity"), Render.DirectionalLightIntensity);
+        Render.ShadowStrength = std::clamp(
+            ParseFloat(render->Find("shadowStrength"), Render.ShadowStrength), 0.0f, 1.0f);
+        Render.BloomThreshold = std::clamp(
+            ParseFloat(render->Find("bloomThreshold"), Render.BloomThreshold), 0.0f, 16.0f);
+        Render.BloomIntensity = std::clamp(
+            ParseFloat(render->Find("bloomIntensity"), Render.BloomIntensity), 0.0f, 4.0f);
         Render.AtmosphereEnabled = ParseBool(render->Find("atmosphere"), Render.AtmosphereEnabled);
         Render.VolumetricFogEnabled = ParseBool(render->Find("volumetricFog"), Render.VolumetricFogEnabled);
         Render.FogDensity = ParseFloat(render->Find("fogDensity"), Render.FogDensity);
+        Render.FogStart = ParseFloat(render->Find("fogStart"), Render.FogStart);
+        Render.FogInScatterScale = ParseFloat(
+            render->Find("fogInScatterScale"), Render.FogInScatterScale);
+        Render.FogColorR = ParseFloat(render->Find("fogColorR"), Render.FogColorR);
+        Render.FogColorG = ParseFloat(render->Find("fogColorG"), Render.FogColorG);
+        Render.FogColorB = ParseFloat(render->Find("fogColorB"), Render.FogColorB);
         Render.FogHeightFalloff = ParseFloat(render->Find("fogHeightFalloff"), Render.FogHeightFalloff);
         Render.FogBaseHeight = ParseFloat(render->Find("fogBaseHeight"), Render.FogBaseHeight);
         Render.FogAnisotropy = ParseFloat(render->Find("fogAnisotropy"), Render.FogAnisotropy);
@@ -474,13 +497,29 @@ Json GameConfig::ToJson() const
     render["taa"] = Json(Render.TAAEnabled);
     render["toneMapping"] = Json(Render.ToneMappingEnabled);
     render["exposure"] = Json(static_cast<double>(Render.Exposure));
+    render["exposureCompensation"] =
+        Json(static_cast<double>(Render.ExposureCompensation));
+    render["toneMappingMode"] = Json(static_cast<double>(Render.ToneMappingMode));
     render["contrast"] = Json(static_cast<double>(Render.Contrast));
     render["saturation"] = Json(static_cast<double>(Render.Saturation));
     render["temperature"] = Json(static_cast<double>(Render.Temperature));
     render["gamma"] = Json(static_cast<double>(Render.Gamma));
+    render["ambientIntensity"] = Json(static_cast<double>(Render.AmbientIntensity));
+    render["ambientFillStrength"] =
+        Json(static_cast<double>(Render.AmbientFillStrength));
+    render["directionalLightIntensity"] =
+        Json(static_cast<double>(Render.DirectionalLightIntensity));
+    render["shadowStrength"] = Json(static_cast<double>(Render.ShadowStrength));
+    render["bloomThreshold"] = Json(static_cast<double>(Render.BloomThreshold));
+    render["bloomIntensity"] = Json(static_cast<double>(Render.BloomIntensity));
     render["atmosphere"] = Json(Render.AtmosphereEnabled);
     render["volumetricFog"] = Json(Render.VolumetricFogEnabled);
     render["fogDensity"] = Json(static_cast<double>(Render.FogDensity));
+    render["fogStart"] = Json(static_cast<double>(Render.FogStart));
+    render["fogInScatterScale"] = Json(static_cast<double>(Render.FogInScatterScale));
+    render["fogColorR"] = Json(static_cast<double>(Render.FogColorR));
+    render["fogColorG"] = Json(static_cast<double>(Render.FogColorG));
+    render["fogColorB"] = Json(static_cast<double>(Render.FogColorB));
     render["fogHeightFalloff"] = Json(static_cast<double>(Render.FogHeightFalloff));
     render["fogBaseHeight"] = Json(static_cast<double>(Render.FogBaseHeight));
     render["fogAnisotropy"] = Json(static_cast<double>(Render.FogAnisotropy));
@@ -637,6 +676,174 @@ bool GameConfig::ApplyCommandLineOverrides(std::string_view commandLine)
             if (value > 0.01f && value < 10.0f)
             {
                 Render.Exposure = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--exposureCompensation=", 0) == 0)
+        {
+            const float value = std::strtof(token.c_str() + 23, nullptr);
+            if (value >= -8.0f && value <= 8.0f)
+            {
+                Render.ExposureCompensation = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--toneMapping=", 0) == 0)
+        {
+            const int32_t value = std::atoi(token.c_str() + 14);
+            if (value >= 0 && value <= 1)
+            {
+                Render.ToneMappingMode = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--contrast=", 0) == 0)
+        {
+            Render.Contrast = std::clamp(
+                std::strtof(token.c_str() + 11, nullptr), 0.1f, 3.0f);
+            applied = true;
+        }
+        else if (token.rfind("--saturation=", 0) == 0)
+        {
+            Render.Saturation = std::clamp(
+                std::strtof(token.c_str() + 13, nullptr), 0.0f, 3.0f);
+            applied = true;
+        }
+        else if (token.rfind("--gamma=", 0) == 0)
+        {
+            Render.Gamma = std::clamp(
+                std::strtof(token.c_str() + 8, nullptr), 0.5f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--ambientIntensity=", 0) == 0)
+        {
+            Render.AmbientIntensity = std::clamp(
+                std::strtof(token.c_str() + 19, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--ambientFillStrength=", 0) == 0)
+        {
+            Render.AmbientFillStrength = std::clamp(
+                std::strtof(token.c_str() + 22, nullptr), 0.0f, 64.0f);
+            applied = true;
+        }
+        else if (token.rfind("--directionalLightIntensity=", 0) == 0)
+        {
+            Render.DirectionalLightIntensity = std::clamp(
+                std::strtof(token.c_str() + 28, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--shadowStrength=", 0) == 0)
+        {
+            Render.ShadowStrength = std::clamp(
+                std::strtof(token.c_str() + 17, nullptr), 0.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--bloomThreshold=", 0) == 0)
+        {
+            Render.BloomThreshold = std::clamp(
+                std::strtof(token.c_str() + 17, nullptr), 0.0f, 16.0f);
+            applied = true;
+        }
+        else if (token.rfind("--bloomIntensity=", 0) == 0)
+        {
+            Render.BloomIntensity = std::clamp(
+                std::strtof(token.c_str() + 17, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--fogDensity=", 0) == 0)
+        {
+            Render.FogDensity = std::clamp(
+                std::strtof(token.c_str() + 13, nullptr), 0.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--fogStart=", 0) == 0)
+        {
+            Render.FogStart = std::clamp(
+                std::strtof(token.c_str() + 11, nullptr), 0.0f, 1000.0f);
+            applied = true;
+        }
+        else if (token.rfind("--fogInScatterScale=", 0) == 0)
+        {
+            Render.FogInScatterScale = std::clamp(
+                std::strtof(token.c_str() + 20, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--skyIntensity=", 0) == 0)
+        {
+            Render.SkyIntensity = std::clamp(
+                std::strtof(token.c_str() + 15, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--aerialPerspective=", 0) == 0)
+        {
+            Render.AerialPerspective = std::clamp(
+                std::strtof(token.c_str() + 20, nullptr), 0.0f, 2.0f);
+            applied = true;
+        }
+        else if (token.rfind("--rayleighScale=", 0) == 0)
+        {
+            Render.RayleighScale = std::clamp(
+                std::strtof(token.c_str() + 16, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--mieScale=", 0) == 0)
+        {
+            Render.MieScale = std::clamp(
+                std::strtof(token.c_str() + 11, nullptr), 0.0f, 4.0f);
+            applied = true;
+        }
+        else if (token.rfind("--highlightWarmth=", 0) == 0)
+        {
+            Render.HighlightWarmth = std::clamp(
+                std::strtof(token.c_str() + 18, nullptr), -1.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--shadowCoolness=", 0) == 0)
+        {
+            Render.ShadowCoolness = std::clamp(
+                std::strtof(token.c_str() + 17, nullptr), -1.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--filmicContrast=", 0) == 0)
+        {
+            Render.FilmicContrast = std::clamp(
+                std::strtof(token.c_str() + 17, nullptr), 0.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--temperature=", 0) == 0)
+        {
+            Render.Temperature = std::clamp(
+                std::strtof(token.c_str() + 14, nullptr), -1.0f, 1.0f);
+            applied = true;
+        }
+        else if (token.rfind("--sunShafts=", 0) == 0)
+        {
+            bool value = false;
+            if (ParseBoolToken(std::string_view(token).substr(12), value))
+            {
+                Render.SunShaftsEnabled = value;
+                Render.VolumetricShaftsEnabled = value;
+                applied = true;
+            }
+        }
+        else if (token == "--no-fog" || token == "--nofog")
+        {
+            Render.AtmosphereEnabled = false;
+            Render.VolumetricFogEnabled = false;
+            Render.SunShaftsEnabled = false;
+            Render.VolumetricShaftsEnabled = false;
+            applied = true;
+        }
+        else if (token.rfind("--fog=", 0) == 0)
+        {
+            bool value = false;
+            if (ParseBoolToken(std::string_view(token).substr(6), value))
+            {
+                Render.AtmosphereEnabled = value;
+                Render.VolumetricFogEnabled = value;
+                Render.SunShaftsEnabled = value;
+                Render.VolumetricShaftsEnabled = value;
                 applied = true;
             }
         }

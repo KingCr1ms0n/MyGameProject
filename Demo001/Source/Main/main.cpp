@@ -497,8 +497,12 @@ protected:
             return false;
         }
         Renderer::EnvironmentMap::SkyParams skyParams;
-        skyParams.SunDirection = { 0.5000f, 0.6634f, -0.5567f };
-        skyParams.SkyIntensity = 0.75f;
+        const Game::RenderConfig& initialRender = m_options.HasProject
+            ? m_options.Project.Settings.Render : Game::RenderConfig{};
+        skyParams.SunDirection = {
+            initialRender.SunDirectionX, initialRender.SunDirectionY,
+            initialRender.SunDirectionZ };
+        skyParams.SkyIntensity = initialRender.SkyIntensity;
         skyParams.SunIntensity = 8.0f;
         const std::vector<uint16_t> skyPixels =
             Renderer::EnvironmentMap::CreateProceduralSky(128, skyParams);
@@ -871,7 +875,7 @@ private:
         cascadeConfig.MaxDistance = rc.CascadeMaxDistance;
         cascadeConfig.NormalBiasTexels = 1.5f;
         cascadeConfig.DepthBiasTexels = 2.5f;
-        cascadeConfig.ShadowStrength = 0.65f;
+        cascadeConfig.ShadowStrength = rc.ShadowStrength;
         cascadeConfig.PCSSMaxPenumbraTexels = rc.PCSSMaxPenumbraTexels;
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         m_renderer.SetCascadeShadowsEnabled(rc.CascadeShadowsEnabled);
@@ -895,12 +899,13 @@ private:
         stage7.SSAORadius = 0.45f;
         stage7.SSAOStrength = 0.65f;
         stage7.BloomEnabled = rc.BloomEnabled;
-        stage7.BloomThreshold = 0.5f;
-        stage7.BloomIntensity = 0.25f;
+        stage7.BloomThreshold = rc.BloomThreshold;
+        stage7.BloomIntensity = rc.BloomIntensity;
         stage7.BloomScale = 0.5f;
         stage7.ToneMappingEnabled = rc.ToneMappingEnabled;
-        stage7.ToneMappingMode = 1;
+        stage7.ToneMappingMode = static_cast<uint32_t>(rc.ToneMappingMode);
         stage7.Exposure = rc.Exposure;
+        stage7.ExposureCompensation = rc.ExposureCompensation;
         stage7.ColorGradingEnabled = rc.ToneMappingEnabled;
         stage7.Contrast = rc.Contrast;
         stage7.Saturation = rc.Saturation;
@@ -911,6 +916,9 @@ private:
         stage7.AtmosphereEnabled = rc.AtmosphereEnabled;
         stage7.VolumetricFogEnabled = rc.VolumetricFogEnabled;
         stage7.FogDensity = rc.FogDensity;
+        stage7.FogStart = rc.FogStart;
+        stage7.FogInScatterScale = rc.FogInScatterScale;
+        stage7.FogColor = { rc.FogColorR, rc.FogColorG, rc.FogColorB, 1.0f };
         stage7.FogHeightFalloff = rc.FogHeightFalloff;
         stage7.FogBaseHeight = rc.FogBaseHeight;
         stage7.FogAnisotropy = rc.FogAnisotropy;
@@ -920,6 +928,7 @@ private:
         stage7.FogStepCount = static_cast<uint32_t>(rc.FogStepCount);
         stage7.AerialPerspective = rc.AerialPerspective;
         stage7.SkyIntensity = rc.SkyIntensity;
+        stage7.AmbientFillStrength = rc.AmbientFillStrength;
         stage7.HighlightWarmth = rc.HighlightWarmth;
         stage7.ShadowCoolness = rc.ShadowCoolness;
         stage7.FilmicContrast = rc.FilmicContrast;
@@ -952,6 +961,8 @@ private:
         stage7.GpuCullingMaxDistance = rc.GpuCullingMaxDistance;
         stage7.GpuCullingScreenSizeThreshold = rc.GpuCullingScreenSizeThreshold;
         m_renderer.SetStage7Config(stage7);
+        m_dayNight.SetAmbientIntensity(rc.AmbientIntensity);
+        m_dayNight.SetDirectionalLightIntensity(rc.DirectionalLightIntensity);
 
         Renderer::LargeScaleConfig largeScale;
         largeScale.Enabled = rc.LargeScaleOptimizationEnabled;

@@ -678,7 +678,7 @@ void ModernPipeline::WritePostConstants(
     constants.CameraPosition = Math::Vector4(jitteredCamera.Position, 1.0f);
     constants.Params0 = { width, height, 1.0f / width, 1.0f / height };
     constants.Params1 = {
-        m_config.Exposure,
+        m_config.Exposure * std::pow(2.0f, m_config.ExposureCompensation),
         bloom ? m_config.BloomIntensity : 0.0f,
         m_config.BloomThreshold,
         m_config.BloomScale
@@ -748,7 +748,7 @@ void ModernPipeline::WritePostConstants(
             sunVisibility *= std::clamp(1.0f - (offScreen - 0.5f) / 0.75f, 0.0f, 1.0f);
         }
     }
-    constants.Params11 = { sunU, sunV, sunVisibility, 0.0f };
+    constants.Params11 = { sunU, sunV, sunVisibility, m_config.AmbientFillStrength };
 
     void* mapped = m_postConstants[frameIndex]->Map();
     if (mapped)
@@ -830,6 +830,10 @@ void ModernPipeline::WriteAtmosphereConstants(
         m_config.VolumetricShaftsBoost,
         static_cast<float>(cascadeCount)
     };
+    constants.FogParams3 = {
+        m_config.FogStart, m_config.FogInScatterScale, 0.0f, 0.0f
+    };
+    constants.FogColor = m_config.FogColor;
 
     void* mapped = m_atmosphereConstants[frameIndex]->Map();
     if (mapped)

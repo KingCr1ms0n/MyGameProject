@@ -323,7 +323,7 @@ std::shared_ptr<Resource::ImportedTextureData> SceneRenderer::ResolveEmbeddedTex
     return nullptr;
 }
 
-const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id)
+const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id, bool srgb)
 {
     if (!id.IsValid() || !m_device || !m_queue || !m_fence || !m_assets) return nullptr;
     const auto it = m_textures.find(id);
@@ -349,7 +349,8 @@ const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id)
     auto texture = std::make_unique<Texture2D>();
     if (!texture->Initialize(*m_device, *m_queue, *m_fence,
             imported->Width, imported->Height,
-            imported->RGBA.data(), imported->RGBA.size(), "ImportedTexture"))
+            imported->RGBA.data(), imported->RGBA.size(), "ImportedTexture",
+            nullptr, srgb))
     {
         return nullptr;
     }
@@ -377,8 +378,8 @@ const PBRMaterial* SceneRenderer::ResolveMaterial(Resource::AssetId id)
     desc.ColorTargetFormat = m_colorFormat;
     desc.DepthStencilFormat = RHI::RHIFormat::D32_FLOAT;
     desc.CullMode = source->DoubleSided ? RHI::RHICullMode::None : RHI::RHICullMode::Back;
-    desc.NormalTexture = ResolveTexture(source->NormalTexture);
-    desc.BaseColorTexture = ResolveTexture(source->BaseColorTexture);
+    desc.NormalTexture = ResolveTexture(source->NormalTexture, false);
+    desc.BaseColorTexture = ResolveTexture(source->BaseColorTexture, true);
 
     PBRMaterialParams params;
     params.BaseColor = source->BaseColor;

@@ -14,9 +14,9 @@ namespace Aether::RHI { class RHICommandQueue; class RHIContext; }
 namespace Aether::Renderer
 {
 
-// GPU-resident R8G8B8A8_UNORM 2D texture with a shader-visible SRV.
-// Upload is synchronous at initialization so staging resources can be freed
-// immediately after the fence completes.
+// GPU-resident R8G8B8A8 2D texture with a shader-visible SRV. Base-color
+// textures opt into R8G8B8A8_UNORM_SRGB so hardware decodes sRGB PNG bytes to
+// linear albedo; normal / metallic-roughness data textures stay linear UNORM.
 class Texture2D
 {
 public:
@@ -29,7 +29,8 @@ public:
         const uint8_t* rgbaPixels,
         uint64_t pixelByteCount,
         const char* debugName = nullptr,
-        RHI::RHIContext* context = nullptr);
+        RHI::RHIContext* context = nullptr,
+        bool srgb = false);
     void Shutdown();
 
     bool IsInitialized() const

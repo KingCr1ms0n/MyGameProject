@@ -42,6 +42,17 @@ public:
 
     ~DayNightController();
 
+    // Unified picture scaling factors supplied by GameProject.json's render
+    // section. Both default to 1.0 so existing day/night contracts are intact.
+    void SetDirectionalLightIntensity(float intensity) noexcept
+    {
+        m_directionalLightIntensity = intensity > 0.0f ? intensity : 1.0f;
+    }
+    void SetAmbientIntensity(float intensity) noexcept
+    {
+        m_ambientIntensity = intensity >= 0.0f ? intensity : 1.0f;
+    }
+
     void Apply(Scene::World& world, const Scene::GameTimeComponent& time,
                Renderer::Renderer& renderer);
 
@@ -78,6 +89,8 @@ private:
     std::array<float, 4> m_clearColor{ 0.04f, 0.06f, 0.10f, 1.0f };
     uint32_t m_skyRebuildCount = 0u;
     bool m_hasSky = false;
+    float m_directionalLightIntensity = 1.0f;
+    float m_ambientIntensity = 1.0f;
 };
 
 } // namespace Aether::Demo001

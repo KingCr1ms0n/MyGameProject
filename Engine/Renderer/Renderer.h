@@ -172,9 +172,11 @@ public:
     void SetStage7Config(const Stage7Config& config)
     {
         m_baseStage7Config = config;
+        m_stage7Configured = true;
         m_memoryConfigDirty = true;
         if (m_modern) m_modern->SetConfig(config);
     }
+    bool HasStage7Config() const noexcept { return m_stage7Configured; }
     const Stage7Config& GetStage7Config() const
     {
         // Before Initialize(), return the last SetStage7Config() value so
@@ -311,6 +313,7 @@ private:
     MemoryOptimizationConfig m_memoryOptimizationConfig;
     MemoryBudgetManager m_memoryBudget;
     Stage7Config m_baseStage7Config;
+    bool m_stage7Configured = false;
     bool m_memoryConfigDirty = true;
     RHI::RHIDescriptorHandle m_displayRTV;
     Math::Vector4 m_lastLightDirection = { 0.4f, -0.8f, 0.4f, 0.0f };

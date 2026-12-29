@@ -40,6 +40,8 @@ cbuffer AtmosphereConstants : register(b1)
     float4 g_CascadeSplits; // view-space split distances per cascade
     float4 g_CascadeTexelInfo[4]; // x = worldPerTexel, y = depthRange, z = 1/resolution
     float4 g_ShaftParams; // x = enabled, y = shadowStrength, z = boost, w = cascadeCount
+    float4 g_FogParams3; // x = fogStart, y = inScatterScale, zw = reserved
+    float4 g_FogColor;   // rgb = linear in-scatter tint
 };
 
 #include "PostCommon.hlsl"
@@ -211,10 +213,15 @@ float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
     const float3 worldPos = ReconstructWorldPosition(ndc, depth);
     const float sceneDist = length(worldPos - cameraPos);
     const float fogDensity = max(g_FogParams0.x, 0.0f);
+    const float fogStart = max(g_FogParams3.x, 0.0f);
+    const float inScatterScale = max(g_FogParams3.y, 0.0f);
+    const float3 fogTint = max(g_FogColor.rgb, float3(0.0f, 0.0f, 0.0f));
     const float heightFalloff = max(g_FogParams0.y, 0.0f);
     const float fogBase = g_FogParams0.z;
     const float maxDist = max(g_FogParams1.z, 1.0f);
     const float sceneT = min(sceneDist, maxDist);
+    const float fogSegmentStart = min(fogStart, sceneT);
+    const float fogSegmentLen = max(sceneT - fogSegmentStart, 0.0f);
     const float cosTheta = dot(rayDir, sunDir);
     const float phaseM = HenyeyGreenstein(cosTheta, anisotropy);
     const float phaseR = 3.0f / (16.0f * PI) * (1.0f + cosTheta * cosTheta);
@@ -226,17 +233,17 @@ float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
     float3 transmittance = float3(1.0f, 1.0f, 1.0f);
     float3 inScatter = float3(0.0f, 0.0f, 0.0f);
 
-    if (volumetricEnabled > 0.5f && fogDensity > 0.0f && sceneT > 0.01f)
+    if (volumetricEnabled > 0.5f && fogDensity > 0.0f && fogSegmentLen > 0.01f)
     {
         const uint steps = clamp((uint)g_FogParams2.y, 4u, 48u);
-        const float stepLen = sceneT / (float)steps;
+        const float stepLen = fogSegmentLen / (float)steps;
         // Per-pixel dither breaks up banding; TAA resolves it temporally.
         const float dither = frac(sin(dot(input.Position.xy,
             float2(12.9898f, 78.233f)) + g_PostParams6.x * 0.618f) * 43758.5453f);
 
         for (uint i = 0u; i < steps; ++i)
         {
-            const float t = ((float)i + dither) * stepLen;
+            const float t = fogSegmentStart + ((float)i + dither) * stepLen;
             const float3 samplePos = cameraPos + rayDir * t;
             const float h = max(samplePos.y - fogBase, 0.0f);
             const float density = fogDensity * exp(-h * heightFalloff);
@@ -260,27 +267,28 @@ float4 AtmosphereFogPS(FullscreenVSOut input) : SV_TARGET0
 
             // Energy-conserving integration: T * L * (1 - exp(-sigma_t * ds)).
             inScatter += transmittance *
-                         (localSun + ambientScatter) * (1.0f - stepTrans);
+                         (localSun + ambientScatter) * fogTint * inScatterScale *
+                         (1.0f - stepTrans);
             transmittance *= stepTrans;
         }
     }
-    else if (fogDensity > 0.0f)
+    else if (fogDensity > 0.0f && fogSegmentLen > 0.01f)
     {
         // Cheap analytic height fog fallback.
         const float heightTerm = exp(-max(cameraPos.y - fogBase, 0.0f) *
                                      heightFalloff * 0.5f);
-        const float opticalDepth = fogDensity * heightTerm * sceneT;
+        const float opticalDepth = fogDensity * heightTerm * fogSegmentLen;
         transmittance = float3(exp(-opticalDepth), exp(-opticalDepth), exp(-opticalDepth));
         inScatter = (sunScatter * 0.12f + skyRadiance * 0.04f) *
-                    (1.0f - transmittance);
+                    fogTint * inScatterScale * (1.0f - transmittance);
     }
 
     // Aerial perspective blends distant geometry toward the sky color.
     if (atmosphereEnabled > 0.5f)
     {
-        const float aerial = saturate(1.0f - exp(-sceneDist * 0.0018f)) *
+        const float aerial = saturate(1.0f - exp(-max(sceneDist - fogStart, 0.0f) * 0.0018f)) *
                              max(g_FogParams2.z, 0.0f);
-        inScatter += skyRadiance * aerial * 0.12f;
+        inScatter += skyRadiance * aerial * 0.12f * fogTint * inScatterScale;
         transmittance *= (1.0f - aerial * 0.14f);
     }
 

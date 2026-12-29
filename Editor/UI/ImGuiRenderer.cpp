@@ -50,7 +50,7 @@ bool ImGuiRenderer::Initialize(
 
     RHI::RHIDescriptorHeapDesc heapDesc{};
     heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-    heapDesc.Capacity = 32;
+    heapDesc.Capacity = 256;
     heapDesc.ShaderVisible = true;
     m_srvHeap = device.CreateDescriptorHeap(heapDesc);
     if (!m_srvHeap)

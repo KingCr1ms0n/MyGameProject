@@ -31,18 +31,32 @@ struct RenderConfig
     bool TAAEnabled = true;
     bool ToneMappingEnabled = true;
     float Exposure = 0.88f;
+    float ExposureCompensation = 0.0f;
+    int32_t ToneMappingMode = 1;
     float Contrast = 1.18f;
     float Saturation = 1.18f;
     float Temperature = 0.12f;
     float Gamma = 2.2f;
+    // Unified picture scaling: light intensities and shadow strength.
+    float AmbientIntensity = 1.0f;
+    float AmbientFillStrength = 0.0f;
+    float DirectionalLightIntensity = 1.0f;
+    float ShadowStrength = 0.65f;
+    float BloomThreshold = 1.0f;
+    float BloomIntensity = 0.35f;
     // Stage 11: atmospheric scattering, volumetric height fog and split toning
     bool AtmosphereEnabled = false;
     bool VolumetricFogEnabled = false;
     float FogDensity = 0.004f;
+    float FogStart = 0.0f;
     float FogHeightFalloff = 0.025f;
     float FogBaseHeight = 0.0f;
     float FogAnisotropy = 0.72f;
     float FogMaxDistance = 280.0f;
+    float FogInScatterScale = 1.0f;
+    float FogColorR = 1.0f;
+    float FogColorG = 1.0f;
+    float FogColorB = 1.0f;
     float RayleighScale = 1.0f;
     float MieScale = 1.0f;
     int32_t FogStepCount = 16;

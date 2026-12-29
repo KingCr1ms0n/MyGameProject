@@ -4,8 +4,8 @@
 #define AETHER_DEFERRED_LIGHTING_PS
 #include "PBR.hlsl"
 
-// Must match PostConstants in ModernPipeline.h (400 bytes) exactly:
-// four row-major matrices, camera position, then eight parameter vectors.
+// Must match PostConstants in ModernPipeline.h (464 bytes) exactly:
+// four row-major matrices, camera position, then twelve parameter vectors.
 cbuffer PostConstants : register(b3)
 {
     row_major float4x4 g_InvViewProjection;
@@ -21,6 +21,10 @@ cbuffer PostConstants : register(b3)
     float4 g_PostParams5; // x=ssaoEnabled, y=ssaoRadius, z=ssaoStrength, w=ssaoBias
     float4 g_PostParams6; // x=frameIndex, y=nearZ, z=farZ, w=unused
     float4 g_PostParams7; // rgb = clear color
+    float4 g_PostParams8;
+    float4 g_PostParams9;
+    float4 g_PostParams10;
+    float4 g_PostParams11; // w = ambient fill strength
 };
 
 #include "PostCommon.hlsl"
@@ -174,6 +178,10 @@ float4 DeferredLightingPS(FullscreenVSOut input) : SV_TARGET0
         const float3 specularIBL =
             prefiltered * EnvBRDF(F0, roughness, NdotV, g_IBLParams.z);
         ambient = (diffuseIBL + specularIBL) * ambientOcclusion * iblIntensity;
+        // Opt-in uniform bounce fill for shaded vertical surfaces that face
+        // away from the sky hemisphere; gated by 0 by default.
+        ambient += g_AmbientLight.rgb * albedo * ambientOcclusion *
+                   (1.0f - metallic) * max(g_PostParams11.w, 0.0f);
     }
     else
     {

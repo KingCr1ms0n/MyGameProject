@@ -69,7 +69,7 @@ TEST(Stage11Atmosphere, ConfigDefaultsAreOptIn)
     Aether::Renderer::Stage7Config config;
     EXPECT_FALSE(config.AtmosphereEnabled);
     EXPECT_FALSE(config.VolumetricFogEnabled);
-    EXPECT_EQ(sizeof(Aether::Renderer::AtmosphereConstants), 432u);
+    EXPECT_EQ(sizeof(Aether::Renderer::AtmosphereConstants), 464u);
     EXPECT_EQ(config.FogStepCount, 16u);
     EXPECT_FLOAT_EQ(config.FogAnisotropy, 0.72f);
     EXPECT_FALSE(config.VolumetricShaftsEnabled);

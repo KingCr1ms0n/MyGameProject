@@ -16,6 +16,26 @@
 namespace Aether::Demo001
 {
 
+namespace
+{
+// Used only when the caller did not supply a Stage7Config via
+// Renderer::SetStage7Config(); preserves the documented 10:00 AM reference
+// baseline while letting an authored project configuration act as the single
+// source of truth for all other callers.
+Renderer::Stage7Config DefaultBaseConfig()
+{
+    Renderer::Stage7Config config;
+    config.Exposure = 0.62f;
+    config.SkyIntensity = 0.75f;
+    config.FogDensity = 0.012f;
+    config.HighlightWarmth = 0.65f;
+    config.ShadowCoolness = 0.40f;
+    config.AtmosphereEnabled = true;
+    config.VolumetricFogEnabled = true;
+    return config;
+}
+} // namespace
+
 void DayNightController::BindRHI(RHI::RHIDevice& device,
                                  RHI::RHICommandQueue& queue,
                                  RHI::RHIFence& fence) noexcept
@@ -66,9 +86,9 @@ void DayNightController::Apply(Scene::World& world,
     const float elevation = Math::Clamp((sun.Y + 0.15f) / 0.90f, 0.0f, 1.0f);
 
     m_lastAmbientLight = {
-        Math::Lerp(0.015f, 0.05f, elevation),
-        Math::Lerp(0.020f, 0.06f, elevation),
-        Math::Lerp(0.040f, 0.08f, elevation),
+        Math::Lerp(0.015f, 0.05f, elevation) * m_ambientIntensity,
+        Math::Lerp(0.020f, 0.06f, elevation) * m_ambientIntensity,
+        Math::Lerp(0.040f, 0.08f, elevation) * m_ambientIntensity,
         0.0f
     };
     m_clearColor = {
@@ -102,8 +122,9 @@ void DayNightController::Apply(Scene::World& world,
                 world.GetComponent<Scene::LightComponent>(sunEntity))
         {
             // Color * Intensity equals the HDR radiance; at 10:00 daylight == 1
-            // so Intensity == 1 and Color == {2.6, 2.25, 1.85}.
-            const float lightIntensity = Math::Lerp(0.35f, 1.0f, daylight);
+            // so Intensity == DirectionalLightIntensity and Color == sunColor.
+            const float lightIntensity =
+                m_directionalLightIntensity * Math::Lerp(0.35f, 1.0f, daylight);
             light->Intensity = lightIntensity;
             light->Color = {
                 sunColor.X / lightIntensity,
@@ -130,17 +151,23 @@ void DayNightController::Apply(Scene::World& world,
         }
     }
 
-    // 4. Stage 7 / Stage 11 atmospheric and cinematic parameters. At 10:00 the
-    //    values match AtmosphereGoldenScene::GoldenConfig() exactly.
-    Renderer::Stage7Config config = renderer.GetStage7Config();
-    config.Exposure = Math::Lerp(0.24f, 0.62f, daylight);
-    config.SkyIntensity = Math::Lerp(0.08f, 0.75f, daylight);
-    config.FogDensity = Math::Lerp(0.020f, 0.012f, daylight);
-    config.HighlightWarmth = Math::Lerp(0.15f, 0.65f, daylight);
-    config.ShadowCoolness = Math::Lerp(0.22f, 0.40f, daylight);
+    // 4. Stage 7 / Stage 11 atmospheric and cinematic parameters. The authored
+    //    project configuration (or DefaultBaseConfig when none was supplied)
+    //    is the single source of truth at 10:00; only the day-night multiplier
+    //    curves vary with solar elevation. All other tuned fields (contrast,
+    //    saturation, fog start/colour/in-scatter scale, exposure compensation,
+    //    light shafts, ...) are passed through untouched.
+    const Renderer::Stage7Config base = renderer.HasStage7Config()
+        ? renderer.GetStage7Config() : DefaultBaseConfig();
+    Renderer::Stage7Config config = base;
+    config.Exposure = base.Exposure * Math::Lerp(0.24f / 0.62f, 1.0f, daylight);
+    config.SkyIntensity = base.SkyIntensity * Math::Lerp(0.08f / 0.75f, 1.0f, daylight);
+    config.FogDensity = base.FogDensity * Math::Lerp(0.020f / 0.012f, 1.0f, daylight);
+    config.HighlightWarmth = base.HighlightWarmth * Math::Lerp(0.15f / 0.65f, 1.0f, daylight);
+    config.ShadowCoolness = base.ShadowCoolness * Math::Lerp(0.22f / 0.40f, 1.0f, daylight);
     const bool atmosphereVisible = daylight > 0.08f;
-    config.AtmosphereEnabled = atmosphereVisible;
-    config.VolumetricFogEnabled = atmosphereVisible;
+    config.AtmosphereEnabled = base.AtmosphereEnabled && atmosphereVisible;
+    config.VolumetricFogEnabled = base.VolumetricFogEnabled && atmosphereVisible;
     renderer.SetStage7Config(config);
     m_lastStage7Config = config;
 
@@ -182,6 +209,9 @@ void DayNightController::Apply(Scene::World& world,
             renderer.SetEnvironmentMap(&m_envMap);
         }
     }
+    // SetEnvironmentMap resets IBL intensity to 1.0, so re-apply the authored
+    // ambient/IBL gain after any sky upload.
+    renderer.SetIBLIntensity(m_ambientIntensity);
 
     // lightDirection is kept as a diagnostic mirror of RenderFrame's input
     // (light travel direction); AtmosphereConstants::SunDirection is

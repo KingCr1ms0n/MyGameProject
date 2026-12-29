@@ -48,6 +48,9 @@ struct Stage7Config
     bool ToneMappingEnabled = false;
     uint32_t ToneMappingMode = 1; // 0 = Reinhard, 1 = ACES
     float Exposure = 1.0f;
+    // EV stops applied as a second multiplicative exposure factor in PostFinal;
+    // 0.0 preserves the original exposure exactly.
+    float ExposureCompensation = 0.0f;
     bool ColorGradingEnabled = false;
     float Contrast = 1.0f;
     float Saturation = 1.0f;
@@ -63,15 +66,24 @@ struct Stage7Config
     bool AtmosphereEnabled = false;
     bool VolumetricFogEnabled = false;
     float FogDensity = 0.006f;
+    float FogStart = 0.0f;
     float FogHeightFalloff = 0.03f;
     float FogBaseHeight = 0.0f;
     float FogAnisotropy = 0.72f;
     float FogMaxDistance = 280.0f;
+    // Scales volumetric/analytic in-scatter energy independently of fog
+    // extinction; 1.0 preserves the Stage 11 cinematic golden baselines.
+    float FogInScatterScale = 1.0f;
+    // Linear tint applied to fog in-scattering; white preserves baselines.
+    Math::Vector4 FogColor{ 1.0f, 1.0f, 1.0f, 1.0f };
     float RayleighScale = 1.0f;
     float MieScale = 1.0f;
     uint32_t FogStepCount = 16;
     float AerialPerspective = 0.65f;
     float SkyIntensity = 1.0f;
+    // Opt-in uniform sky/ground bounce fill added to IBL for shaded vertical
+    // surfaces; 0.0 preserves all Stage 11 / Stage 12 golden baselines.
+    float AmbientFillStrength = 0.0f;
     // Cinematic split toning (warm highlights, cool shadows, filmic S-curve)
     float HighlightWarmth = 0.0f;
     float ShadowCoolness = 0.0f;
@@ -161,7 +173,7 @@ struct RayTracingConstants
 };
 static_assert(sizeof(RayTracingConstants) == 256, "RayTracingConstants layout mismatch");
 
-// Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (432 bytes).
+// Stage 11 atmosphere constants shared with AtmosphereFog.hlsl (464 bytes).
 struct AtmosphereConstants
 {
     Math::Vector4 FogParams0;          // density, heightFalloff, baseHeight, anisotropy
@@ -173,6 +185,8 @@ struct AtmosphereConstants
     Math::Vector4 CascadeSplits;
     Math::Vector4 CascadeTexelInfo[4]; // x = worldPerTexel, y = depthRange, z = 1/resolution
     Math::Vector4 ShaftParams;         // x = enabled, y = shadowStrength, z = boost, w = cascadeCount
+    Math::Vector4 FogParams3;          // x = fogStart, y = inScatterScale, zw = reserved
+    Math::Vector4 FogColor;            // rgb = linear in-scatter tint, a = reserved
 };
 
 // Stage 7 modern rendering pipeline: owns HDR/GBuffer/post-processing
