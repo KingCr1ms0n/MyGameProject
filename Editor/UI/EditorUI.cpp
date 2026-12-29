@@ -24,6 +24,15 @@
 #include "Scene/Serialization/SceneSerializer.h"
 #include "imgui.h"
 
+// ImGui 1.92.2b implements these experimental user-texture hooks in imgui.cpp
+// but does not declare them in imgui.h. Declaring them here lets custom GPU
+// thumbnails participate in ImGui's per-frame PlatformIO.Textures rebuild.
+namespace ImGui
+{
+void RegisterUserTexture(ImTextureData* tex);
+void UnregisterUserTexture(ImTextureData* tex);
+}
+
 namespace Aether::Editor
 {
 
@@ -110,6 +119,23 @@ EditorUI::EditorUI(
       m_contentRoot(std::move(contentRoot)),
       m_callbacks(std::move(callbacks))
 {
+}
+
+EditorUI::~EditorUI()
+{
+    // Unregister custom user textures while the ImGui context is still alive.
+    // EditorApp declares m_imgui before m_ui, so this destructor runs first.
+    for (auto& [key, tex] : m_gpuThumbnails)
+    {
+        (void)key;
+        if (!tex)
+        {
+            continue;
+        }
+        ImGui::UnregisterUserTexture(tex);
+        IM_DELETE(tex);
+    }
+    m_gpuThumbnails.clear();
 }
 
 float EditorUI::UiScale() const noexcept
@@ -859,11 +885,16 @@ ImTextureRef EditorUI::GetThumbnailTexture(const std::filesystem::path& path)
         return ImTextureRef{};
     }
     auto* tex = IM_NEW(ImTextureData)();
+    static int s_nextThumbnailUniqueId = 1000;
+    tex->UniqueID = s_nextThumbnailUniqueId++;
     tex->Create(ImTextureFormat_RGBA32,
         static_cast<int>(thumbnail->Width), static_cast<int>(thumbnail->Height));
     std::memcpy(tex->GetPixels(), thumbnail->Pixels.data(), thumbnail->Pixels.size());
-    tex->SetStatus(ImTextureStatus_WantCreate);
-    ImGui::GetPlatformIO().Textures.push_back(tex);
+    // ImGui::EndFrame() rebuilds PlatformIO.Textures from FontAtlases and
+    // UserTextures, so pushing directly into PlatformIO.Textures loses the
+    // WantCreate request before the backend uploads it. RegisterUserTexture()
+    // keeps the request visible to ImGui_ImplDX12_RenderDrawData() every frame.
+    ImGui::RegisterUserTexture(tex);
     m_gpuThumbnails.emplace(key, tex);
     return tex->GetTexRef();
 }

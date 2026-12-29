@@ -22,7 +22,7 @@
 
 ## 测试与文档
 
-- 新增功能必须配套 GTest 单测或 GPU 集成测试；涉及渲染输出需跑 9 张基准图 `--compare`。
+- 新增功能必须配套 GTest 单测或 GPU 集成测试；涉及渲染输出需跑 18 张基准图 `--compare`（10 张氛围机位 + 8 张开放世界机位）。
 - 测试临时文件放在 `AETHER_TEST_TEMP_DIR` 下，用例开始前清理，不污染 `Content/`。
 - 修改引擎行为同步更新 `Docs/Architecture/OverallArchitecture.md`、`Docs/PlannedFeatures.md`、`Docs/Development/DevelopmentLog.md` 与 `README.md`。
 - 日志使用 `AETHER_LOG_*` 宏，携带模块 Category；错误信息需含文件路径与原因。

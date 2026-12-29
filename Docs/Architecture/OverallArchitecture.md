@@ -75,14 +75,14 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherAssetCompiler | 已实现（Stage 12, OW-020） | 烘焙产物编译、增量更新与校验命令行工具 |
 | AetherWorldBaker | 已实现（Stage 12, OW-020） | 按 `CellCoord` 分块烘焙地形/植被/道路/navmesh 命令行工具 |
 | AetherPerformanceStress | 已实现（Stage 12, OW-023） | 独立 1 小时长时压测工具：D3D12 帧循环 + GPU Timestamp + 动态分块注册/注销 + `ResourceStreamer`/`MemoryBudgetManager` + `PerformanceBudget` 报告与日志检查 |
+| AetherOpenWorldSceneBuilder | 已实现（Stage 12, OW-024） | 确定性生成并 `--verify` 校验 `Content/Scenes/OpenWorldTest.scene.json`（57 实体：4 地形块、植被、水体、道路、分区边界、角色与 NPC） |
 
 ## Planned（尚未实现，不得视为已完成）
 
-以下模块/能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`（Stage 12，`OW-001`–`OW-026`）：
+以下能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`：
 
-- `Engine/Gameplay/`：角色控制器、导航寻路与 NPC 行为系统（`OW-016`/`OW-017`/`OW-018` 已实现；契约分别见 `Docs/Architecture/CharacterDataContract.md`、`Docs/Architecture/NavigationDataContract.md`、`Docs/Architecture/NpcBehaviorDataContract.md`，道路系统契约见 `Docs/Architecture/RoadDataContract.md`）。
-- `Editor/Tools/`：地形/植被/道路/水体编辑工具与端到端收口（`OW-019`/`OW-025` 已实现，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`）。
-- `E-10` Mesh Shader / Virtual Geometry、`OW-026` Stage 12 全量验收收口（`OW-020` 内容烘焙工具链、`OW-021` GPU Skinning + 动画状态机、`OW-022` Virtual Texture + VRS、`OW-023` 性能预算断言与 1 小时长时压测、`OW-024` 开放世界集成测试场景与 18 机位基准图回归已实现）。
+- `E-10` Mesh Shader / Virtual Geometry（VT + VRS 已由 `OW-022` 实现，Mesh Shader 仍 Planned）。
+- 场景复制（Duplicate）、高级音频混音/遮挡/混响、物理约束/关节/载具；电影级 3D 场景内容、战斗、任务与物品系统属于引擎完成后的独立游戏内容阶段。
 
 ## 坐标与数学约定（Stage 4 已定稿）
 
@@ -223,7 +223,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **固定测试场景**：`Tests/IntegrationTests/AtmosphereGoldenScene.h` 为工具与集成测试共用的唯一固定场景源，固定 320×240 分辨率、10:00 AM 太阳方向 `(0.5000,0.6634,-0.5567)` 与光源色、5 个固定 RenderItem（受影板、球、方块、悬空 caster、高遮挡柱）、4 个固定 PBR 材质、3 级 512 CSM 与完整 Stage 11 氛围配置，并固定 4 帧预热以收敛 TAA / 体积雾抖动。
 - **双机位互补**：`CameraPreset::Atmosphere`（逆光朝太阳，覆盖 Rayleigh/Mie 天空、太阳盘、屏幕空间光柱、体积雾与电影调色）与 `CameraPreset::Shadow`（俯视受影板，覆盖 CSM 阴影、PCSS 半影与 CSM 遮挡体积光柱）；基准 PNG 存于 `Tests/Baselines/AtmosphereGolden.png` 与 `ShadowGolden.png`，随源码纳入版本管理。
 - **图像编解码与容差**：`AetherResource::ImageCodec` 通过 DirectXTex WIC 实现 RGBA8 PNG 保存/加载；平台无关 `Aether::Imaging::ImageDiff` 独立区分行步长与像素步长，按 RGB 三通道统计 MAE、RMSE、P95/P99、最大通道差与离群像素比例（256 桶直方图）。默认容差 MAE≤1.0/255、P95≤6、离群（>20）≤0.5%，允许 GPU/驱动/浮点计算造成的细微差异，同时拒绝大气、光柱、体积雾、阴影或曝光回归。
-- **工具与自动化**：`AetherRenderBaseline.exe` 支持 `--capture [--preset=...]` 重新生成基准图、`--compare [--preset=...]` 输出差异指标并在超容差或 Debug Layer 错误时返回非 0；`Stage11RenderRegressionTests` 在 ctest 中自动校验双机位基准图并施加 8 类故意扰动验证回归检出有效性。细微 PCSS 半影的严格 A/B 验证仍由 `Stage11CinematicTests` 负责。
+- **工具与自动化**：`AetherRenderBaseline.exe` 支持 `--capture [--preset=...]` 重新生成基准图、`--compare [--preset=...]` 输出差异指标并在超容差或 Debug Layer 错误时返回非 0；`Stage11RenderRegressionTests` 在 ctest 中自动校验双机位基准图并施加 8 类故意扰动验证回归检出有效性。细微 PCSS 半影的严格 A/B 验证仍由 `Stage11CinematicTests` 负责。后续阶段扩展至 18 机位（见「开放世界约定」章节）。
 
 ## DXR 光线追踪与回归约定（Stage 11 第七批）
 
@@ -241,4 +241,16 @@ AetherRenderer  AetherApplication (Application lifecycle)
 - **大规模场景优化**：`LargeScaleOptimizer` 管理 `lod0/lod1/lod2` 链，按距离与屏幕尺寸（NDC 半高比例 = `radius * cot(fovY/2) / clip.W`）剔除、按距离选 LOD、按 `(Mesh, PBR, Material)` 稳定排序批处理；`Renderer::RenderFrame` 与 `RenderFrameToTarget` 将优化后的 `sceneItems` 同时用于阴影 pre-pass 与主渲染。排序以指针为键，测试不假设不同构建配置下的指针相对顺序。
 - **资源 Streaming**：`ResourceStreamer` 以距离倒数 + `PriorityBias` 计算优先级，`std::async` 执行 CPU Prepare，渲染线程轮询 future 并 Commit，显存预算超限时按「超出 UnloadDistance 优先、低优先级次之」淘汰（含 `CooldownFrames` 与 `MaxEvictionsPerFrame`/`MaxLoadsPerFrame` 节流）；`ReleaseAll()` 清空常驻但保留注册，`Clear()` 解除全部注册。`PBRMaterial::SetBaseColorTexture` 在 `WaitForGPU()` 后切换 albedo 贴图，实现高细节贴图与低细节 fallback 的流式替换。
 - **内存优化**：`UploadBufferPool` 为 `Texture2D::Initialize` / `Mesh::Initialize` / `Mesh::UpdateVertices` 提供按 2 的幂容量分桶复用的 CPU-visible CopySource 上传缓冲；`MemoryBudgetManager` 对渲染器持久资源记账并叠加外部内存压力，按预算占用比输出两级降级（level 1 关闭 DXR/GI/CSM 体积光柱/DOF 并缩小 Bloom；level 2 再关闭 SunShafts/MB/Bloom/SSAO/TAA 并降低雾步数）。`Renderer::ApplyMemoryOptimization` 仅在实际生效配置变化时调用 `ModernPipeline::SetConfig`，避免逐帧 `WaitForGPU`。
-- **固定场景回归扩展**：`AtmosphereGoldenScene` 统一提供 9 个机位（atmosphere/shadow/raytracing/globalillumination/gpuculling/gpudriven/largescale/streaming/memoryoptimization）及对应 `Tests/Baselines/*Golden.png`，`AetherRenderBaseline.exe` 与 `Stage11RenderRegressionTests` 共用同一场景源；所有新增功能默认关闭 opt-in，回归测试用默认容差 MAE≤1 / P95≤6 / 离群≤0.5% 校验基准图并施加故意扰动验证检出能力。全部高级配置已贯通 `Stage7Config`、`GameConfig::Render`、`GameProject.json` 与 `Runtime/Main`。
+- **固定场景回归扩展**：`AtmosphereGoldenScene` 统一提供 9 个机位（atmosphere/shadow/raytracing/globalillumination/gpuculling/gpudriven/largescale/streaming/memoryoptimization）及对应 `Tests/Baselines/*Golden.png`，`AetherRenderBaseline.exe` 与 `Stage11RenderRegressionTests` 共用同一场景源；所有新增功能默认关闭 opt-in，回归测试用默认容差 MAE≤1 / P95≤6 / 离群≤0.5% 校验基准图并施加故意扰动验证检出能力。全部高级配置已贯通 `Stage7Config`、`GameConfig::Render`、`GameProject.json` 与 `Runtime/Main`。`OW-022` 追加第 10 个 `virtualtexture` 机位，`OW-024` 追加 8 个开放世界机位（共 18 机位）。
+
+## 开放世界约定（Stage 12，OW-001–OW-026）
+
+- **分层与依赖方向**：`AetherWorld` 依赖 `AetherCore` + `AetherScene` + `AetherResource`，**不链接 `AetherRenderer`**；世界层向渲染层提交纯数据结构契约（如 `Renderer::Instancing::InstanceTypes.h`、`WaterSurfaceMesh` 48 字节顶点、`RoadSurfaceMesh` 48 字节顶点），由 `WaterRenderer`/`RoadRenderer`/`ModernPipeline` 按需消费。`AetherGameplay`（Character/Navigation/AI）仅通过 `ITerrainQuery`、`Cell`、`INavigationQuery` 与 `PhysicsWorld` 公开契约交互，Recast/Detour 头文件只出现在 `Engine/Gameplay/Navigation/*.cpp`，经 `AetherRecast` PRIVATE 链接。`AetherResource` 不反向依赖 `AetherWorld`/`AetherGameplay`；烘焙核心独立为 `AetherBaking`/`AetherBakingTools`。`Editor/Tools/**` 编辑逻辑为 CPU-only，不进入 Runtime。详细依赖表见 `Docs/Architecture/DependencyRules.md` 与 `Docs/Architecture/ModuleArchitecture.md`。
+- **World Partition 与 Cell 契约**：`WorldSpace` 提供 Cell/Grid 双向映射与 World Origin Shifting；`Cell`/`CellLayer` 表达 Data Layer，`CellLifecycle` 发布激活/卸载事件，`WorldPartition` 滞回激活/卸载并维护实体归属与跨块迁移，`WorldPartitionSerializer` 按 `Cell` 分块序列化。`WorldStreamingController` 将 Cell 生命周期映射到 `ResourceStreamer` 的注册/注销，配合预算降级与帧节流。场景编辑文档按 `World::CellCoord` 写 `.env.json` sidecar，烘焙产物同样按 `CellCoord` 分块并附 magic/version/FNV-1a 校验和。
+- **地形与材质分层**：`Scene::TerrainComponent` 保存量化 uint16 高度场与 4 层 uint8 splat 权重（自适应 raw uint16 / RLE 无损编解码），经 `SceneSerializer` 以 Base64 blob 往返；`AetherWorld` 的 `ITerrainQuery`/`TerrainHeightfield` 提供双线性高度、法线与层权重查询，并适配 Jolt 静态三角网格碰撞；`TerrainChunk`/`TerrainQuadtree` 实现 geomorph、按边裙边、邻块 LOD 差 ≤1 的滞回分裂/合并与 HLOD 合并。相邻分块必须由共享全局高度场采样以保证接缝连续；开放世界集成场景 2×2 块偏移为 `(qx-1)*64`、全局 `Origin=(-64,0,-64)`，接缝精确落在 x=0 / z=0。
+- **环境系统契约索引**：植被（密度图/确定性散布/坡度高度排斥/LOD 交叉淡入/风动画/按 Cell 实例批）见 `OW-013`；水体（4 组 Gerstner 波、岸线/水深/泡沫、浮力、按 Cell 流式、`Water.hlsl` opt-in Pass）见 `OW-014`；Spline 道路（Catmull-Rom 弧长参数化、地形贴合与挖填、路网拓扑、`Road.hlsl` opt-in Pass，契约见 `Docs/Architecture/RoadDataContract.md`）见 `OW-015`；角色控制器（`JPH::CharacterVirtual`、地形跟随、第三人称相机碰撞，契约见 `Docs/Architecture/CharacterDataContract.md`）见 `OW-016`；Navigation（Recast/Detour 1.6.0 Zlib、`INavigationQuery`，契约见 `Docs/Architecture/NavigationDataContract.md`）见 `OW-017`；NPC 行为系统（行为树/黑板/感知/路径跟随/Cell 调度/Lua 热重载，契约见 `Docs/Architecture/NpcBehaviorDataContract.md`）见 `OW-018`；编辑器四类环境工具与 `.env.json` 契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`。
+- **渲染与动画扩展**：`Renderer::kMaxRenderItems` 为 128（开放世界单帧需容纳 76 项以上地形/植被/水体/道路/边界/角色/NPC）；ModernPipeline GBuffer 使用 `Back` 面剔除，自定义水平/地形网格须保证 +Y 法向的顺时针正面绕序（D3D12 `FrontCounterClockwise=FALSE`）。`OW-021` GPU Compute 蒙皮（`Skinning.hlsl` + 64B/骨骼 StructuredBuffer、64B 顶点打包、`asuint()` 还原关节索引）与状态机/BlendTree/Layer/IK/RootMotion 默认 opt-in，保留 CPU 蒙皮回退。`OW-022` Virtual Texture（页表/物理池/反馈）与 VRS Tier 1/2 门控在设备不支持时静默降级；确定性基准机位使用固定 residency 页集并关闭 GPU 反馈写入，反馈驱动路径由 GPU 集成测试覆盖。
+- **性能预算与 opt-in 纪律**：`PerformanceBudget` 位于 `AetherCore`，通过 `Log::AddSink` 捕获 `[ERROR]`/`[WARN]`，以首尾 10% 窗口均值差估算显存 1 小时斜率（抗流式周期抖动）、以高水位回落代理碎片；`AetherPerformanceStress.exe` 默认 `--duration=3600` 长时压测。所有高级渲染/玩法/流式能力默认关闭 opt-in，设备不支持时静默降级，不改变既有庄园场景与固定氛围基准图语义。
+- **开放世界集成场景与基准图**：`Content/Scenes/OpenWorldTest.scene.json` 由 `AetherOpenWorldSceneBuilder.exe` 经真实 `SceneSerializer` 生成（57 实体，含 4 地形块、24 植被锚点、湖面、8 道路控制点、14 分区边界、1 角色、3 NPC、太阳光与活动相机），支持 `--verify` 校验；与 `ManorEstate.scene.json` 共同构成双集成测试基础。`Tests/IntegrationTests/OpenWorldGoldenScene.h` 从该 JSON 重建 splat 顶点色地形、植被、水体、道路、分区接缝与角色/NPC，提供 8 个确定性机位（6×320×240 + 2×1280×720）与每机位 4 组扰动（太阳方向、曝光/雾、相机位姿、内容组）。`AetherRenderBaseline.exe` 统一支持 18 个 `--preset` 及 `--perturb`，回归容差 `MAE<=1 / P95<=6 / OutlierRatio<=0.5%`；确定性重复采集受 TAA 历史 LSB 抖动影响，采用收紧容差 `MAE<=0.25 / P95<=2 / OutlierRatio<=0.3%` 而非逐字节相等。
+- **第三方版本契约**：Assimp 5.4.3（仅 glTF importer）、DirectXTex sept2023、Jolt Physics 5.3.0、miniaudio、Lua 5.4.7、Dear ImGui 1.92.2b、GoogleTest 1.17.0、RecastNavigation/Detour 1.6.0（Zlib，`DT_POLYREF64`）；第三方目标统一 `/W0` 且头文件不泄漏到引擎公共接口。
+- **阶段提交与验收纪律**：按「编译 → 运行测试 → 检查日志 → 审查代码 → 更新文档 → Git Commit」执行，每个独立功能一个 `feat:` 提交；Debug/Release `/W4` 零警告零错误、全量 CTest 通过、18 机位基准图 `--compare` 全 PASS、0 D3D12 Debug Layer 错误、Debug/Release 打包 VERIFIED。

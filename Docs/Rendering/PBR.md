@@ -24,6 +24,11 @@
 
 `Engine/Renderer/Shaders/` 下 `PBR.hlsl`、`Lighting.hlsl`、`IBL.hlsl`、`BRDFLUT.hlsl`、`Shadow.hlsl`、`CascadeShadow.hlsl`、`PointLightShadow.hlsl`、`ContactShadow.hlsl`，由 DXC 运行时编译。
 
+## 已实现（Stage 12 扩展）
+
+- 地形 4 层 splatmap 顶点色混合由 `Scene::TerrainComponent` 量化高度/权重与 `TerrainHeightfield`/`TerrainChunk` 驱动（`OW-010`/`OW-011`），开放世界集成场景 `OpenWorldGoldenScene.h` 按 splat 权重生成逐顶点色 PBR 地形网格（`OW-024`）。
+- 植被风动画/LOD 交叉淡入（`OW-013`）、水体屏幕空间反射/折射与泡沫（`OW-014`）、道路材质混合（`OW-015`）、GPU Compute 蒙皮（`OW-021`）与 Virtual Texture / VRS（`OW-022`）均已接入。
+
 ## Planned
 
-PBR 地形多层 splatmap 混合、植被次表面散射与风动画、水体反射折射，见 `Docs/PlannedFeatures.md`。
+植被次表面散射（SSS）、Mesh Shader / Virtual Geometry，见 `Docs/PlannedFeatures.md`。

@@ -15,8 +15,13 @@
 
 ## 测试依据
 
-`Tests/UnitTests/Stage7RenderGraphTests.cpp` 覆盖依赖排序与屏障生成；`Tests/IntegrationTests/Stage7ModernPipelineTest.cpp` 与 `Stage11RenderRegressionTests.cpp` 验证通道组合与 9 张基准图不回归。
+`Tests/UnitTests/Stage7RenderGraphTests.cpp` 覆盖依赖排序与屏障生成；`Tests/IntegrationTests/Stage7ModernPipelineTest.cpp`、`Stage11RenderRegressionTests.cpp` 与 `Stage12OpenWorldRenderTests.cpp` 验证通道组合与 18 张基准图不回归。
+
+## 已实现（Stage 12 扩展）
+
+- `OW-014` 水面 opt-in Pass（`WaterRenderer` + `Water.hlsl`）、`OW-015` 道路 opt-in Pass（`RoadRenderer` + `Road.hlsl`）、`OW-022` Virtual Texture / VRS Tier 1/2 通道（反馈缓冲与能力门控，不支持时静默降级）均已接入 RenderGraph。
+- 地形/植被/角色/NPC 复用既有 GBuffer/延迟光照与阴影 pre-pass；`Renderer::kMaxRenderItems` 提升至 128，支持开放世界单帧 76 项以上渲染（`OW-024`）。
 
 ## Planned
 
-虚拟纹理（Virtual Texture）与 VRS 通道、`OW-010`–`OW-015` 的地形/植被/水体/道路专用 Pass，见 `Docs/PlannedFeatures.md`。
+Mesh Shader / Virtual Geometry 通道，见 `Docs/PlannedFeatures.md`。

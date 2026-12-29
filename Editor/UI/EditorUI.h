@@ -49,6 +49,7 @@ public:
         Input::WindowsInput& input,
         std::filesystem::path contentRoot,
         Callbacks callbacks);
+    ~EditorUI();
 
     // Draws all panels and the viewport gizmo. Call once per frame after
     // ImGuiRenderer::NewFrame().

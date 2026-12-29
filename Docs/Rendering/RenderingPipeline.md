@@ -29,8 +29,12 @@ Scene::World ──SceneRenderer::SyncWorld──▶ RenderItem 列表
 
 ## 固定场景基准图回归
 
-`Tests/IntegrationTests/AtmosphereGoldenScene.h` 定义分辨率 320×240、10:00 AM 太阳、固定几何/材质/4 帧预热的 9 个机位；`Tools/RenderBaseline/main.cpp` 提供 `--capture`/`--compare --preset=<...>`；`Core/Imaging/ImageDiff` 用 MAE/P95/离群比例判定。
+`Tests/IntegrationTests/AtmosphereGoldenScene.h` 定义分辨率 320×240、10:00 AM 太阳、固定几何/材质/4 帧预热的 10 个机位；`Tests/IntegrationTests/OpenWorldGoldenScene.h` 从 `Content/Scenes/OpenWorldTest.scene.json` 重建开放世界场景并提供 6 个 320×240 + 2 个 1280×720 机位；`Tools/RenderBaseline/main.cpp` 提供 `--capture`/`--compare --preset=<18 项>` 与开放世界 `--perturb=<name>`；`Core/Imaging/ImageDiff` 用 MAE/P95/离群比例判定。
+
+## 已实现（Stage 12 扩展）
+
+Virtual Texture / VRS（`OW-022`）、地形/植被/水体/道路专用通道（`OW-010`–`OW-015`）、植被风动画通道（`OW-013`）、GPU Compute 蒙皮（`OW-021`）与开放世界 8 机位基准图（`OW-024`）均已接入。
 
 ## Planned
 
-Mesh Shader / Virtual Geometry / Virtual Texture / VRS、地形与水体专用通道、植被风动画通道，见 `Docs/PlannedFeatures.md`（`OW-022`、`OW-010`–`OW-015`）。
+Mesh Shader / Virtual Geometry，见 `Docs/PlannedFeatures.md`。

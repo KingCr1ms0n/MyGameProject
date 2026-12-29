@@ -341,3 +341,55 @@
   4. 水体/道路/分区边界/角色/NPC 扰动最初 MAE=0，定位到 `Renderer::kMaxRenderItems=32` 截断第 33 项起的渲染项；提升至 128 后全部 76 项可见，8 机位 × 4 组扰动全部检出。
   5. 严格逐字节确定性断言受 TAA 历史抖动影响（MAE=0.2304、离群 0.1315%），改为收紧容差断言（MAE≤0.25 / P95≤2 / 离群≤0.3%），仍严于标准回归容差。
 - **验证与验收**：Debug/Release `/W4` 零警告零错误；Debug 全量 CTest **420/420** 通过、Release 全量 CTest **420/420** 通过；Debug/Release 全部 18 机位 `AetherRenderBaseline.exe --compare` 全 PASS（Debug 18/18 MAE=0；Release 16/18 MAE=0、`raytracing` MAE=8.68e-6、`highres_gameplay` MAE=7.23e-6），0 Debug Layer 错误；`AetherOpenWorldSceneBuilder.exe --verify` PASS；`AetherGamePackager.exe` 输出 `PACKAGED`/`VERIFIED`（59 files，含新增场景）。文档同步：`README.md`、`Docs/PlannedFeatures.md`、`Docs/Architecture/OverallArchitecture.md`、`Docs/Architecture/ModuleArchitecture.md`、`Docs/Development/DevelopmentPlan.md`。
+
+## 2026-12-29 — Stage 12 第十二批：OW-026 逐 Task 验收索引与收口
+
+按路线图第七章 `OW-001`–`OW-026` 逐 Task 核对提交、测试与文档状态（详细实施与排错过程见上文各批次章节）：
+
+| Task | 交付摘要 | Git 提交 |
+|---|---|---|
+| OW-001 | Core `TaskGraph`/`FrameSyncPoint`/`EventBus`/`Time`/`FileSystem`/`Config`/`MemoryAccountant` | `ff21ec1` |
+| OW-002 | 编辑器交互基座（Undo/Redo、缩略图、拖放、Prefab、Win32 FileDialog） | `f010c64` |
+| OW-003 | 文档体系 12+ 份、`Planned` 清单与 README 一致性修正 | `e70ba44` |
+| OW-004 | `FencedReleaseQueue` GPU 延迟释放 | `d8ce113` |
+| OW-005 | Copy 队列异步 GPU 上传与 fence 交接 | `5b9cf35` |
+| OW-006 | 资源依赖图 / `.meta` / 导入缓存 / 热重载 | `06423c1` |
+| OW-007 | DXR 静态 BLAS 缓存与 TLAS 增量更新 | `2848122` |
+| OW-008 | `WorldPartition` 核心、Cell 生命周期与分块序列化 | `6813d38` |
+| OW-009 | Cell 驱动 `ResourceStreamer` 产品链路接入 Runtime | `91151ba` |
+| OW-010 | `TerrainComponent` 高度场/splatmap/碰撞/序列化 | `afcf211` |
+| OW-011 | Terrain Chunk 四叉树 LOD、geomorph 接缝与 GPU 回归 | `458a098` |
+| OW-012 | 通用 GPU Instancing 框架与 100k 间接绘制回归 | `0ee86bb` |
+| OW-013 | Vegetation System（生物群系/风/LOD/流式）与 `VegetationGolden.png` | `5a24235` |
+| OW-014 | Water System（Gerstner/岸线/浮力/opt-in Pass）与 `WaterGolden.png` | `b30e438` |
+| OW-015 | Spline 道路系统（地形贴合/挖填/路网）与 `RoadGolden.png` | `daa4299` |
+| OW-016 | 角色控制器（Jolt `CharacterVirtual`/相机碰撞）与 `CharacterGolden.png` | `a705cc0` |
+| OW-017 | Recast/Detour 1.6.0 Navigation Mesh、Cell 流式与寻路 | `7eb9cb5` |
+| OW-018 | NPC 行为系统（行为树/感知/路径跟随/Lua 热重载） | `e42dfc9` |
+| OW-019 / OW-025 | 编辑器四类环境工具、按 `Cell` `.env.json` 与端到端回归 | `3878c19` |
+| OW-020 / OW-021 / OW-022 | 内容烘焙工具链 / GPU Skinning + 动画状态机 / Virtual Texture + VRS | `98cf327`（指标校准 `b9a72c6`） |
+| OW-023 | `PerformanceBudget` 阈值断言 + `AetherPerformanceStress` 1 小时压测 | `317d993` |
+| OW-024 | `OpenWorldTest.scene.json` + 8 机位基准图 + 5 项 GPU 集成测试 | `a3b6147` |
+| OW-026 | Stage 12 全量验收收口、开放世界约定章节与验收报告 | 本次提交 |
+
+> 说明：`OW-020`/`OW-021`/`OW-022` 按路线图 §3.3 并行开发，文件所有权隔离，由唯一 Owner 合并为一个 `feat:` 提交 `98cf327`，三个任务各自独立模块、独立测试与独立验收证据；其余每个 OW Task 均有独立提交。
+
+### 收口关键排错：Debug Editor ImGui 1.92.2b 纹理上传断言
+
+18 组冒烟初轮为 16/18，失败项为 `Debug/AetherEditor/default` 与 `Debug/AetherEditor/stage6`（`exit=3 errors=0`），断言：
+
+```text
+Assertion failed: tex_id != ((ImTextureID)0) && "ImDrawCmd is referring to ImTextureData that wasn't uploaded to graphics system. Backend must call ImTextureData::SetTexID() after handling ImTextureStatus_WantCreate request!", file imgui.h, line 3852
+```
+
+根因：`EditorUI::GetThumbnailTexture()` 将自定义 `ImTextureData` 直接 `push_back` 到 `ImGui::GetPlatformIO().Textures`，但 `ImGui::EndFrame()` 的 `UpdateTexturesEndFrame()` 会清空并按 `FontAtlases` + `UserTextures` 重建该列表，导致缩略图 `WantCreate` 请求在 `ImGui_ImplDX12_RenderDrawData()` 上传前丢失，而 `ImDrawCmd` 仍持有 `TexID=0` 的 `_TexData`。修复：改用 ImGui 1.92.2b 的用户纹理注册接口 `ImGui::RegisterUserTexture()`（在 `imgui.cpp` 中实现但 `imgui.h` 未声明，于 `EditorUI.cpp` 本地前向声明），为缩略图分配独立 `UniqueID`，并在 `EditorUI::~EditorUI()` 中 `UnregisterUserTexture()` + `IM_DELETE()` 释放 CPU 像素；`ImGuiRenderer.cpp` 保持纯净无诊断日志。
+
+### OW-026 最终验收结果
+
+- Debug / Release `/W4` 零警告零错误。
+- Debug 全量 CTest **420/420**、Release 全量 CTest **420/420** 通过。
+- Debug / Release 18 机位 `AetherRenderBaseline.exe --compare` 全 **18/18 PASS**，0 D3D12 Debug Layer 错误。
+- 18 组冒烟 **18/18 PASS**（Debug/Release Editor/Runtime 各 3 场景、Debug/Release 独立包运行、项目覆盖、无脚本、非法项目失败、Lua 热重载路径）。
+- `AetherGamePackager.exe` Debug/Release 均输出 `PACKAGED` + `VERIFIED`（59 files，含烘焙产物与开放世界场景）。
+- Docs 共 21 份 Markdown（≥12），`Docs/Architecture/OverallArchitecture.md` 新增「开放世界约定」章节，`README.md` 当前阶段更新为 Stage 12 且 Planned 无空指向，`Docs/Development/DevelopmentLog.md` 含逐 Task 验收索引。
+- `git status --short` 干净；`OW-001`–`OW-025` 各有独立提交，`OW-020`/`OW-021`/`OW-022` 按 §3.3 合并为 `98cf327`，`OW-026` 为本次独立 `feat:` 提交。
