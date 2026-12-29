@@ -15,7 +15,7 @@
 | GPU Instancing 植被批处理 | Missing | Implemented（通用实例框架 + 植被按 Cell 批分组与 `InstanceSource`/`GpuWindData` 输出；100k Draw Call 预算与 GPU 回归已实证） | `OW-012` (N-05)、`OW-013` | `Engine/Renderer/Instancing/`、`Engine/World/Vegetation/` |
 | Water System | Missing | Implemented（Gerstner 波、岸线裁剪/泡沫、浅水深色、屏幕空间反射/折射、浮力与 PhysicsWorld 交互、按 Cell 流式水面、opt-in Water Pass 与 `WaterGolden.png` 回归） | `OW-014` (N-06) | `Engine/World/Water/`、`Engine/Renderer/Water/` |
 | Spline 道路系统 | Missing | Implemented（Catmull-Rom 弧长样条、地形贴合与挖填、路面/路肩/过渡材质混合、按 Cell 流式道路网格、路网拓扑、`Road.hlsl` 与 `RoadGolden.png` 像素级无穿插回归已实证） | `OW-015` (N-07) | `Engine/World/Spline/`、`Engine/Renderer/Road/` |
-| 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
+| 完整 World Partition | Missing | Implemented（Cell/Grid、Data Layer、HLOD、Origin Shifting 核心 `OW-008` + Runtime 流式链路 `OW-009` + 分块地形/植被/水体/道路/角色/NPC 与开放世界集成场景 `OW-010`–`OW-024` 均已实证） | `OW-008` (N-01)、`OW-009` (E-04)、`OW-010`–`OW-024` | `Engine/World/` |
 | 真正的资源异步加载与安全卸载 | Partial | Implemented（异步上传/延迟释放/依赖图/导入缓存/热重载与 Cell 流式产品链路已实证） | `OW-004`/`OW-005`/`OW-006`/`OW-009` | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
 | 完整角色控制器 | Missing | Implemented（`JPH::CharacterVirtual` 封装、地面/坡度/台阶、第三人称相机碰撞、走/跑/跳/落/游状态机、地形跟随、InputActionMap 映射、ScriptBindings 角色绑定、自由飞行↔角色模式切换与 `CharacterGolden.png` 回归） | `OW-016` (N-08) | `Engine/Gameplay/Character/`、`Engine/Physics/` |
 | Navigation Mesh 与寻路 | Missing | Implemented（Recast/Detour 1.6.0（Zlib）、按 Cell 分块体素化/烘焙、A* + 漏斗平滑、off-mesh link、动态障碍挖空恢复、tile 序列化流式与 `INavigationQuery` 契约；12 项单测 + 角色沿路径无穿透集成测试 + 1 km² 性能预算） | `OW-017` (N-09) | `Engine/Gameplay/Navigation/`、`ThirdParty/recastnavigation-1.6.0` |
@@ -76,7 +76,7 @@
 ## 4. 其他明确 Planned 能力
 
 - **场景复制（Duplicate）**：规范 6.1 要求，`World`/`SceneSerializer` 暂无 clone/duplicate 接口，归入 `OW-002` 后续编辑器迭代。
-- **Mesh Shader / Virtual Geometry**：需设备 Tier 支持，归入 `E-10` / `OW-022`。
+- **Mesh Shader / Virtual Geometry**：需设备 Tier 支持；`E-10` 的 VT + VRS 已由 `OW-022` 交付，Mesh Shader 尚未实现，延后至后续阶段。
 - **高级音频混音/遮挡/混响**：`Engine/Audio` 当前完成 miniaudio 3D 空间化，归入后续玩法阶段。
 - **物理约束/关节/载具**：`Engine/Physics` 当前完成刚体/形状/传感器/RayCast，归入后续玩法阶段。
 - **电影级 3D 场景内容、战斗、任务、物品系统**：属于引擎完成后的独立游戏内容阶段，不在 Stage 12 引擎范围内。
