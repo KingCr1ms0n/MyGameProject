@@ -9,6 +9,7 @@ AetherCore ← AetherResource（可链接第三方 Assimp/DirectXTex，不链接
 AetherCore ← AetherScene ← AetherAnimation / AetherPhysics / AetherAudio
 AetherCore + AetherRHI + AetherResource + AetherScene + AetherAnimation ← AetherRenderer
 AetherCore + AetherScene + AetherPhysics + AetherWorld + AetherRenderer + AetherPlatform + AetherGameFramework + AetherRecast(PRIVATE) ← AetherGameplay
+AetherCore + AetherScene + AetherResource + AetherWorld + AetherGameplay + AetherRecast ← AetherBaking ← AetherBakingTools
 AetherCore + AetherLua ← AetherScripting
 AetherCore ← AetherGameFramework
 以上全部 → AetherEditorUI / AetherEditor / AetherRuntime
@@ -23,9 +24,11 @@ AetherCore ← AetherGameFramework
 5. **GPU 释放**：卸载路径使用 `RHIContext::DeferRelease` / `FencedReleaseQueue` 按 `submissionFence + frameLag` 延迟释放，禁止逐对象 `WaitForGPU()` 全局停顿。
 6. **共享文件唯一 Owner**：`CMakeLists.txt`、`Runtime/Main/main.cpp`、`Runtime/Game/GameConfig.*`、`ModernPipeline.*`、`AtmosphereGoldenScene.h`、`Docs/**`、`README.md` 按路线图 §3.3/§六 由唯一 Owner 合并，避免并行写冲突。
 7. **第三方源码版本锁定**：Assimp 5.4.3（仅 GLTF importer）、DirectXTex sept2023、Jolt 5.3.0、miniaudio、Lua 5.4.7、Dear ImGui 1.92.2b、GoogleTest 1.17.0、RecastNavigation/Detour 1.6.0（Zlib，`DT_POLYREF64`）；第三方目标统一 `/W0` 且头文件不泄漏到引擎公共接口。
-8. **基准图保护**：任何改变渲染输出的改动须跑 `AetherRenderBaseline.exe --compare --preset=<全部 9 项>`，容差 `MAE<=1 / P95<=6 / OutlierRatio<=0.5% / OutlierThreshold=20`，且 0 Debug Layer 错误。
+8. **基准图保护**：任何改变渲染输出的改动须跑 `AetherRenderBaseline.exe --compare --preset=<全部 10 项（含 virtualtexture）>`，容差 `MAE<=1 / P95<=6 / OutlierRatio<=0.5% / OutlierThreshold=20`，且 0 Debug Layer 错误。
 
 `OW-019`/`OW-025` 已实现编辑器四类环境工具：`Editor/Tools/**` 保持 CPU-only 编辑逻辑，不进入 Runtime；`EnvironmentEditDocument` 按 `World::CellCoord` 输出 `.env.json` sidecar（与 `SceneSerializer` 实体/组件配合），通过 `ApplyToWorld()` 仅在有编辑数据时注入 `__EnvironmentTerrain`（opt-in 保护，缺省庄园场景与 9 张固定基准图不变）；`EnvironmentToolset` 消费 `AetherWorld` 的 `ITerrainQuery`/`RoadSystem`/`WaterSystem`/`VegetationSystem` 契约并按 `EnvironmentEditCommand` 精确 before/after delta 支撑 Undo/Redo 与 Play/Stop 恢复；`EnvironmentPreview` 通过 `Renderer::MeshData`/`RenderItem` 复用既有渲染管线而不新增渲染后端；数据契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`。
+
+`OW-020` 已实现内容烘焙工具链：`Engine/Resource/Baking/` 与 `Tools/AssetCompiler`、`Tools/WorldBaker` 编译为独立静态目标 `AetherBaking` / `AetherBakingTools`，由 `AetherGamePackager`、`AetherRuntime`、`AetherAssetCompiler`、`AetherWorldBaker` 与测试目标按需链接；`AetherResource` 保持不反向依赖 `AetherWorld`/`AetherGameplay`。`OW-021` 已实现 GPU Compute Skinning 与动画状态机/BlendTree/Layer/IK/RootMotion，全部位于 `AetherAnimation` 与 `AetherRenderer`，默认 opt-in 保留 CPU 蒙皮回退。`OW-022` 已实现 Virtual Texture 与 VRS Tier 1/2：D3D12 原生 VRS/Sampler Feedback 调用限制在 `Engine/RHI/D3D12/Vrs/`，后端中立 `VirtualTextureDeviceCaps` 由宿主查询填入，设备不支持时静默降级普通采样；`GameConfig` 的 `virtualTexture`/`vrs` 默认关闭，`virtualtexture` 基准机位采用固定确定性 residency 页集与关闭反馈写入，反馈驱动路径由 `Stage12VirtualTextureRender` 覆盖。
 
 ## 待建立的新依赖（Planned）
 

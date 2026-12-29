@@ -30,6 +30,16 @@ int32_t ParseInt(const Json* value, int32_t fallback)
     return value ? value->AsInt(fallback) : fallback;
 }
 
+uint32_t ParseUint32(const Json* value, uint32_t fallback, uint32_t minValue,
+                     uint32_t maxValue)
+{
+    const int32_t parsed = ParseInt(value, static_cast<int32_t>(fallback));
+    return parsed < static_cast<int32_t>(minValue)
+        ? minValue
+        : (parsed > static_cast<int32_t>(maxValue)
+            ? maxValue : static_cast<uint32_t>(parsed));
+}
+
 std::string ParseString(const Json* value, const std::string& fallback)
 {
     return value && value->IsString() ? value->AsString() : fallback;
@@ -43,6 +53,22 @@ std::string ToUpperAscii(std::string_view text)
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
     return result;
+}
+
+bool ParseBoolToken(std::string_view text, bool& outValue)
+{
+    const std::string token = ToUpperAscii(text);
+    if (token == "1" || token == "TRUE" || token == "ON" || token == "YES")
+    {
+        outValue = true;
+        return true;
+    }
+    if (token == "0" || token == "FALSE" || token == "OFF" || token == "NO")
+    {
+        outValue = false;
+        return true;
+    }
+    return false;
 }
 
 // Split a command line on whitespace, tolerating double-quoted values.
@@ -369,6 +395,38 @@ void GameConfig::Load(const Json& root)
                 static_cast<int32_t>(Render.MemoryExternalPressureMB)), 0, 65536));
         Render.MemoryUploadBufferPool =
             ParseBool(render->Find("memoryUploadBufferPool"), Render.MemoryUploadBufferPool);
+        Render.VirtualTextureEnabled =
+            ParseBool(render->Find("virtualTexture"), Render.VirtualTextureEnabled);
+        Render.VrsEnabled = ParseBool(render->Find("vrs"), Render.VrsEnabled);
+        Render.VirtualTexturePageSize = ParseUint32(
+            render->Find("virtualTexturePageSize"), Render.VirtualTexturePageSize,
+            32u, 1024u);
+        Render.VirtualTexturePhysicalPageCount = ParseUint32(
+            render->Find("virtualTexturePhysicalPageCount"),
+            Render.VirtualTexturePhysicalPageCount, 1u, 16384u);
+        Render.VirtualTextureRootPageCount = ParseUint32(
+            render->Find("virtualTextureRootPageCount"),
+            Render.VirtualTextureRootPageCount, 1u, 64u);
+        Render.VirtualTextureMipCount = ParseUint32(
+            render->Find("virtualTextureMipCount"), Render.VirtualTextureMipCount,
+            1u, 10u);
+        Render.VirtualTextureMaxLoadsPerFrame = ParseUint32(
+            render->Find("virtualTextureMaxLoadsPerFrame"),
+            Render.VirtualTextureMaxLoadsPerFrame, 1u, 64u);
+        Render.VirtualTextureMaxEvictionsPerFrame = ParseUint32(
+            render->Find("virtualTextureMaxEvictionsPerFrame"),
+            Render.VirtualTextureMaxEvictionsPerFrame, 1u, 64u);
+        Render.VirtualTextureFeedbackWidth = ParseUint32(
+            render->Find("virtualTextureFeedbackWidth"),
+            Render.VirtualTextureFeedbackWidth, 16u, 4096u);
+        Render.VirtualTextureFeedbackHeight = ParseUint32(
+            render->Find("virtualTextureFeedbackHeight"),
+            Render.VirtualTextureFeedbackHeight, 16u, 4096u);
+        Render.VirtualTextureForceSoftwareFeedback = ParseBool(
+            render->Find("virtualTextureForceSoftwareFeedback"),
+            Render.VirtualTextureForceSoftwareFeedback);
+        Render.VrsQuality = ParseUint32(
+            render->Find("vrsQuality"), Render.VrsQuality, 0u, 2u);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -502,6 +560,27 @@ Json GameConfig::ToJson() const
     render["memoryExternalPressureMB"] =
         Json(static_cast<double>(Render.MemoryExternalPressureMB));
     render["memoryUploadBufferPool"] = Json(Render.MemoryUploadBufferPool);
+    render["virtualTexture"] = Json(Render.VirtualTextureEnabled);
+    render["vrs"] = Json(Render.VrsEnabled);
+    render["virtualTexturePageSize"] =
+        Json(static_cast<double>(Render.VirtualTexturePageSize));
+    render["virtualTexturePhysicalPageCount"] =
+        Json(static_cast<double>(Render.VirtualTexturePhysicalPageCount));
+    render["virtualTextureRootPageCount"] =
+        Json(static_cast<double>(Render.VirtualTextureRootPageCount));
+    render["virtualTextureMipCount"] =
+        Json(static_cast<double>(Render.VirtualTextureMipCount));
+    render["virtualTextureMaxLoadsPerFrame"] =
+        Json(static_cast<double>(Render.VirtualTextureMaxLoadsPerFrame));
+    render["virtualTextureMaxEvictionsPerFrame"] =
+        Json(static_cast<double>(Render.VirtualTextureMaxEvictionsPerFrame));
+    render["virtualTextureFeedbackWidth"] =
+        Json(static_cast<double>(Render.VirtualTextureFeedbackWidth));
+    render["virtualTextureFeedbackHeight"] =
+        Json(static_cast<double>(Render.VirtualTextureFeedbackHeight));
+    render["virtualTextureForceSoftwareFeedback"] =
+        Json(Render.VirtualTextureForceSoftwareFeedback);
+    render["vrsQuality"] = Json(static_cast<double>(Render.VrsQuality));
     root["render"] = render;
 
     Json physics = Json::Object();
@@ -558,6 +637,33 @@ bool GameConfig::ApplyCommandLineOverrides(std::string_view commandLine)
             if (value > 0.01f && value < 10.0f)
             {
                 Render.Exposure = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--virtualTexture=", 0) == 0)
+        {
+            bool value = false;
+            if (ParseBoolToken(std::string_view(token).substr(17), value))
+            {
+                Render.VirtualTextureEnabled = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--vrs=", 0) == 0)
+        {
+            bool value = false;
+            if (ParseBoolToken(std::string_view(token).substr(6), value))
+            {
+                Render.VrsEnabled = value;
+                applied = true;
+            }
+        }
+        else if (token.rfind("--vrsQuality=", 0) == 0)
+        {
+            const int32_t value = std::atoi(token.c_str() + 13);
+            if (value >= 0 && value <= 2)
+            {
+                Render.VrsQuality = static_cast<uint32_t>(value);
                 applied = true;
             }
         }

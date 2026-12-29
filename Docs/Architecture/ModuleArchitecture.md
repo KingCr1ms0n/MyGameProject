@@ -23,26 +23,30 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherCore` | STATIC | `Engine/Core/**` | 无 | 日志、自研数学、图像差异、性能统计、任务图、事件总线、时间、文件系统/监听、配置、内存记账、延迟释放队列 |
 | `AetherPlatform` | STATIC | `Engine/Platform/Windows/**` | `user32`、`gdi32`、`ole32`、`shell32` | Win32 窗口、输入、`Win32FileDialog`（`IFileDialog`） |
 | `AetherRHIInterface` | INTERFACE | `Engine/RHI/**` | 无 | 后端中立 RHI 抽象与类型，不引入 D3D12 头文件 |
-| `AetherRHID3D12` | STATIC | `Engine/RHI/D3D12/**` | `d3d12`、`dxgi`、`dxcompiler` | Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing |
+| `AetherRHID3D12` | STATIC | `Engine/RHI/D3D12/**` | `d3d12`、`dxgi`、`dxcompiler` | Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing、`Vrs/` VRS Tier 1/2 与 Sampler Feedback 能力门控 |
 | `AetherRHI` | STATIC | `Engine/RHI/RHIContext.*`、`RHIFactory.*` | `AetherRHID3D12` | 后端工厂、`RHIContext` 帧编排、Copy 队列异步上传、延迟释放 |
 | `AetherApplication` | STATIC | `Engine/Application/**` | `AetherCore`、`AetherPlatform`、`AetherRHI` | 引擎生命周期、消息循环、Resize 协调 |
-| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Instancing/Optimization/Water/Road |
+| `AetherRenderer` | STATIC | `Engine/Renderer/**` | `AetherRHI`、`AetherAnimation` | Mesh/Texture/Material/Scene/Shaders/Deferred/PostProcess/RenderGraph/Culling/Instancing/Optimization/Water/Road、`VirtualTexture*`（页表/物理池/软件反馈/VRS）、GPU Compute Skinning 着色器 |
 | `AetherResource` | STATIC | `Engine/Resource/**` | `AetherCore`、Assimp 5.4.3、DirectXTex sept2023 | `AssetId`/`AssetManager`、glTF 与 PNG 导入、依赖图、`.meta`、导入缓存、热重载、Streaming |
 | `AetherScene` | STATIC | `Engine/Scene/**` | `AetherCore` | Generational Slot Map `World`/`Entity`、9 类 Component（含 `CharacterComponent`）、Transform 层级、JSON 序列化 |
 | `AetherWorld` | STATIC | `Engine/World/**` | `AetherCore`、`AetherScene`、`AetherResource` | `WorldSpace`（Cell/Grid 与 Origin Shifting）、`Cell`/`CellLayer`、`CellLifecycle`、`HLOD`、`WorldPartition`、分块序列化、`WorldStreamingController`、`ITerrainQuery`、`TerrainHeightfield`、`TerrainChunk`/`TerrainQuadtree`/`TerrainChunkStreamer`、`VegetationDensityMap`/`VegetationScatter`/`VegetationSystem`、`WaterWaves`/`WaterShoreline`/`WaterBuoyancy`/`WaterSystem`、`Engine/World/Spline` `RoadSpline`/`RoadTerrainConform`/`RoadSurfaceBuilder`/`RoadNetwork`/`RoadSystem` |
-| `AetherAnimation` | STATIC | `Engine/Animation/**` | `AetherCore` | Skeleton/Clip/Controller、采样与混合、CPU 蒙皮 |
+| `AetherAnimation` | STATIC | `Engine/Animation/**` | `AetherCore` | Skeleton/Clip/Controller、采样与混合、CPU 蒙皮、`AnimationStateMachine`/`BlendTree`（1D/2D）/`AnimationLayer`（Override+Additive）/`InverseKinematics`/`RootMotion`、GPU 蒙皮 pose 与骨骼矩阵计算 |
 | `AetherPhysics` | STATIC | `Engine/Physics/**` | Jolt 5.3.0 | 刚体、碰撞形状、传感器、事件、RayCast、`JPH::CharacterVirtual` 角色胶囊封装 |
 | `AetherAudio` | STATIC | `Engine/Audio/**` | miniaudio | Listener、3D 空间音源、衰减与 cone |
 | `AetherScripting` | STATIC | `Engine/Scripting/**` | `AetherLua` | Lua 5.4.7 运行时、`engine` 绑定、热重载 |
 | `AetherGameFramework` | STATIC | `Runtime/Game/GameProject.*`、`GameConfig.*` | `AetherCore` | 数据驱动项目/渲染/输入配置与命令行覆盖 |
 | `AetherRecast` | STATIC | `ThirdParty/recastnavigation-1.6.0/{Recast,Detour}/Source` | 无 | Recast/Detour 1.6.0（Zlib）、`DT_POLYREF64`，`/W0` 屏蔽第三方警告 |
 | `AetherGameplay` | STATIC | `Engine/Gameplay/Character/**`、`Engine/Gameplay/Navigation/**`、`Engine/Gameplay/AI/**` | `AetherCore`、`AetherScene`、`AetherPhysics`、`AetherWorld`、`AetherRenderer`、`AetherPlatform`、`AetherGameFramework`、`AetherRecast`（PRIVATE） | `CharacterController`（`JPH::CharacterVirtual` + 地形贴合/坡度台阶/走跑跳落游状态机/第三人称相机碰撞/模式切换）、`BuildCharacterInput` 输入映射、`NavigationSystem`/`NavMeshVoxelizer` 与 `INavigationQuery`、`BehaviorTree`/`Blackboard`/`NpcPerception`/`NpcPathFollower`/`NpcScheduler`/`NpcSystem`（OW-018 NPC 行为系统） |
+| `AetherBaking` | STATIC | `Engine/Resource/Baking/**` | `AetherCore`、`AetherScene`、`AetherResource`、`AetherWorld`、`AetherGameplay`、`AetherRecast` | OW-020 烘焙产物格式（magic/version/FNV-1a）、`BakedManifest`、`BakedWorldLoader`（`HydrateRoads`/`HydrateNavigation`）；独立目标避免 `AetherResource` 反向链接 `AetherWorld`/`AetherGameplay` |
+| `AetherBakingTools` | STATIC | `Tools/AssetCompiler/AssetCompiler.*`、`Tools/WorldBaker/{WorldBaker,EnvironmentSourceAdapter}.*`、`Editor/Tools/EnvironmentEditDocument.cpp` | `AetherBaking` | 确定性分块烘焙、增量烘焙与 `AssetCompiler` 命令行核心 |
 | `AetherImGui` | STATIC | `ThirdParty/imgui-1.92.2b` | 无 | Dear ImGui 1.92.2b（`/W0` 屏蔽第三方警告） |
 | `AetherEditorUI` | STATIC | `Editor/UI/**`、`Editor/Tools/**` | `AetherImGui`、`AetherRenderer`、`AetherScene`、`AetherWorld` | `EditorState`、`EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations`、`ImGuiRenderer`、`EditorUI`；`EnvironmentToolTypes`/`EnvironmentBrush`（CPU-only 笔刷数学）、`EnvironmentEditDocument`（按 `Cell` 分块 `.env.json` 序列化）、`EnvironmentToolset`（四类工具与 before/after delta 撤销命令）、`EnvironmentPreview`（预览网格与 `RenderItem` 追加） |
 | `AetherEditor` | EXECUTABLE | `Editor/Main/main.cpp` | `AetherEditorUI`、`AetherApplication`、`AetherWorld` | 完整编辑器应用（含四类环境编辑工具与 Play/Stop 状态恢复） |
-| `AetherRuntime` | EXECUTABLE | `Runtime/Main/main.cpp` | `AetherGameFramework`、`AetherScripting` | 数据驱动独立运行 |
-| `AetherGamePackager` | EXECUTABLE | `Tools/GamePackager/main.cpp` | 无 | 打包与 FNV-1a 清单校验（打包后自动 Verify，纯校验 `--verify-only`） |
-| `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 9 机位基准图 `--capture`/`--compare` |
+| `AetherRuntime` | EXECUTABLE | `Runtime/Main/main.cpp` | `AetherGameFramework`、`AetherScripting`、`AetherBaking` 等 | 数据驱动独立运行 |
+| `AetherGamePackager` | EXECUTABLE | `Tools/GamePackager/main.cpp` | `AetherCore`、`AetherGameFramework`、`AetherBaking` | 打包与 FNV-1a 清单校验（含烘焙产物段、打包后自动 Verify、纯校验 `--verify-only`） |
+| `AetherAssetCompiler` | EXECUTABLE | `Tools/AssetCompiler/main.cpp` | `AetherBakingTools` | 烘焙产物编译/增量更新与校验命令行工具 |
+| `AetherWorldBaker` | EXECUTABLE | `Tools/WorldBaker/main.cpp` | `AetherBakingTools` | 按 `CellCoord` 分块烘焙地形/植被/道路/navmesh |
+| `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 10 机位（含 `virtualtexture`）基准图 `--capture`/`--compare` |
 
 ## 模块边界约定
 

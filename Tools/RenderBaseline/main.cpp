@@ -45,7 +45,7 @@ void PrintUsage()
         << "  --tolerance-p95=N        Max 95th percentile channel diff (default 6)\n"
         << "  --tolerance-outlier=N    Max percent of outlier pixels (default 0.5)\n"
         << "  --warmup=N               Warm-up frames before capture (default 4)\n"
-        << "  --preset=atmosphere|shadow|raytracing|globalillumination|gpuculling|gpudriven|largescale|streaming|memoryoptimization  Fixed camera preset (default atmosphere)\n"
+        << "  --preset=atmosphere|shadow|raytracing|globalillumination|gpuculling|gpudriven|largescale|streaming|memoryoptimization|virtualtexture  Fixed camera preset (default atmosphere)\n"
         << "  --help                   Show this help\n";
 }
 
@@ -154,6 +154,11 @@ int main(int argc, char** argv)
                 preset = AtmosphereGoldenScene::CameraPreset::MemoryOptimization;
                 baselinePath = DefaultBaselinePath(preset);
             }
+            else if (value == "virtualtexture")
+            {
+                preset = AtmosphereGoldenScene::CameraPreset::VirtualTexture;
+                baselinePath = DefaultBaselinePath(preset);
+            }
             else
             {
                 std::cerr << "Unknown preset: " << value << "\n";
@@ -166,6 +171,53 @@ int main(int argc, char** argv)
             PrintUsage();
             return 2;
         }
+    }
+
+    if (preset == AtmosphereGoldenScene::CameraPreset::VirtualTexture)
+    {
+        std::vector<uint8_t> rgba;
+        uint32_t debugErrors = 0u;
+        const bool rendered = AtmosphereGoldenScene::RenderVirtualTexture(
+            rgba, &debugErrors);
+        if (!rendered || rgba.size() !=
+            static_cast<std::size_t>(AtmosphereGoldenScene::kWidth) *
+            AtmosphereGoldenScene::kHeight * 4)
+        {
+            std::cerr << "Virtual texture golden render failed\n";
+            return 4;
+        }
+        std::cout << "Fixed scene: " << AtmosphereGoldenScene::kWidth << "x"
+                  << AtmosphereGoldenScene::kHeight << ", warmup=8"
+                  << ", DebugLayerErrors=" << debugErrors << std::endl;
+        if (capture)
+        {
+            if (!Resource::SavePngRGBA8(baselinePath,
+                    AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight,
+                    rgba.data()))
+            {
+                std::cerr << "Failed to save baseline PNG: " << baselinePath.string() << "\n";
+                return 5;
+            }
+            std::cout << "Saved golden image: " << baselinePath.string() << "\n";
+            return debugErrors == 0 ? 0 : 6;
+        }
+        const Resource::Rgba8Image baseline = Resource::LoadPngRGBA8(baselinePath);
+        if (!baseline.Valid() ||
+            baseline.Width != AtmosphereGoldenScene::kWidth ||
+            baseline.Height != AtmosphereGoldenScene::kHeight)
+        {
+            std::cerr << "Missing or incompatible baseline PNG: " << baselinePath.string() << "\n";
+            return 7;
+        }
+        const Imaging::ImageDiffMetrics metrics = Imaging::ComputeImageDiff(
+            rgba.data(), AtmosphereGoldenScene::kWidth * 4,
+            baseline.Pixels.data(), baseline.Width * 4,
+            AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight);
+        const bool pass = Imaging::IsWithinTolerance(metrics, tolerance) && debugErrors == 0;
+        std::cout << "Compare: " << baselinePath.string() << "\n"
+                  << Imaging::FormatImageDiff(metrics, tolerance) << "\n"
+                  << (pass ? "PASS" : "FAIL") << "\n";
+        return pass ? 0 : 1;
     }
 
     AtmosphereGoldenScene scene;

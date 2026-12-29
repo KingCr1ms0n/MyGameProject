@@ -97,6 +97,9 @@ add_library(AetherRHID3D12 STATIC
     Engine/RHI/D3D12/Pipeline/D3D12Pipeline.cpp
     Engine/RHI/D3D12/Timing/D3D12TimestampQuery.cpp
     Engine/RHI/D3D12/RayTracing/D3D12RayTracing.cpp
+    Engine/RHI/D3D12/Vrs/D3D12VrsCapabilities.cpp
+    Engine/RHI/D3D12/Vrs/D3D12VrsHelper.cpp
+    Engine/RHI/D3D12/Vrs/D3D12SamplerFeedbackHelper.cpp
 )
 
 target_include_directories(AetherRHID3D12
@@ -159,6 +162,12 @@ add_library(AetherAnimation STATIC
     Engine/Animation/Skeleton.cpp
     Engine/Animation/AnimationClip.cpp
     Engine/Animation/AnimationController.cpp
+    Engine/Animation/AnimationMath.cpp
+    Engine/Animation/AnimationStateMachine.cpp
+    Engine/Animation/BlendTree.cpp
+    Engine/Animation/AnimationLayer.cpp
+    Engine/Animation/InverseKinematics.cpp
+    Engine/Animation/RootMotion.cpp
 )
 
 target_include_directories(AetherAnimation
@@ -192,7 +201,8 @@ set(AETHER_SHADOW_SHADER_SRC
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
     Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal
-    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven Water Road)
+    AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven Water Road
+    Skinning VirtualTexture VirtualTextureFeedback)
 set(AETHER_STAGE7_SHADER_SRCS)
 set(AETHER_STAGE7_SHADER_OUTS)
 foreach(shader ${AETHER_STAGE7_SHADER_NAMES})
@@ -265,6 +275,10 @@ add_library(AetherRenderer STATIC
     Engine/Renderer/Texture/EnvironmentMap.cpp
     Engine/Renderer/Texture/IBLMap.cpp
     Engine/Renderer/Texture/BRDFLUT.cpp
+    Engine/Renderer/Texture/VirtualTexture.cpp
+    Engine/Renderer/Texture/VirtualTexturePageTable.cpp
+    Engine/Renderer/Texture/VirtualTexturePhysicalPool.cpp
+    Engine/Renderer/Texture/VirtualTextureFeedback.cpp
     Engine/Renderer/Shadow/ShadowMap.cpp
     Engine/Renderer/Shadow/CascadeShadowMap.cpp
     Engine/Renderer/Shadow/PointLightShadowMap.cpp
@@ -316,6 +330,9 @@ target_compile_definitions(AetherRenderer
         AETHER_GPU_DRIVEN_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GpuDriven.hlsl"
         AETHER_WATER_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Water.hlsl"
         AETHER_ROAD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Road.hlsl"
+        AETHER_GPU_SKINNING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Skinning.hlsl"
+        AETHER_VIRTUAL_TEXTURE_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/VirtualTexture.hlsl"
+        AETHER_VIRTUAL_TEXTURE_FEEDBACK_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/VirtualTextureFeedback.hlsl"
 )
 
 find_file(DXC_COMPILER_DLL dxcompiler.dll
@@ -650,6 +667,43 @@ target_link_libraries(AetherGameplay
 )
 
 # -----------------------------------------------------------------------------
+# AetherBaking / AetherBakingTools: OW-020 baked artifact format, manifest,
+# loader and deterministic WorldBaker / AssetCompiler core. Kept in dedicated
+# targets so AetherResource never links upward into AetherWorld/AetherGameplay.
+# -----------------------------------------------------------------------------
+add_library(AetherBaking STATIC
+    Engine/Resource/Baking/BakedArtifactFormat.cpp
+    Engine/Resource/Baking/BakedManifest.cpp
+    Engine/Resource/Baking/BakedWorldLoader.cpp
+)
+target_include_directories(AetherBaking
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+target_link_libraries(AetherBaking
+    PUBLIC
+        AetherCore
+        AetherScene
+        AetherResource
+        AetherWorld
+        AetherGameplay
+        AetherRecast
+)
+
+add_library(AetherBakingTools STATIC
+    Tools/AssetCompiler/AssetCompiler.cpp
+    Tools/WorldBaker/WorldBaker.cpp
+    Tools/WorldBaker/EnvironmentSourceAdapter.cpp
+    Editor/Tools/EnvironmentEditDocument.cpp
+)
+target_include_directories(AetherBakingTools
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(AetherBakingTools
+    PUBLIC
+        AetherBaking
+)
+
+# -----------------------------------------------------------------------------
 # AetherEditorUI: Stage 9 ImGui panels, gizmo and scene interaction
 # -----------------------------------------------------------------------------
 add_library(AetherEditorUI STATIC
@@ -713,6 +767,7 @@ target_link_libraries(AetherRuntime
         AetherGameFramework
         AetherGameplay
         AetherScripting
+        AetherBaking
 )
 
 # Stage 10 game packager: assembles a self-contained runnable game directory.
@@ -723,6 +778,7 @@ target_link_libraries(AetherGamePackager
     PRIVATE
         AetherCore
         AetherGameFramework
+        AetherBaking
 )
 if(DXC_COMPILER_DLL)
     target_compile_definitions(AetherGamePackager
@@ -730,6 +786,23 @@ if(DXC_COMPILER_DLL)
             AETHER_DXC_DLL_PATH=L\"${DXC_COMPILER_DLL}\"
     )
 endif()
+
+# OW-020 offline content baking tools: AssetCompiler and WorldBaker.
+add_executable(AetherAssetCompiler
+    Tools/AssetCompiler/main.cpp
+)
+target_link_libraries(AetherAssetCompiler
+    PRIVATE
+        AetherBakingTools
+)
+
+add_executable(AetherWorldBaker
+    Tools/WorldBaker/main.cpp
+)
+target_link_libraries(AetherWorldBaker
+    PRIVATE
+        AetherBakingTools
+)
 
 # Reproducible generator for the real glTF manor assets (glTF + GLB).
 add_executable(AetherManorAssetGenerator
@@ -820,6 +893,9 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12NavigationTests.cpp
         Tests/UnitTests/Stage12NpcTests.cpp
         Tests/UnitTests/Stage12EnvironmentEditorTests.cpp
+        Tests/UnitTests/Stage12AnimationTests.cpp
+        Tests/UnitTests/Stage12VirtualTextureTests.cpp
+        Tests/UnitTests/Stage12BakingTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
@@ -854,6 +930,8 @@ if(AETHER_BUILD_TESTS)
             AetherGameFramework
             AetherGameplay
             AetherScripting
+            AetherBaking
+            AetherBakingTools
             GTest::gtest_main
     )
 
@@ -892,6 +970,9 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12NavigationIntegrationTest.cpp
         Tests/IntegrationTests/Stage12NpcIntegrationTest.cpp
         Tests/IntegrationTests/Stage12EnvironmentEditorRenderTests.cpp
+        Tests/IntegrationTests/Stage12GpuSkinningRenderTests.cpp
+        Tests/IntegrationTests/Stage12VirtualTextureRenderTests.cpp
+        Tests/IntegrationTests/Stage12BakingTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
@@ -919,6 +1000,8 @@ if(AETHER_BUILD_TESTS)
             AetherPhysics
             AetherGameFramework
             AetherGameplay
+            AetherBaking
+            AetherBakingTools
             GTest::gtest_main
     )
 

@@ -108,6 +108,20 @@ struct RenderConfig
     uint32_t MemoryBudgetMB = 512u;
     uint32_t MemoryExternalPressureMB = 0u;
     bool MemoryUploadBufferPool = true;
+    // Stage 12 OW-022: Virtual Texture + VRS (opt-in, both default off)
+    bool VirtualTextureEnabled = false;
+    bool VrsEnabled = false;
+    uint32_t VirtualTexturePageSize = 128u;
+    uint32_t VirtualTexturePhysicalPageCount = 48u;
+    uint32_t VirtualTextureRootPageCount = 4u;
+    uint32_t VirtualTextureMipCount = 6u;
+    uint32_t VirtualTextureMaxLoadsPerFrame = 4u;
+    uint32_t VirtualTextureMaxEvictionsPerFrame = 8u;
+    uint32_t VirtualTextureFeedbackWidth = 64u;
+    uint32_t VirtualTextureFeedbackHeight = 64u;
+    bool VirtualTextureForceSoftwareFeedback = false;
+    // 0 = High (1x1), 1 = Medium (1x2), 2 = Low (2x2)
+    uint32_t VrsQuality = 0u;
 };
 
 struct PhysicsConfig

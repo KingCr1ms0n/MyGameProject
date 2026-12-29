@@ -17,11 +17,18 @@
 #include "Renderer/PostProcess/ModernPipeline.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/Scene/Camera.h"
+#include "Renderer/Shader/ShaderCompiler.h"
 #include "Renderer/Texture/EnvironmentMap.h"
 #include "Renderer/Texture/Texture2D.h"
+#include "Renderer/Texture/VirtualTexture.h"
 #include "Resource/Streaming/ResourceStreamer.h"
+#include "RHI/RHICommandList.h"
+#include "RHI/RHICommandQueue.h"
 #include "RHI/RHIContext.h"
+#include "RHI/RHIDescriptor.h"
 #include "RHI/RHIDevice.h"
+#include "RHI/RHIFence.h"
+#include "RHI/RHITypes.h"
 #include "RenderProbe.h"
 
 namespace Aether::Test
@@ -47,6 +54,8 @@ public:
     static constexpr const char* kStreamingBaselineFileName = "StreamingGolden.png";
     static constexpr const char* kMemoryOptimizationBaselineFileName =
         "MemoryOptimizationGolden.png";
+    static constexpr const char* kVirtualTextureBaselineFileName =
+        "VirtualTextureGolden.png";
 
     enum class CameraPreset
     {
@@ -59,6 +68,7 @@ public:
         LargeScale,         // 29-instance array with LOD, culling and batching
         Streaming,          // distance-prioritized async detail texture streaming
         MemoryOptimization, // VRAM budget, upload-buffer pool and quality degradation
+        VirtualTexture,     // virtual texture residency, feedback and VRS Tier 1
     };
 
     static const char* BaselineFileName(CameraPreset preset)
@@ -73,6 +83,7 @@ public:
         case CameraPreset::LargeScale: return kLargeScaleBaselineFileName;
         case CameraPreset::Streaming: return kStreamingBaselineFileName;
         case CameraPreset::MemoryOptimization: return kMemoryOptimizationBaselineFileName;
+        case CameraPreset::VirtualTexture: return kVirtualTextureBaselineFileName;
         case CameraPreset::Atmosphere:
         default: return kAtmosphereBaselineFileName;
         }
@@ -653,6 +664,243 @@ public:
         const Renderer::LargeScaleConfig largeScale = LargeScaleOptimizerConfig();
         return RenderWithConfig(MemoryStageConfig(), LightDirection(), rgbaOut,
             kWarmupFrames, &m_largeScaleItems, &largeScale);
+    }
+
+    // Independent Virtual Texture / VRS Tier 1 golden capture. Opt-in by design:
+    // never touches the ordinary 9-preset AtmosphereGoldenScene render path.
+    static bool RenderVirtualTexture(
+        std::vector<uint8_t>& rgbaOut,
+        uint32_t* debugErrorsOut = nullptr,
+        bool vtEnabled = true,
+        bool vrsEnabled = true,
+        uint32_t tileSeed = 0u)
+    {
+        if (debugErrorsOut) *debugErrorsOut = 0u;
+        Win32Window window;
+        if (!window.Initialize(L"AetherEngine Virtual Texture Golden", kWidth, kHeight))
+        {
+            return false;
+        }
+        auto device = RHI::RHICreateDevice(RHI::RHIBackend::D3D12);
+        auto queue = device ? device->CreateCommandQueue(
+            RHI::RHICommandQueueType::Direct) : nullptr;
+        auto fence = device ? device->CreateFence() : nullptr;
+        Renderer::ShaderCompiler compiler;
+        if (!device || !queue || !fence || !compiler.Initialize())
+        {
+            return false;
+        }
+
+        Renderer::VirtualTextureRenderConfig config{};
+        config.Residency.RootPageCount = 2u;
+        config.Residency.MipCount = 3u;
+        config.Residency.PageSize = 32u;
+        // Full virtual page set (4 + 16 + 64 = 84 pages) fits in the physical
+        // pool so residency converges deterministically without LRU thrash.
+        config.Residency.PhysicalPageCount = 96u;
+        config.Residency.MaxLoadsPerFrame = 96u;
+        config.Residency.MaxEvictionsPerFrame = 96u;
+        config.Residency.FeedbackWidth = 32u;
+        config.Residency.FeedbackHeight = 32u;
+        config.ForceSoftwareFeedback = true;
+
+        Renderer::VirtualTextureDeviceCaps caps{};
+        caps.VrsTier = 1u;
+        caps.SamplerFeedbackTier = 90u;
+        caps.HardwareSamplerFeedbackAvailable = true;
+
+        Renderer::VirtualTextureRenderer vt;
+        const bool initialized = vt.Initialize(*device, compiler, config, caps,
+            vtEnabled, vrsEnabled,
+#ifdef AETHER_FULLSCREEN_SHADER_PATH
+            AETHER_FULLSCREEN_SHADER_PATH,
+#else
+            "Shaders/Fullscreen.hlsl",
+#endif
+#ifdef AETHER_VIRTUAL_TEXTURE_SHADER_PATH
+            AETHER_VIRTUAL_TEXTURE_SHADER_PATH,
+#else
+            "Shaders/VirtualTexture.hlsl",
+#endif
+#ifdef AETHER_VIRTUAL_TEXTURE_FEEDBACK_SHADER_PATH
+            AETHER_VIRTUAL_TEXTURE_FEEDBACK_SHADER_PATH);
+#else
+            "Shaders/VirtualTextureFeedback.hlsl");
+#endif
+        if (!initialized)
+        {
+            return false;
+        }
+
+        RHI::RHITextureDesc colorDesc{};
+        colorDesc.Width = kWidth;
+        colorDesc.Height = kHeight;
+        colorDesc.Format = RHI::RHIFormat::R8G8B8A8_UNORM;
+        colorDesc.Usage = RHI::RHITextureUsage::RenderTarget;
+        colorDesc.InitialState = RHI::RHIResourceState::RenderTarget;
+        colorDesc.ClearColor = std::array<float, 4>{ 0.05f, 0.05f, 0.05f, 1.0f };
+        auto renderTarget = device->CreateTexture(colorDesc);
+        RHI::RHIDescriptorHeapDesc rtvDesc{};
+        rtvDesc.Type = RHI::RHIDescriptorHeapType::RTV;
+        rtvDesc.Capacity = 1u;
+        auto rtvHeap = device->CreateDescriptorHeap(rtvDesc);
+        if (!renderTarget || !rtvHeap)
+        {
+            vt.Shutdown();
+            return false;
+        }
+        RHI::RHIDescriptorHandle rtv =
+            rtvHeap->CreateRenderTargetView(*renderTarget, 0u);
+
+        const uint32_t rowPitch = (kWidth * 4u + 255u) & ~255u;
+        RHI::RHIBufferDesc readbackDesc{};
+        readbackDesc.SizeInBytes = static_cast<uint64_t>(rowPitch) * kHeight;
+        readbackDesc.Usage = RHI::RHIBufferUsage::Readback |
+                             RHI::RHIBufferUsage::CopyDest;
+        readbackDesc.CPUAccessible = true;
+        auto readback = device->CreateBuffer(readbackDesc);
+        if (!rtv.Valid || !readback)
+        {
+            vt.Shutdown();
+            return false;
+        }
+
+        const uint32_t pageSize = config.Residency.PageSize;
+        const auto tileProvider = [tileSeed, pageSize](
+            const Renderer::VirtualTextureUploadRequest& request,
+            std::vector<uint8_t>& tile)
+        {
+            tile.assign(static_cast<std::size_t>(pageSize) *
+                        pageSize * 4u, 255u);
+            const uint8_t red = static_cast<uint8_t>(48u +
+                ((request.Key.X * 47u + request.Key.Y * 61u +
+                  request.Key.MipLevel * 73u + tileSeed * 37u) & 0x7Fu));
+            const uint8_t green = static_cast<uint8_t>(32u +
+                ((request.Key.X * 23u + request.Key.Y * 97u +
+                  request.PhysicalSlot * 31u) & 0x7Fu));
+            const uint8_t blue = static_cast<uint8_t>(64u +
+                ((request.Key.Y * 29u + request.Key.MipLevel * 41u +
+                  request.PhysicalSlot * 17u) & 0x7Fu));
+            for (std::size_t i = 0u; i < tile.size(); i += 4u)
+            {
+                tile[i + 0u] = red;
+                tile[i + 1u] = green;
+                tile[i + 2u] = blue;
+            }
+            return true;
+        };
+
+        // Deterministic golden residency: pre-map every virtual page from a
+        // fixed CPU-side request set and disable per-frame GPU feedback writes.
+        // The feedback-driven residency path remains covered by
+        // Stage12VirtualTextureRender GPU integration tests.
+        if (vtEnabled && vt.IsActive())
+        {
+            std::vector<uint32_t> fixedRequests;
+            for (uint32_t mip = config.Residency.MipCount; mip-- > 0u;)
+            {
+                const uint32_t dim = config.Residency.RootPageCount
+                    << (config.Residency.MipCount - 1u - mip);
+                for (uint32_t y = 0u; y < dim; ++y)
+                {
+                    for (uint32_t x = 0u; x < dim; ++x)
+                    {
+                        fixedRequests.push_back(
+                            0x80000000u | (x & 0xFFFu) | ((y & 0xFFFu) << 12u) |
+                            ((mip & 0xFu) << 24u));
+                    }
+                }
+            }
+            const auto uploads = vt.GetSystem().UpdateFromFeedback(
+                fixedRequests.data(), fixedRequests.size());
+            for (const auto& request : uploads)
+            {
+                std::vector<uint8_t> tile;
+                if (!tileProvider(request, tile) ||
+                    !vt.UploadPhysicalPage(*queue, *fence, request.PhysicalSlot,
+                        tile.data(), tile.size()))
+                {
+                    vt.Shutdown();
+                    return false;
+                }
+            }
+            if (!vt.UploadPageTable())
+            {
+                vt.Shutdown();
+                return false;
+            }
+        }
+
+        Renderer::VirtualTextureConstants constants =
+            Renderer::VirtualTextureConstants::MakeDefault(config.Residency, vtEnabled);
+        constants.Flags[1] = 0u; // disable GPU feedback writes for deterministic capture
+        constexpr uint32_t kVtWarmupFrames = 8u;
+        bool rendered = true;
+        for (uint32_t frame = 0u; frame < kVtWarmupFrames; ++frame)
+        {
+            if (!vt.RenderFrame(*queue, *fence, rtv, kWidth, kHeight,
+                    constants, tileProvider))
+            {
+                rendered = false;
+                break;
+            }
+        }
+        if (rendered)
+        {
+            auto list = device->CreateCommandList(RHI::RHICommandQueueType::Direct);
+            rendered = list != nullptr && list->Reset();
+            if (rendered)
+            {
+                list->TransitionBarrier(*renderTarget,
+                    RHI::RHIResourceState::RenderTarget,
+                    RHI::RHIResourceState::CopySource);
+                list->CopyTextureToBuffer(*renderTarget, *readback, 0u, 0u,
+                    kWidth, kHeight);
+                list->TransitionBarrier(*renderTarget,
+                    RHI::RHIResourceState::CopySource,
+                    RHI::RHIResourceState::RenderTarget);
+                rendered = list->Close();
+                if (rendered)
+                {
+                    const uint64_t fenceValue = fence->GetCompletedValue() + 1u;
+                    queue->Execute(*list);
+                    queue->Signal(*fence, fenceValue);
+                    rendered = fence->Wait(fenceValue);
+                }
+                list.reset();
+            }
+        }
+
+        if (rendered)
+        {
+            const auto* bytes = static_cast<const uint8_t*>(readback->Map());
+            rendered = bytes != nullptr;
+            if (rendered)
+            {
+                rgbaOut.resize(static_cast<std::size_t>(kWidth) * kHeight * 4u);
+                for (uint32_t y = 0u; y < kHeight; ++y)
+                {
+                    std::memcpy(rgbaOut.data() + static_cast<std::size_t>(y) * kWidth * 4u,
+                        bytes + static_cast<std::size_t>(y) * rowPitch,
+                        kWidth * 4u);
+                }
+                readback->Unmap();
+            }
+        }
+        if (debugErrorsOut) *debugErrorsOut = device->GetDebugErrorCount();
+
+        readback.reset();
+        rtv = {};
+        rtvHeap.reset();
+        renderTarget.reset();
+        vt.Shutdown();
+        compiler.Shutdown();
+        fence.reset();
+        queue.reset();
+        device->Shutdown();
+        device.reset();
+        window.Shutdown();
+        return rendered;
     }
 
     bool RenderWithConfig(

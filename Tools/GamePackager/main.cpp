@@ -15,6 +15,9 @@
 
 #include "Core/Logging/Log.h"
 #include "Game/GameProject.h"
+#include "Resource/Baking/BakedArtifactFormat.h"
+#include "Resource/Baking/BakedChecksum.h"
+#include "Resource/Baking/BakedManifest.h"
 #include "Scene/Serialization/Json.h"
 
 namespace fs = std::filesystem;
@@ -57,28 +60,42 @@ bool HasFlag(const std::vector<std::string>& args, const std::string& name)
 
 std::string HashFile(const fs::path& path, uint64_t& bytes)
 {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
+    uint64_t hash = 0u;
+    if (!Aether::Resource::Baking::BakedManifest::HashFile(path, bytes, hash))
     {
-        bytes = 0;
+        bytes = 0u;
         return {};
     }
-    uint64_t hash = 0xcbf29ce484222325ull;
-    bytes = 0;
-    char buffer[8192];
-    while (file.read(buffer, sizeof(buffer)) || file.gcount() > 0)
+    return Aether::Resource::Baking::HashToHex(hash);
+}
+
+// Opt-in discovery of an OW-020 baked artifact to include in the package.
+fs::path FindBakedArtifact(const std::string& explicitPath,
+    const fs::path& projectRoot, const fs::path& packagerDir)
+{
+    if (!explicitPath.empty())
     {
-        const std::streamsize count = file.gcount();
-        bytes += static_cast<uint64_t>(count);
-        for (std::streamsize i = 0; i < count; ++i)
-        {
-            hash ^= static_cast<uint8_t>(buffer[i]);
-            hash *= 0x100000001b3ull;
-        }
+        return fs::path(explicitPath);
     }
-    std::ostringstream oss;
-    oss << std::hex << std::setw(16) << std::setfill('0') << hash;
-    return oss.str();
+    const fs::path bakedDir = projectRoot / "Baked";
+    Aether::Resource::Baking::BakedManifest bakedManifest;
+    std::string error;
+    if (bakedManifest.LoadFromFile(bakedDir / "baked_manifest.json", error) &&
+        !bakedManifest.ArtifactPath.empty())
+    {
+        const fs::path candidate = bakedDir / bakedManifest.ArtifactPath;
+        if (fs::is_regular_file(candidate)) return candidate;
+    }
+    const std::vector<fs::path> candidates = {
+        bakedDir / "World.bake",
+        packagerDir / "Baked" / "World.bake",
+        fs::current_path() / "Baked" / "World.bake"
+    };
+    for (const auto& candidate : candidates)
+    {
+        if (fs::is_regular_file(candidate)) return candidate;
+    }
+    return {};
 }
 
 fs::path FindRuntimeExecutable(const std::string& explicitPath, const fs::path& packagerDir)
@@ -178,6 +195,12 @@ bool VerifyPackage(const fs::path& outDir)
         }
         ++checked;
     }
+    if (!Aether::Resource::Baking::VerifyPackageBakedSection(
+        manifest, outDir, error))
+    {
+        std::cerr << "Baked artifact verification failed: " << error << "\n";
+        return false;
+    }
     Aether::Game::GameProject project;
     if (!Aether::Game::GameProject::LoadFromFile(outDir / "GameProject.json", project, error))
     {
@@ -198,7 +221,8 @@ bool VerifyPackage(const fs::path& outDir)
         }
     }
     std::cout << "VERIFIED " << outDir.generic_string() << " (" << checked
-              << " files, project '" << project.Name << "')\n";
+              << " files" << (manifest.Find("baked") ? ", baked" : "")
+              << ", project '" << project.Name << "')\n";
     return true;
 }
 
@@ -211,9 +235,12 @@ int main(int argc, char* argv[])
     {
         std::cout << "Usage: AetherGamePackager --project=<GameProject.json> "
                      "--out=<PackageDir> [--exe=<AetherRuntime.exe>] "
-                     "[--shaders=<ShadersDir>] [--dxc=<dxcompiler.dll>] [--verify-only]\n"
+                     "[--shaders=<ShadersDir>] [--dxc=<dxcompiler.dll>] "
+                     "[--baked=<World.bake>] [--verify-only]\n"
                      "  Packaging always verifies the generated manifest; "
-                     "--verify-only checks an existing package without repackaging.\n";
+                     "--verify-only checks an existing package without repackaging.\n"
+                     "  Baked artifacts (Baked/World.bake or --baked) are included "
+                     "in the manifest and verified with FNV-1a.\n";
         return args.empty() ? 1 : 0;
     }
     const std::string projectArg = OptionValue(args, "project");
@@ -357,6 +384,67 @@ int main(int argc, char* argv[])
                << "Command line overrides: --width=N --height=N --exposure=N --scene=<path>\n";
     }
 
+    // Opt-in: include the OW-020 baked world artifact and its FNV-1a manifest
+    // in the package when present. Packages without baked artifacts keep the
+    // exact previous behavior.
+    Aether::Resource::Baking::BakedManifest bakedManifest;
+    Aether::Resource::Baking::BakedManifest packageBakedManifest;
+    bool hasBakedArtifact = false;
+    const fs::path bakedSource = FindBakedArtifact(
+        OptionValue(args, "baked"), projectFile.parent_path(), packagerDir);
+    if (!bakedSource.empty())
+    {
+        if (!fs::is_regular_file(bakedSource))
+        {
+            std::cerr << "Baked artifact not found: " << bakedSource << "\n";
+            return 1;
+        }
+        Aether::Resource::Baking::BakedArtifact baked;
+        if (!Aether::Resource::Baking::BakedArtifact::DecodeFromFile(
+            bakedSource, baked, error))
+        {
+            std::cerr << "Invalid baked artifact: " << error << "\n";
+            return 1;
+        }
+        const fs::path bakedDir = outDir / "Baked";
+        fs::create_directories(bakedDir, ec);
+        if (ec)
+        {
+            std::cerr << "Cannot create baked directory: " << ec.message() << "\n";
+            return 1;
+        }
+        const fs::path bakedTarget = bakedDir / bakedSource.filename();
+        fs::copy_file(bakedSource, bakedTarget,
+                      fs::copy_options::overwrite_existing, ec);
+        if (ec)
+        {
+            std::cerr << "Cannot copy baked artifact: " << ec.message() << "\n";
+            return 1;
+        }
+        bakedManifest.Project = project.Name;
+        bakedManifest.SourceHash = baked.SourceHash;
+        bakedManifest.ArtifactPath = bakedTarget.filename().generic_string();
+        bakedManifest.Files.push_back(
+            Aether::Resource::Baking::BakedManifest::MakeArtifactEntry(
+                bakedDir, bakedTarget, baked.Version, baked.SourceHash));
+        if (!bakedManifest.SaveToFile(bakedDir / "baked_manifest.json", error))
+        {
+            std::cerr << "Cannot write packaged baked manifest: " << error << "\n";
+            return 1;
+        }
+        // The on-disk baked_manifest.json is relative to Baked/ (so re-baking
+        // and GamePackager discovery agree); the package manifest needs paths
+        // relative to the package root.
+        packageBakedManifest = bakedManifest;
+        packageBakedManifest.ArtifactPath =
+            fs::relative(bakedTarget, outDir).generic_string();
+        packageBakedManifest.Files.clear();
+        packageBakedManifest.Files.push_back(
+            Aether::Resource::Baking::BakedManifest::MakeArtifactEntry(
+                outDir, bakedTarget, baked.Version, baked.SourceHash));
+        hasBakedArtifact = true;
+    }
+
     Json manifest = Json::Object();
     manifest["project"] = Json(project.Name);
     manifest["version"] = Json(project.Version);
@@ -381,6 +469,15 @@ int main(int argc, char* argv[])
     manifest["fileCount"] = Json(static_cast<double>(files.Size()));
     manifest["totalBytes"] = Json(static_cast<double>(totalBytes));
     manifest["files"] = files;
+    if (hasBakedArtifact)
+    {
+        if (!Aether::Resource::Baking::MergeBakedIntoPackageManifest(
+            manifest, packageBakedManifest, outDir, error))
+        {
+            std::cerr << "Cannot merge baked artifact into manifest: " << error << "\n";
+            return 1;
+        }
+    }
     {
         std::ofstream manifestFile(outDir / "manifest.json", std::ios::binary | std::ios::trunc);
         manifestFile << manifest.Dump(2) << '\n';
@@ -391,6 +488,10 @@ int main(int argc, char* argv[])
         }
     }
 
+    if (hasBakedArtifact && manifest.Find("totalBytes"))
+    {
+        totalBytes = static_cast<uint64_t>(manifest.Find("totalBytes")->AsDouble());
+    }
     std::cout << "PACKAGED " << outDir.generic_string() << " (" << files.Size()
               << " files, " << totalBytes << " bytes, project '" << project.Name << "')\n";
     return VerifyPackage(outDir) ? 0 : 1;
