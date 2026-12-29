@@ -38,7 +38,7 @@
 | E-08 | Animation State Machine / Blend Tree / IK | **Implemented** | `OW-021` | `AnimationStateMachine`、`BlendTree`（1D/2D）、`AnimationLayer`（Override/Additive）、`InverseKinematics`（两骨解析 + FABRIK）、`RootMotion` |
 | E-09 | 编辑器交互基座（Undo/Redo/缩略图/拖放/高亮/网格/FileDialog/Prefab） | **Implemented** | `OW-002` | `EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations`、`Win32FileDialog`、视口网格/坐标轴 |
 | E-10 | Virtual Texture / VRS / Mesh Shader | **Implemented（VT + VRS；Mesh Shader 仍 Planned）** | `OW-022` | `VirtualTexturePageTable`/`PhysicalPool`/`Feedback`、软件反馈与硬件 Sampler Feedback 门控、VRS Tier 1/2、设备不支持静默降级；`VirtualTextureGolden.png` 与 2 组扰动检出 |
-| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | Planned | `OW-023`、`OW-024`、`OW-026` | 当前 10 张 320×240 基准图（含 `virtualtexture`） |
+| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | **Implemented（性能预算与 1 小时长时压测；开放世界基准扩展待 OW-024）** | `OW-023`、`OW-024`、`OW-026` | `PerformanceBudget` 阈值断言 + `AetherPerformanceStress` 1 小时压测；当前 10 张 320×240 基准图（含 `virtualtexture`） |
 | E-12 | 文档体系补齐 12 份 + Planned 清单 | **Implemented（首轮）** | `OW-003` | 本清单、`Docs/{Architecture,Rendering,Development,API}/` |
 
 ## 3. 新开发（New，N-01–N-13）
@@ -68,6 +68,8 @@
 > `OW-021` 已实现 `AnimationStateMachine`（ExitTime/优先级/CrossFade 中断冻结）、`BlendTree`（1D/2D 权重与增量 slerp）、`AnimationLayer`（Override/Additive 层叠加与骨骼掩码）、`InverseKinematics`（两骨解析解 + FABRIK 精修）与 `RootMotion`（位移/旋转积分），以及 `Skinning.hlsl` Compute GPU 蒙皮（每骨骼 64B StructuredBuffer、顶点 64B float4 打包、`asuint()` 还原关节索引）。GPU 路径默认 opt-in，保留 CPU 蒙皮回退；`Stage12AnimationTests` 19 项单测 + `Stage12GpuSkinningRenderTests` 3 项 GPU 集成测试覆盖 50 角色 CPU 蒙皮耗时下降、GPU 计时与 CPU/GPU 像素一致，Stage8 动画/庄园回归全过。
 >
 > `OW-022` 已实现 `VirtualTexturePageTable`/`VirtualTexturePhysicalPool`/`VirtualTextureFeedback`/`VirtualTextureSystem`/`VirtualTextureRenderer`、`VirtualTexture.hlsl` 与 `VirtualTextureFeedback.hlsl`、`Engine/RHI/D3D12/Vrs`（VRS Tier 1/2、Sampler Feedback 能力门控与硬件反馈 UAV），并贯通 `GameConfig` 的 `virtualTexture`/`vrs` opt-in 开关与命令行覆盖。设备不支持时静默回退普通采样，既有 9 张固定场景基准图路径零改动；新增独立 `virtualtexture` 机位与 `Tests/Baselines/VirtualTextureGolden.png`，`Stage12VirtualTextureTests` 11 项单测 + `Stage12VirtualTextureRenderTests` 5 项 GPU 集成测试覆盖页表映射/淘汰/反馈解析/降级路径、确定性像素、能力门控与 2 组故意扰动检出。
+>
+> `OW-023` 已实现 `Engine/Core/Profiling/PerformanceBudget.{h,cpp}`（CPU/GPU/Wall 帧时间 P50/P95/P99/Max、卡顿比例、Draw Call/三角形峰值、显存高水位与 1 小时斜率泄漏检测、高水位回落碎片代理、分块加载与流式准备延迟、日志 `[ERROR]`/`[WARN]` 计数及统一违规报告）与独立 `AetherPerformanceStress` 长时压测工具（真实 D3D12 帧循环 + GPU Timestamp + 世界分区式动态分块注册/注销 + `ResourceStreamer` + `MemoryBudgetManager`，支持 `--duration=3600` 与 `--quick`）。`Stage12PerformanceBudgetTests` 9 项单测 + `Stage12PerformanceBudgetIntegration` 2 项 GPU 集成测试共新增 11 项带明确阈值的性能断言；1 小时长时压测（77035 帧 / 21583 次分块加载，CPU P95 0.98 ms、GPU P95 0.015 ms、显存斜率 302.76 字节/小时、0 `[ERROR]`/`[WARN]`）PASS，结果与报告路径见 `Docs/Development/DevelopmentLog.md`。
 
 ## 4. 其他明确 Planned 能力
 

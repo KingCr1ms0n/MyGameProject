@@ -48,7 +48,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | 模块 | 状态 | 说明 |
 |---|---|---|
 | AetherPlatform | 已实现（Stage 1, OW-002） | Win32 窗口、输入、DPI 感知、Win32 `IFileDialog` 封装（`Win32FileDialog`） |
-| AetherCore | 已实现（Stage 0, 4, OW-001/OW-004） | 日志基础设施 + 自研数学库 `Core/Math` + `TaskGraph`/`FrameSyncPoint`/`EventBus`/`TimeSystem`/`FileSystem`（含目录监听）/`Config`/`MemoryAccountant`/`FencedReleaseQueue` |
+| AetherCore | 已实现（Stage 0, 4, OW-001/OW-004/OW-023） | 日志基础设施 + 自研数学库 `Core/Math` + `TaskGraph`/`FrameSyncPoint`/`EventBus`/`TimeSystem`/`FileSystem`（含目录监听）/`Config`/`MemoryAccountant`/`FencedReleaseQueue` + `PerformanceStats`/`PerformanceBudget`（帧时间 P95、卡顿、显存泄漏/碎片、分块加载与日志阈值断言） |
 | AetherRHIInterface | 已实现（Stage 3–4, OW-007） | 纯抽象 RHI 接口与通用描述符类型，零后端头文件；`RHIRayTracingScene::UpdateInstances`/`GetStats` |
 | AetherRHID3D12 | 已实现（Stage 2–4, OW-005/OW-007） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing，含 READBACK 堆、纹理回读、静态 BLAS 缓存与 Copy 队列 |
 | AetherRHI | 已实现（Stage 3–4, OW-004/OW-005） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标、Copy 队列 `AsyncUpload`、`DeferRelease` 延迟释放） |
@@ -74,6 +74,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherGamePackager | 已实现（Stage 10, OW-020） | 游戏打包与清单校验工具，产出可脱离 Editor/源码树独立运行的目录；OW-020 将烘焙产物纳入打包清单与 FNV-1a 校验并输出 `VERIFIED ... (baked)` |
 | AetherAssetCompiler | 已实现（Stage 12, OW-020） | 烘焙产物编译、增量更新与校验命令行工具 |
 | AetherWorldBaker | 已实现（Stage 12, OW-020） | 按 `CellCoord` 分块烘焙地形/植被/道路/navmesh 命令行工具 |
+| AetherPerformanceStress | 已实现（Stage 12, OW-023） | 独立 1 小时长时压测工具：D3D12 帧循环 + GPU Timestamp + 动态分块注册/注销 + `ResourceStreamer`/`MemoryBudgetManager` + `PerformanceBudget` 报告与日志检查 |
 
 ## Planned（尚未实现，不得视为已完成）
 
@@ -81,7 +82,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 
 - `Engine/Gameplay/`：角色控制器、导航寻路与 NPC 行为系统（`OW-016`/`OW-017`/`OW-018` 已实现；契约分别见 `Docs/Architecture/CharacterDataContract.md`、`Docs/Architecture/NavigationDataContract.md`、`Docs/Architecture/NpcBehaviorDataContract.md`，道路系统契约见 `Docs/Architecture/RoadDataContract.md`）。
 - `Editor/Tools/`：地形/植被/道路/水体编辑工具与端到端收口（`OW-019`/`OW-025` 已实现，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`）。
-- `E-10` Mesh Shader / Virtual Geometry、`E-11` 性能预算断言与长时压测、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-023`、`OW-024`、`OW-026`（`OW-020` 内容烘焙工具链、`OW-021` GPU Skinning + 动画状态机、`OW-022` Virtual Texture + VRS 已实现）。
+- `E-10` Mesh Shader / Virtual Geometry、`E-11` 开放世界基准图扩展、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-024`、`OW-026`（`OW-020` 内容烘焙工具链、`OW-021` GPU Skinning + 动画状态机、`OW-022` Virtual Texture + VRS、`OW-023` 性能预算断言与 1 小时长时压测已实现）。
 
 ## 坐标与数学约定（Stage 4 已定稿）
 
@@ -212,7 +213,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 
 ## 性能统计与 GPU 计时约定（Stage 11 第五批）
 
-- **CPU 侧统计服务**：`Engine/Core/Profiling/PerformanceStats.{h,cpp}` 为平台无关的滚动窗口统计器（120 帧环形缓冲），记录 CPU/GPU Frame Time（当前值、滑动平均、P95）、FPS、Draw Calls、Triangle Count、GPU Memory（本设备 committed 资源字节与适配器专用显存）、Resource Loading Time（次数/累计/最近一次）与 Shader Compilation Time（次数/累计/最近一次）。`GlobalPerformanceStats()` 供 Application、AssetManager、ShaderCompiler 与 EditorUI 共享；`Reset()` 清空历史与累计值。
+- **CPU 侧统计服务**：`Engine/Core/Profiling/PerformanceStats.{h,cpp}` 为平台无关的滚动窗口统计器（120 帧环形缓冲），记录 CPU/GPU Frame Time（当前值、滑动平均、P95）、FPS、Draw Calls、Triangle Count、GPU Memory（本设备 committed 资源字节与适配器专用显存）、Resource Loading Time（次数/累计/最近一次）与 Shader Compilation Time（次数/累计/最近一次）。`GlobalPerformanceStats()` 供 Application、AssetManager、ShaderCompiler 与 EditorUI 共享；`Reset()` 清空历史与累计值。OW-023 在其旁新增 `PerformanceBudget.{h,cpp}`：全量样本的 P50/P95/P99/Max、卡顿比例、Draw Call/三角形峰值、显存高水位与 1 小时斜率（首尾 10% 窗口均值抗周期流抖动）、高水位回落碎片代理、分块加载与流式准备延迟、`Log::AddSink` 日志 `[ERROR]`/`[WARN]` 计数及统一违规报告；`AetherPerformanceStress.exe` 默认 `--duration=3600` 长时压测并输出报告。
 - **GPU Timestamp Query**：后端中立 `RHITimestampQuery` 由 `RHIDevice::CreateTimestampQuery(frameSlots, timestampFrequency)` 创建，频率来自 `RHICommandQueue::GetGpuTimestampFrequency()`（`ID3D12CommandQueue::GetTimestampFrequency`）。D3D12 实现 `D3D12TimestampQuery` 每帧在命令列表起止各调用一次 `EndQuery(heap, D3D12_QUERY_TYPE_TIMESTAMP, slot*2 / slot*2+1)`（D3D12 timestamp 是单值 query，禁止 BeginQuery），再 `ResolveQueryData` 到按帧独立的 READBACK buffer；`RHIContext::BeginFrameInternal` 在同一帧槽的 fence 完成后非阻塞 `TryRead`，因此 CPU 从不 stall，且 GPU 计时包含阴影 pre-pass、主渲染、后处理与 Editor overlay。
 - **帧计数器与显存追踪**：`RHICommandList` 在 `Draw`/`DrawIndexed` 中按当前拓扑累计 Draw Calls 与三角形数，`RHIContext::BeginFrameInternal` 每帧清零、`EndFrame` 快照；`D3D12Device` 通过 `std::shared_ptr<GpuMemoryTracker>` 在 `D3D12Buffer`/`D3D12Texture` 创建与析构时增减 `GetResourceAllocationInfo` 得到的实际分配字节，保证资源生命周期可超过 device 也不会悬空。
 - **统计界面与 opt-in**：`Application::Run()` 每帧用 `steady_clock` 测量 `OnUpdate` 的 CPU 耗时并喂入统计器；`EditorState::ShowPerformance` 默认关闭，View 菜单可开启（或 `--stats` 命令行启动即展开），`EditorUI::DrawPerformance` 显示 11.4 全部指标与 CPU/GPU 帧时间曲线，工具栏同时显示简要摘要。GPU 计时不可用时显示 `N/A`，所有功能保持无副作用降级。

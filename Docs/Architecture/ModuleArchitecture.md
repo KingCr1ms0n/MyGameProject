@@ -47,6 +47,7 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherAssetCompiler` | EXECUTABLE | `Tools/AssetCompiler/main.cpp` | `AetherBakingTools` | 烘焙产物编译/增量更新与校验命令行工具 |
 | `AetherWorldBaker` | EXECUTABLE | `Tools/WorldBaker/main.cpp` | `AetherBakingTools` | 按 `CellCoord` 分块烘焙地形/植被/道路/navmesh |
 | `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 10 机位（含 `virtualtexture`）基准图 `--capture`/`--compare` |
+| `AetherPerformanceStress` | EXECUTABLE | `Tools/PerformanceStress/main.cpp` | `AetherCore`、`AetherPlatform`、`AetherRHI`、`AetherRenderer`、`AetherResource` | OW-023 1 小时长时压测、分块加载卡顿与显存泄漏/碎片报告 |
 
 ## 模块边界约定
 

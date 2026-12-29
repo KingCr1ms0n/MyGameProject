@@ -43,6 +43,7 @@ add_library(AetherCore STATIC
     Engine/Core/Imaging/ImageDiff.cpp
     Engine/Core/Logging/Log.cpp
     Engine/Core/Memory/MemoryAccountant.cpp
+    Engine/Core/Profiling/PerformanceBudget.cpp
     Engine/Core/Profiling/PerformanceStats.cpp
     Engine/Core/Threading/FencedReleaseQueue.cpp
     Engine/Core/Threading/TaskGraph.cpp
@@ -847,6 +848,25 @@ target_link_libraries(AetherRenderBaseline
         AetherResource
 )
 
+# OW-023 long-running performance stress / leak detection tool.
+add_executable(AetherPerformanceStress
+    Tools/PerformanceStress/main.cpp
+)
+target_link_libraries(AetherPerformanceStress
+    PRIVATE
+        AetherCore
+        AetherPlatform
+        AetherRHI
+        AetherRenderer
+        AetherResource
+)
+if(DXC_COMPILER_DLL)
+    target_compile_definitions(AetherPerformanceStress
+        PRIVATE
+            AETHER_DXC_DLL_PATH=L\"${DXC_COMPILER_DLL}\"
+    )
+endif()
+
 # -----------------------------------------------------------------------------
 # Unit and integration tests (local pinned GoogleTest source dependency)
 # -----------------------------------------------------------------------------
@@ -896,6 +916,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12AnimationTests.cpp
         Tests/UnitTests/Stage12VirtualTextureTests.cpp
         Tests/UnitTests/Stage12BakingTests.cpp
+        Tests/UnitTests/Stage12PerformanceBudgetTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
@@ -973,6 +994,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12GpuSkinningRenderTests.cpp
         Tests/IntegrationTests/Stage12VirtualTextureRenderTests.cpp
         Tests/IntegrationTests/Stage12BakingTests.cpp
+        Tests/IntegrationTests/Stage12PerformanceBudgetTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
