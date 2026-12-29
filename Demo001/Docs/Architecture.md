@@ -65,7 +65,7 @@ Demo001 是 **AetherEngine 引擎能力验证项目**，不是独立重写一套
 1. `Application::Run`：每帧 `m_input.BeginFrame() → ProcessMessages() → OnUpdate(dt) → OnRender(dt)`（`Engine/Core/Application/Application.cpp:95-126`）。
 2. `OnInit`：
    - 创建 `Renderer`、加载 `GameConfig` / `GameProject`、设置 `Stage7Config` 与程序化天空；
-   - `SceneSerializer::LoadFromFile` 加载 `Content/Scenes/Demo001Manor.scene.json`；
+   - `SceneSerializer::LoadFromFile` 加载 `Content/Demo001/Scenes/Demo001Manor.scene.json`；
    - `SceneRenderer::SyncWorld` + `BuildFrame` 装配 `RenderItem`；
    - `PhysicsWorld::Initialize` → `SyncWorld`；`TerrainHeightfield` 桥接 `Scene::TerrainComponent`；
    - `CharacterController::Initialize(config, spawnFeet, &terrainBridge)`；`SetControlMode(Character)`；

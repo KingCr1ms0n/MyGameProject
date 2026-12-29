@@ -250,7 +250,7 @@ struct Demo001Config
     float SpawnYaw = 3.14159265f;   // 面向庄园房屋
     float MinCameraDistance = 1.2f, MaxCameraDistance = 8.0f, WheelStep = 0.45f;
     float CameraLookSpeed = 0.003f;
-    std::string ScenePath = "Content/Scenes/Demo001Manor.scene.json";
+    std::string ScenePath = "Content/Demo001/Scenes/Demo001Manor.scene.json";
     std::string SaveSlot = "default";
     bool StartInCharacterMode = true;
     static Demo001Config FromCommandLine(int argc, char** argv); // --spawn=x,y,z, --character
