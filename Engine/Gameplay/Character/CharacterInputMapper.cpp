@@ -51,6 +51,7 @@ CharacterInput BuildCharacterInput(
     result.MoveDirection = cameraForward * forward + cameraRight * right;
     result.Sprint = IsActionDown(input, actions, "Sprint");
     result.JumpPressed = WasActionPressed(input, actions, "Jump");
+    result.WheelDelta = static_cast<float>(input.GetMouseWheelDelta());
 
     if (input.IsMouseButtonDown(1) || input.IsMouseButtonDown(0))
     {

@@ -43,6 +43,11 @@ public:
     void SetLook(float yaw, float pitch) noexcept;
     void SetFeetPosition(const Math::Vector3& feetPosition);
 
+    // Demo001: third-person camera distance, clamped to [1.2, 8.0] meters.
+    // Takes effect on the next UpdateCamera call.
+    void SetCameraDistance(float distance) noexcept;
+    float GetCameraDistance() const noexcept { return m_cameraDistance; }
+
     // Updates physics, state machine and the third-person camera. In FreeFly
     // mode only the look angles are synchronized; the caller drives the camera
     // directly with Camera::ApplyInput.
@@ -65,6 +70,7 @@ private:
     Scene::CharacterComponent m_config;
     CharacterSnapshot m_snapshot;
     float m_verticalVelocity = 0.0f;
+    float m_cameraDistance = 4.2f;
     ControlMode m_mode = ControlMode::FreeFly;
 };
 

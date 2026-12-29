@@ -18,6 +18,7 @@ struct CharacterInput
     Math::Vector3 MoveDirection{ 0.0f, 0.0f, 0.0f };
     float LookDeltaYaw = 0.0f;
     float LookDeltaPitch = 0.0f;
+    float WheelDelta = 0.0f; // Raw Win32 mouse wheel delta for camera zoom
     bool Sprint = false;
     bool JumpPressed = false;
 };

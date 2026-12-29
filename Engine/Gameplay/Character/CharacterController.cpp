@@ -45,6 +45,7 @@ bool CharacterController::Initialize(
 {
     Shutdown();
     m_config = config;
+    m_cameraDistance = config.CameraDistance;
     m_terrain = terrain;
     m_mode = config.Mode;
     m_snapshot.Yaw = 0.0f;
@@ -138,6 +139,11 @@ void CharacterController::SetFeetPosition(const Vector3& feetPosition)
     }
 }
 
+void CharacterController::SetCameraDistance(float distance) noexcept
+{
+    m_cameraDistance = Clamp(distance, 1.2f, 8.0f);
+}
+
 float CharacterController::WaterLevelAt(float x, float z) const noexcept
 {
     return m_waterProvider ? m_waterProvider(x, z) : m_config.WaterLevel;
@@ -176,7 +182,7 @@ void CharacterController::UpdateCamera(Renderer::Camera& camera) noexcept
     const Vector3 forward = CameraForward(m_snapshot.Yaw, m_snapshot.Pitch);
     const Vector3 pivot = m_snapshot.FeetPosition +
         Vector3(0.0f, m_config.EyeHeight, 0.0f);
-    const Vector3 desired = pivot - forward * m_config.CameraDistance +
+    const Vector3 desired = pivot - forward * m_cameraDistance +
         Vector3(0.0f, m_config.CameraHeight - m_config.EyeHeight, 0.0f);
     const Vector3 toCamera = desired - pivot;
     const float distance = toCamera.Length();
