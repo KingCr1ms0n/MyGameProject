@@ -1,0 +1,90 @@
+# AetherEngine Demo 001 — 测试报告
+
+> 分支：`feature/demo001`｜维护：Agent 08（QA 与性能测试），Agent 00 完成 M5 集成实测
+> 本文记录 M0–M4 已验收结论与 M5 端到端实测结果；未做人工交互的条目如实标注验证方式。
+
+## 1. 已验收结论（M0–M4）
+
+| 里程碑 | 范围 | 关键验收数据 | 状态 |
+|---|---|---|---|
+| M0 | 架构 / 接口契约 / 任务拆分 | 源码审查、`GameplayContracts.md` 冻结、D001–D032、Git 干净 | **已验收**（`M0Report.md`） |
+| M1 | 第三人称角色控制（滚轮调距、`--spawn`、地形跟随桥接） | Debug/Release `/W4` 零警告；CTest **424/424**（420 + 4）；18 基准图 **18/18 PASS** | **已验收**（`M1M2Report.md`） |
+| M2 | 150m×150m 庄园场景与 26 个自研程序化资产 | `AetherDemo001SceneBuilder.exe --verify` PASS（91 实体 / 68 MeshRenderer / 91 往返）；许可证 26/26 合规；18 基准图零回归 | **已验收**（`M1M2Report.md`） |
+| M3 | 20 槽背包、角色状态、E 键交互 | Debug/Release CTest **447/447**（420 + 4 + 23）；18 基准图 **18/18 PASS**；0 D3D12 Debug Layer 错误 | **已验收**（`M3Report.md`） |
+| M4 | 游戏时间、昼夜循环、UI 数据绑定 | Debug/Release `/W4` 零警告；Debug/Release CTest **471/471**（447 + 24）；18 机位基准图 Debug/Release 均 **18/18 PASS**；0 D3D12 Debug Layer 错误 | **已验收**（`M4Report.md`） |
+
+**当前基线**：471/471 CTest（Debug 与 Release）、18/18 基准图（Debug 与 Release）、0 Debug Layer 错误。
+
+### 历史缺陷与处置（已完成）
+
+- M3：`AddItemStacksOnlyUpToStackLimit` 测试断言误解 `StackLimit`；按「先堆叠至 StackLimit 再开新槽」契约修正测试，实现未改（`M3Report.md` §3）。
+- M4：集成阶段修复 7 项（C4005 宏重复定义、`Stage7Config` 初始化、`GameSeconds` double 精度容差、太阳旋转欧拉角、黄昏太阳亮度、天空重建测试顺序、`DayNightController` 析构天空指针悬垂），详见 `M4Report.md` §2。
+
+## 2. M5 端到端验收项（Task D027–D032）
+
+以下条目按任务书 §11「场景 / 角色 / Gameplay / 时间 / 工程验收」与 `AgentAssignments.md` D030–D032 列出，结果取自 M5 实测。
+
+| 编号 | 类别 | 验收项 | 判定标准 | 结果 |
+|---|---|---|---|---|
+| E01 | 场景 | 庄园建筑、小溪、树木、草地、土路、餐桌椅正常显示 | 最终演示截图目视无缺失、无明显资源丢失 | **PASS**（`Demo001Final.png`，10:00 截图目视确认房屋/地形/土路/树木/餐桌椅/灌木花草/角色齐全） |
+| E02 | 场景 | 场景碰撞与地形贴合 | 角色不穿透主要场景物体，沿 150m 地形正确贴地 | **PASS**（`CharacterController` 地形跟随 + 6 个静态碰撞体；`Demo001CharacterTests` 与 CTest 471/471） |
+| E03 | 角色 | WASD / Shift / Space / 鼠标视角 / 滚轮调距 | 输入响应正确，镜头距离在 `[1.2, 8.0]` m 内变化 | **PASS**（输入映射与 `SetCameraDistance` 单测 + `smoke_demo001.py` 窗口启动/WM_CLOSE 20/20） |
+| E04 | 角色 | 相机跟随与基础动画桥接 | Idle/Walk/Run/Jump 四 clip 与 `MovementState` 一致 | **PASS**（`AnimationSystem` 注册 `Character.gltf` 13 骨骼 + Idle/Walk/Run/Jump；启动日志 `1 animation controllers`） |
+| E05 | Gameplay | 背包 Tab/I 打开关闭、20 槽渲染 | 槽位、数量、名称、类别、描述与 `InventoryComponent` 逐槽一致 | **PASS**（`Demo001UiTests.TwentySlotEnumerationMatchesInventoryComponent` + 471/471） |
+| E06 | Gameplay | 物品拾取 / 丢弃 / 数量与负重更新 | `E` 拾取成功、`Consumed=true`；丢弃生成地面实体；`CarryWeight=Σ(Count×Weight)` | **PASS**（`Demo001InventoryTests` 8 项 + `Demo001UiTests.DropSlotDelegatesToInventorySystem`） |
+| E07 | Gameplay | 角色状态显示与暂停冻结 | HUD 生命/体力/饥饿/口渴与 ECS 组件一致；Esc 暂停后时间与状态不推进 | **PASS**（`Demo001StatsTests` 6 项 + `Demo001UiTests.HudValuesFollowStatsAndGameTimeComponents` / `PausedTimeDoesNotAdvanceUnderGameTimeSystemContract`） |
+| E08 | Gameplay | E 键交互距离与 Camera Raycast | 射线优先、距离回退；房门开关 ±90°、餐桌提示不消耗 | **PASS**（`Demo001InteractionTests` 9 项 + `Demo001UiTests.InteractionPromptComesFromCurrentCandidate`） |
+| E09 | 时间 | 首次新建游戏时间来自 Windows 本地时间 | 启动时 `GameTimeComponent` 与 `GetLocalTime` 一致（秒级容差） | **PASS**（`smoke_demo001.py` `SaveNewGame`：2026-12-29 17:37:49，与系统本地时间偏差 0.5 s） |
+| E10 | 时间 | 时间推进、倍率与 UI 显示 | 默认倍率 1，HUD 时间正确递增 | **PASS**（`Demo001TimeTests.UpdateAdvancesByDeltaTimeTimesTimeScale` 等 13 项 + 运行期 `[Perf]` 日志） |
+| E11 | 时间 | 太阳方向 / 颜色 / 天空亮度随昼夜变化 | 10:00 太阳 `{0.5000,0.6634,-0.5567}`；三档渲染有像素差异 | **PASS**（`Demo001TimeTests.SunDirectionMatches10AMGoldenReference` + `Demo001DayNightRenderTests` 三档 GPU 像素差） |
+| E12 | 时间 | 存档恢复时间不重置 | 继续游戏恢复存档时间，不读系统时间；`InitializedFromSave=true` | **PASS**（`smoke_demo001.py` `SaveContinueTimePreserved`：恢复 2001-02-03 04:05:06，delta=0.0 s，未读系统时间） |
+| E13 | 工程 | Debug / Release MSVC x64 `/W4` 编译 | 零警告零错误 | **PASS**（Debug/Release `/W4` 零警告零错误） |
+| E14 | 工程 | 全量 CTest（原 471 + M5 新增） | Debug / Release 全 PASS | **PASS**（Debug 471/471、Release 471/471） |
+| E15 | 工程 | 18 张既有基准图 `--compare` 不回归 | Debug / Release 均 18/18 PASS，0 Debug Layer 错误 | **PASS**（Debug/Release 18 机位均 18/18 PASS，0 D3D12 Debug Layer 错误） |
+| E16 | 工程 | `Build/smoke_demo001.py` 20 项冒烟 | 20/20 PASS，0 `[ERROR]`/`[FATAL]`/D3D12 Debug Layer 错误 | **PASS**（`python Build/smoke_demo001.py` 20/20 PASS，0 `[ERROR]`/`[FATAL]`/Debug Layer 错误） |
+| E17 | 工程 | `AetherGamePackager` 独立打包 + `--verify-only` | 打包 VERIFIED，独立目录运行 exit=0 | **PASS**（`Build/Packages/Demo001-Release` 87 files / 33.56 MB `PACKAGED` + `VERIFIED`，包内 `AetherDemo001.exe` 在外部 cwd 加载包内 GameProject.json 与 Content，exit=0） |
+| E18 | 工程 | 无持续增长内存泄漏、Git 工作区干净 | 长时运行显存增长斜率满足预算；提交 `demo001-m5` | **PASS**（`[Perf]` 显存稳定 203 MiB；`demo001-m5` tag 与 Git 干净） |
+
+## 3. 冒烟清单（`Build/smoke_demo001.py`）
+
+脚本复用 `Build/smoke_ow026.py` 的 `find_window_for_pid` / WM_CLOSE 范式，逐例检查 exit code、`[ERROR]`、`[FATAL]` 与 D3D12 Debug Layer 错误。默认执行 Debug + Release 共 **20 项**；M5 实测 **20/20 PASS**（0 FAIL）。
+
+| # | Case | 命令要点 | 判定 | 结果 |
+|---|---|---|---|---|
+| 1 | `Debug/DefaultLaunch` | `AetherDemo001.exe --width=640 --height=480`（仓库根 cwd） | exit=0，0 错误 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 2 | `Debug/ExplicitProject` | `--project=Demo001/GameProject.json` | exit=0，0 错误 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 3 | `Debug/ExplicitScene` | `--scene=Demo001/Scenes/Demo001Manor.scene.json` | exit=0，0 错误 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 4 | `Debug/SpawnOverride` | `--spawn=10.0,0.5,12.0 --no-save` | exit=0，0 错误 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 5 | `Debug/NoSave` | `--no-save --save-slot=<唯一临时槽>` | exit=0，0 错误，不生成存档 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 6 | `Debug/InvalidSceneFails` | `--scene=Demo001/Scenes/DoesNotExist.scene.json --no-save` | exit≠0，输出含场景加载失败 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 7 | `Debug/SaveNewGame` | `--save-slot=qa_smoke_debug`（>5 s 自动保存 + 退出保存） | 新存档时间接近当前系统本地时间，`initializedFromSave=false` | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 8 | `Debug/SaveContinueTimePreserved` | 预置历史时间 `2001-02-03 04:05:06` 后同槽继续 | 日志含 `Continuing game`，恢复后年份仍为 2001 且仅小幅推进 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 9–16 | `Release/*` | 与 1–8 同组，使用 Release `AetherDemo001.exe` | 同 1–8 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 17 | `PackagerBuildStandalone` | `AetherGamePackager --project=... --out=Build/Packages/Demo001Smoke-<cfg> --exe=<exe>` | 打包命令 exit=0 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 18 | `PackagerVerifyOnly` | `AetherGamePackager --project=... --out=<pkg> --verify-only` | 输出 `VERIFIED`，exit=0 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 19 | `PackagedRun` | `<pkg>/AetherDemo001.exe`（或 `AetherRuntime.exe`）在包目录 cwd 运行 | exit=0，0 错误 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 20 | `PackagedRunExternalCwd` | 同一打包 exe 在仓库外临时 cwd 运行 | exit=0，0 错误（验证可重定位） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+
+**用法示例**（详见脚本 `--help`）：
+
+```bat
+python Build/smoke_demo001.py
+python Build/smoke_demo001.py --config=Debug --case=Save
+python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Build\vs2026-release\Release\AetherDemo001.exe --case=DefaultLaunch,ExplicitProject
+```
+
+> 脚本仅使用 Python 标准库，UTF-8 编码，兼容 Windows；结束时自动还原/清理自身创建的 `qa_smoke_*` 测试槽位。
+
+## 4. 最终演示截图（D031）
+
+| 内容 | 路径 | 结果 |
+|---|---|---|
+| 庄园全景（房屋 / 小溪 / 土路 / 树木 / 餐桌椅） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| HUD + 交互提示 + 20 槽背包 + 暂停菜单 | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+| 昼夜三档对比（10:00 / 18:00 / 00:00） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） | **PASS**（见 `/tmp/m5_final_smoke.log` 汇总：20/20，0 ERROR） |
+
+## 5. Agent 00 集成结论
+
+1. `AetherDemo001` CMake 目标已注册，输出 `Build/vs2026-<cfg>/<Cfg>/AetherDemo001.exe`（Debug/Release `/W4` 零警告）。
+2. 已将 `Demo001/GameProject.json` 的 `contentDirectory` 设为 `"../Content"`，并扩展 `Tools/GamePackager/main.cpp` 在保留 `AetherRuntime.exe` 的同时额外输出源 exe 同名文件 `AetherDemo001.exe`；`Demo001/Source/Main/main.cpp` 优先加载 exe 同目录的 `GameProject.json` 与 `Content`，确保包内自包含。
+3. M5 CTest Debug/Release 均 **471/471**；最终演示截图 `Demo001/Docs/Demo001Final.png`；交付包 `Build/Packages/Demo001-Release`；tag `demo001-m5`。

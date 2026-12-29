@@ -321,6 +321,19 @@ int main(int argc, char* argv[])
         std::cerr << "Cannot copy runtime executable: " << ec.message() << "\n";
         return 1;
     }
+    // Preserve the original executable name as well when packaging a dedicated
+    // game target (e.g. AetherDemo001.exe), while keeping AetherRuntime.exe
+    // for backward-compatible launchers and --verify-only checks.
+    if (runtimeExe.filename() != "AetherRuntime.exe")
+    {
+        fs::copy_file(runtimeExe, outDir / runtimeExe.filename(),
+                      fs::copy_options::overwrite_existing, ec);
+        if (ec)
+        {
+            std::cerr << "Cannot copy named game executable: " << ec.message() << "\n";
+            return 1;
+        }
+    }
     const fs::path dxcDll = FindDxcDll(OptionValue(args, "dxc"));
     if (!dxcDll.empty() && fs::is_regular_file(dxcDll))
     {
@@ -380,8 +393,12 @@ int main(int argc, char* argv[])
         std::ofstream readme(outDir / "README.txt", std::ios::binary | std::ios::trunc);
         readme << "AetherEngine Game Package\n"
                << "Project: " << project.Name << " (v" << project.Version << ")\n"
-               << "Run AetherRuntime.exe directly; no Editor or source tree is required.\n"
-               << "Command line overrides: --width=N --height=N --exposure=N --scene=<path>\n";
+               << "Run AetherRuntime.exe directly; no Editor or source tree is required.\n";
+        if (runtimeExe.filename() != "AetherRuntime.exe")
+        {
+            readme << "Dedicated executable: " << runtimeExe.filename().string() << "\n";
+        }
+        readme << "Command line overrides: --width=N --height=N --exposure=N --scene=<path>\n";
     }
 
     // Opt-in: include the OW-020 baked world artifact and its FNV-1a manifest

@@ -19,9 +19,10 @@ struct Demo001Config
     std::string ScenePath = "Content/Scenes/Demo001Manor.scene.json";
     std::string SaveSlot = "default";
     bool StartInCharacterMode = true;
+    bool NoSave = false; // --no-save: skip loading and writing save slots
 
-    // Parses --spawn=x,y,z, --character, --scene=<path>, --save-slot=<name>.
-    // Unknown or malformed arguments are ignored; defaults remain intact.
+    // Parses --spawn=x,y,z, --character, --scene=<path>, --save-slot=<name>,
+    // --no-save. Unknown or malformed arguments are ignored; defaults remain intact.
     static Demo001Config FromCommandLine(int argc, char** argv);
 };
 

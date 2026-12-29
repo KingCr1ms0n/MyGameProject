@@ -71,6 +71,11 @@ Demo001Config Demo001Config::FromCommandLine(int argc, char** argv)
             config.StartInCharacterMode = true;
             continue;
         }
+        if (arg == "--no-save")
+        {
+            config.NoSave = true;
+            continue;
+        }
         constexpr std::string_view kSpawn = "--spawn=";
         constexpr std::string_view kCharacter = "--character=";
         constexpr std::string_view kScene = "--scene=";

@@ -652,6 +652,7 @@ add_library(AetherGameplay STATIC
     Engine/Gameplay/Character/CharacterStatsSystem.cpp
     Engine/Gameplay/Interaction/InteractionSystem.cpp
     Engine/Gameplay/Time/GameTimeSystem.cpp
+    Engine/Gameplay/Save/SaveGameSystem.cpp
 )
 
 target_include_directories(AetherGameplay
@@ -890,6 +891,28 @@ target_link_libraries(AetherDemo001UI
         AetherScene
         AetherGameplay
         AetherImGui
+)
+
+# Demo001 (Countryside Manor): standalone runnable game executable (M5).
+add_executable(AetherDemo001
+    Demo001/Source/Main/main.cpp
+    Demo001/Source/Game/Demo001Config.cpp
+    Demo001/Source/Game/DayNightController.cpp
+)
+target_include_directories(AetherDemo001
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(AetherDemo001
+    PRIVATE
+        AetherApplication
+        AetherRenderer
+        AetherScene
+        AetherWorld
+        AetherAudio
+        AetherPhysics
+        AetherGameFramework
+        AetherGameplay
+        AetherDemo001UI
 )
 
 # OW-023 long-running performance stress / leak detection tool.

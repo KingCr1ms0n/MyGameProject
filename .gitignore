@@ -6,8 +6,12 @@
 *.sln.docstates
 
 # CMake / Build outputs (all under F:\SmartCpp\AetherEngine\Build)
-Build/
-build/
+Build/*
+!Build/smoke_ow026.py
+!Build/smoke_demo001.py
+ThirdParty/DirectXTex-sept2023/build/
+ThirdParty/JoltPhysics-5.3.0/Build/
+ThirdParty/miniaudio-master/examples/build/
 cmake-build-*/
 CMakeFiles/
 CMakeCache.txt
@@ -26,6 +30,7 @@ Makefile
 *.exp
 
 # Logs and temporary
+Demo001/Saves/
 *.log
 *.tmp
 Logs/
