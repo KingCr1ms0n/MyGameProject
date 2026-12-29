@@ -124,8 +124,8 @@ public:
     void RegisterItemDef(const InventoryItemDef&);
     bool AddItem(Scene::World&, Scene::EntityId owner, std::string_view itemId, uint32_t count = 1);
     bool RemoveItem(Scene::World&, Scene::EntityId owner, std::string_view itemId, uint32_t count = 1);
-    void DropItem(Scene::World&, Scene::EntityId owner, uint32_t slotIndex,
-                  const Math::Vector3& worldPosition); // 生成地面拾取实体
+    bool DropItem(Scene::World&, Scene::EntityId owner, uint32_t slotIndex,
+                  const Math::Vector3& worldPosition); // 生成地面拾取实体，成功返回 true
     float ComputeCarryWeight(const Scene::InventoryComponent&) const; // 同步写入 stats.CarryWeight
     const InventoryItemDef* FindDef(std::string_view itemId) const;
 };

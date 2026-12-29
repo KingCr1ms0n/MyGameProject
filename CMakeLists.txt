@@ -648,6 +648,9 @@ add_library(AetherGameplay STATIC
     Engine/Gameplay/AI/NpcPathFollower.cpp
     Engine/Gameplay/AI/NpcScheduler.cpp
     Engine/Gameplay/AI/NpcSystem.cpp
+    Engine/Gameplay/Inventory/InventorySystem.cpp
+    Engine/Gameplay/Character/CharacterStatsSystem.cpp
+    Engine/Gameplay/Interaction/InteractionSystem.cpp
 )
 
 target_include_directories(AetherGameplay
@@ -938,6 +941,9 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12PerformanceBudgetTests.cpp
         Demo001/Source/Game/Demo001Config.cpp
         Demo001/Tests/Demo001CharacterTests.cpp
+        Demo001/Tests/Demo001InventoryTests.cpp
+        Demo001/Tests/Demo001StatsTests.cpp
+        Demo001/Tests/Demo001InteractionTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
