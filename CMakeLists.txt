@@ -838,6 +838,7 @@ target_include_directories(AetherRenderBaseline
 target_compile_definitions(AetherRenderBaseline
     PRIVATE
         AETHER_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Baselines"
+        AETHER_OPENWORLD_SCENE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Content/Scenes/OpenWorldTest.scene.json"
 )
 target_link_libraries(AetherRenderBaseline
     PRIVATE
@@ -846,6 +847,15 @@ target_link_libraries(AetherRenderBaseline
         AetherRHI
         AetherRenderer
         AetherResource
+)
+
+# OW-024 deterministic open world integration test scene generator.
+add_executable(AetherOpenWorldSceneBuilder
+    Tools/OpenWorldSceneBuilder/main.cpp
+)
+target_link_libraries(AetherOpenWorldSceneBuilder
+    PRIVATE
+        AetherScene
 )
 
 # OW-023 long-running performance stress / leak detection tool.
@@ -995,6 +1005,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12VirtualTextureRenderTests.cpp
         Tests/IntegrationTests/Stage12BakingTests.cpp
         Tests/IntegrationTests/Stage12PerformanceBudgetTests.cpp
+        Tests/IntegrationTests/Stage12OpenWorldRenderTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
@@ -1006,6 +1017,7 @@ if(AETHER_BUILD_TESTS)
     target_compile_definitions(AetherIntegrationTests
         PRIVATE
             AETHER_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Tests/Baselines"
+            AETHER_OPENWORLD_SCENE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Content/Scenes/OpenWorldTest.scene.json"
     )
 
     target_link_libraries(AetherIntegrationTests

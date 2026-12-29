@@ -1,11 +1,12 @@
-// Stage 11.3 Render Test baseline tool.
+// Stage 11.3 / OW-024 fixed-scene baseline tool.
 //
-// Captures or compares the fixed atmospheric reference scene defined in
-// Tests/IntegrationTests/AtmosphereGoldenScene.h.
+// Captures or compares golden images from the fixed atmospheric reference scene
+// (Tests/IntegrationTests/AtmosphereGoldenScene.h) or from the OW-024 open world
+// integration scene (Tests/IntegrationTests/OpenWorldGoldenScene.h).
 //
 // Usage (run from the project root):
-//   AetherRenderBaseline.exe --capture [path.png]
-//   AetherRenderBaseline.exe --compare [path.png] [--tolerance-mae=2.0]
+//   AetherRenderBaseline.exe --capture [path.png] --preset=<name>
+//   AetherRenderBaseline.exe --compare [path.png] --preset=<name>
 //   AetherRenderBaseline.exe --help
 
 #include <cstdlib>
@@ -17,6 +18,7 @@
 #include "Core/Imaging/ImageDiff.h"
 #include "Resource/Import/ImageCodec.h"
 #include "AtmosphereGoldenScene.h"
+#include "OpenWorldGoldenScene.h"
 
 namespace
 {
@@ -24,28 +26,70 @@ namespace
 using namespace Aether;
 using namespace Aether::Test;
 
-std::filesystem::path DefaultBaselinePath(AtmosphereGoldenScene::CameraPreset preset)
+std::filesystem::path BaselineDir()
 {
 #ifdef AETHER_BASELINE_DIR
-    return std::filesystem::path(AETHER_BASELINE_DIR) /
-           AtmosphereGoldenScene::BaselineFileName(preset);
+    return std::filesystem::path(AETHER_BASELINE_DIR);
 #else
-    return std::filesystem::path("Tests/Baselines") /
-           AtmosphereGoldenScene::BaselineFileName(preset);
+    return std::filesystem::path("Tests/Baselines");
 #endif
+}
+
+std::filesystem::path DefaultBaselinePath(AtmosphereGoldenScene::CameraPreset preset)
+{
+    return BaselineDir() / AtmosphereGoldenScene::BaselineFileName(preset);
+}
+
+std::filesystem::path DefaultBaselinePath(OpenWorldGoldenScene::CameraPreset preset)
+{
+    return BaselineDir() / OpenWorldGoldenScene::BaselineFileName(preset);
+}
+
+bool TryAtmospherePreset(
+    const std::string& value, AtmosphereGoldenScene::CameraPreset& preset)
+{
+    if (value == "atmosphere") preset = AtmosphereGoldenScene::CameraPreset::Atmosphere;
+    else if (value == "shadow") preset = AtmosphereGoldenScene::CameraPreset::Shadow;
+    else if (value == "raytracing") preset = AtmosphereGoldenScene::CameraPreset::RayTracing;
+    else if (value == "globalillumination") preset = AtmosphereGoldenScene::CameraPreset::GlobalIllumination;
+    else if (value == "gpuculling") preset = AtmosphereGoldenScene::CameraPreset::GpuCulling;
+    else if (value == "gpudriven") preset = AtmosphereGoldenScene::CameraPreset::GpuDriven;
+    else if (value == "largescale") preset = AtmosphereGoldenScene::CameraPreset::LargeScale;
+    else if (value == "streaming") preset = AtmosphereGoldenScene::CameraPreset::Streaming;
+    else if (value == "memoryoptimization") preset = AtmosphereGoldenScene::CameraPreset::MemoryOptimization;
+    else if (value == "virtualtexture") preset = AtmosphereGoldenScene::CameraPreset::VirtualTexture;
+    else return false;
+    return true;
+}
+
+bool TryOpenWorldPreset(
+    const std::string& value, OpenWorldGoldenScene::CameraPreset& preset)
+{
+    if (value == "terrain") preset = OpenWorldGoldenScene::CameraPreset::Terrain;
+    else if (value == "vegetation") preset = OpenWorldGoldenScene::CameraPreset::Vegetation;
+    else if (value == "water") preset = OpenWorldGoldenScene::CameraPreset::Water;
+    else if (value == "road") preset = OpenWorldGoldenScene::CameraPreset::Road;
+    else if (value == "worldpartition") preset = OpenWorldGoldenScene::CameraPreset::WorldPartition;
+    else if (value == "gameplay") preset = OpenWorldGoldenScene::CameraPreset::Gameplay;
+    else if (value == "highres_overview") preset = OpenWorldGoldenScene::CameraPreset::HighResOverview;
+    else if (value == "highres_gameplay") preset = OpenWorldGoldenScene::CameraPreset::HighResGameplay;
+    else return false;
+    return true;
 }
 
 void PrintUsage()
 {
     std::cout
-        << "AetherRenderBaseline - Stage 11.3 fixed-scene golden image tool\n"
+        << "AetherRenderBaseline - fixed-scene golden image tool\n"
         << "  --capture [path.png]     Render fixed scene and save PNG baseline\n"
         << "  --compare [path.png]     Render fixed scene and compare against PNG (default)\n"
         << "  --tolerance-mae=N        Max mean absolute channel error (default 1.0)\n"
         << "  --tolerance-p95=N        Max 95th percentile channel diff (default 6)\n"
         << "  --tolerance-outlier=N    Max percent of outlier pixels (default 0.5)\n"
         << "  --warmup=N               Warm-up frames before capture (default 4)\n"
-        << "  --preset=atmosphere|shadow|raytracing|globalillumination|gpuculling|gpudriven|largescale|streaming|memoryoptimization|virtualtexture  Fixed camera preset (default atmosphere)\n"
+        << "  --perturb=<name>         Apply an OW-024 open world perturbation (sun_direction, atmosphere_exposure_fog, camera_pose, content_group)\n"
+        << "  --preset=atmosphere|shadow|raytracing|globalillumination|gpuculling|gpudriven|largescale|streaming|memoryoptimization|virtualtexture\n"
+        << "  --preset=terrain|vegetation|water|road|worldpartition|gameplay|highres_overview|highres_gameplay (OW-024)\n"
         << "  --help                   Show this help\n";
 }
 
@@ -59,120 +103,51 @@ bool HasArgValue(const std::vector<std::string>& args, std::size_t& index, std::
     return false;
 }
 
-} // namespace
-
-int main(int argc, char** argv)
+int FinishCaptureOrCompare(
+    bool capture,
+    const std::filesystem::path& baselinePath,
+    uint32_t width, uint32_t height,
+    uint32_t debugErrors,
+    const std::vector<uint8_t>& rgba,
+    const Imaging::ImageDiffTolerance& tolerance)
 {
-    const std::vector<std::string> args(argv + 1, argv + argc);
-    bool capture = false;
-    auto preset = AtmosphereGoldenScene::CameraPreset::Atmosphere;
-    std::filesystem::path baselinePath = DefaultBaselinePath(preset);
-    Imaging::ImageDiffTolerance tolerance;
-    uint32_t warmupFrames = AtmosphereGoldenScene::kWarmupFrames;
-
-    for (std::size_t i = 0; i < args.size(); ++i)
+    if (capture)
     {
-        const std::string& arg = args[i];
-        if (arg == "--help" || arg == "-h")
+        if (!Resource::SavePngRGBA8(baselinePath, width, height, rgba.data()))
         {
-            PrintUsage();
-            return 0;
+            std::cerr << "Failed to save baseline PNG: " << baselinePath.string() << "\n";
+            return 5;
         }
-        if (arg == "--capture")
-        {
-            capture = true;
-            std::string value;
-            if (HasArgValue(args, i, value)) baselinePath = value;
-        }
-        else if (arg == "--compare")
-        {
-            capture = false;
-            std::string value;
-            if (HasArgValue(args, i, value)) baselinePath = value;
-        }
-        else if (arg.rfind("--tolerance-mae=", 0) == 0)
-        {
-            tolerance.MaxMeanAbsoluteError = std::stof(arg.substr(16));
-        }
-        else if (arg.rfind("--tolerance-p95=", 0) == 0)
-        {
-            tolerance.MaxP95ChannelDiff = static_cast<uint32_t>(std::stoul(arg.substr(16)));
-        }
-        else if (arg.rfind("--tolerance-outlier=", 0) == 0)
-        {
-            tolerance.MaxOutlierRatio = std::stof(arg.substr(20)) / 100.0f;
-        }
-        else if (arg.rfind("--warmup=", 0) == 0)
-        {
-            warmupFrames = static_cast<uint32_t>(std::stoul(arg.substr(9)));
-        }
-        else if (arg.rfind("--preset=", 0) == 0)
-        {
-            const std::string value = arg.substr(9);
-            if (value == "shadow")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::Shadow;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "atmosphere")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::Atmosphere;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "raytracing")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::RayTracing;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "globalillumination")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::GlobalIllumination;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "gpuculling")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::GpuCulling;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "gpudriven")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::GpuDriven;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "largescale")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::LargeScale;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "streaming")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::Streaming;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "memoryoptimization")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::MemoryOptimization;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else if (value == "virtualtexture")
-            {
-                preset = AtmosphereGoldenScene::CameraPreset::VirtualTexture;
-                baselinePath = DefaultBaselinePath(preset);
-            }
-            else
-            {
-                std::cerr << "Unknown preset: " << value << "\n";
-                return 2;
-            }
-        }
-        else
-        {
-            std::cerr << "Unknown argument: " << arg << "\n";
-            PrintUsage();
-            return 2;
-        }
+        std::cout << "Saved golden image: " << baselinePath.string() << "\n";
+        return debugErrors == 0 ? 0 : 6;
     }
 
+    const Resource::Rgba8Image baseline = Resource::LoadPngRGBA8(baselinePath);
+    if (!baseline.Valid() ||
+        baseline.Width != width ||
+        baseline.Height != height)
+    {
+        std::cerr << "Missing or incompatible baseline PNG: " << baselinePath.string() << "\n";
+        return 7;
+    }
+    const Imaging::ImageDiffMetrics metrics = Imaging::ComputeImageDiff(
+        rgba.data(), width * 4,
+        baseline.Pixels.data(), baseline.Width * 4,
+        width, height);
+    const bool pass = Imaging::IsWithinTolerance(metrics, tolerance) && debugErrors == 0;
+    std::cout << "Compare: " << baselinePath.string() << "\n"
+              << Imaging::FormatImageDiff(metrics, tolerance) << "\n"
+              << (pass ? "PASS" : "FAIL") << "\n";
+    return pass ? 0 : 1;
+}
+
+int RunAtmospherePreset(
+    AtmosphereGoldenScene::CameraPreset preset,
+    bool capture,
+    const std::filesystem::path& baselinePath,
+    const Imaging::ImageDiffTolerance& tolerance,
+    uint32_t warmupFrames)
+{
     if (preset == AtmosphereGoldenScene::CameraPreset::VirtualTexture)
     {
         std::vector<uint8_t> rgba;
@@ -189,35 +164,9 @@ int main(int argc, char** argv)
         std::cout << "Fixed scene: " << AtmosphereGoldenScene::kWidth << "x"
                   << AtmosphereGoldenScene::kHeight << ", warmup=8"
                   << ", DebugLayerErrors=" << debugErrors << std::endl;
-        if (capture)
-        {
-            if (!Resource::SavePngRGBA8(baselinePath,
-                    AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight,
-                    rgba.data()))
-            {
-                std::cerr << "Failed to save baseline PNG: " << baselinePath.string() << "\n";
-                return 5;
-            }
-            std::cout << "Saved golden image: " << baselinePath.string() << "\n";
-            return debugErrors == 0 ? 0 : 6;
-        }
-        const Resource::Rgba8Image baseline = Resource::LoadPngRGBA8(baselinePath);
-        if (!baseline.Valid() ||
-            baseline.Width != AtmosphereGoldenScene::kWidth ||
-            baseline.Height != AtmosphereGoldenScene::kHeight)
-        {
-            std::cerr << "Missing or incompatible baseline PNG: " << baselinePath.string() << "\n";
-            return 7;
-        }
-        const Imaging::ImageDiffMetrics metrics = Imaging::ComputeImageDiff(
-            rgba.data(), AtmosphereGoldenScene::kWidth * 4,
-            baseline.Pixels.data(), baseline.Width * 4,
-            AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight);
-        const bool pass = Imaging::IsWithinTolerance(metrics, tolerance) && debugErrors == 0;
-        std::cout << "Compare: " << baselinePath.string() << "\n"
-                  << Imaging::FormatImageDiff(metrics, tolerance) << "\n"
-                  << (pass ? "PASS" : "FAIL") << "\n";
-        return pass ? 0 : 1;
+        return FinishCaptureOrCompare(capture, baselinePath,
+            AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight,
+            debugErrors, rgba, tolerance);
     }
 
     AtmosphereGoldenScene scene;
@@ -278,35 +227,164 @@ int main(int argc, char** argv)
     std::cout << "Fixed scene: " << AtmosphereGoldenScene::kWidth << "x"
               << AtmosphereGoldenScene::kHeight << ", warmup=" << warmupFrames
               << ", DebugLayerErrors=" << debugErrors << std::endl;
+    return FinishCaptureOrCompare(capture, baselinePath,
+        AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight,
+        debugErrors, rgba, tolerance);
+}
 
-    if (capture)
+int RunOpenWorldPreset(
+    OpenWorldGoldenScene::CameraPreset preset,
+    bool capture,
+    const std::filesystem::path& baselinePath,
+    const Imaging::ImageDiffTolerance& tolerance,
+    const std::string& perturbationName)
+{
+    OpenWorldGoldenScene::RenderOptions options{};
+    if (!perturbationName.empty())
     {
-        if (!Resource::SavePngRGBA8(baselinePath,
-                AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight, rgba.data()))
+        bool found = false;
+        for (const auto& perturbation : OpenWorldGoldenScene::PerturbationsFor(preset))
         {
-            std::cerr << "Failed to save baseline PNG: " << baselinePath.string() << "\n";
-            return 5;
+            if (perturbationName == perturbation.Name)
+            {
+                options = perturbation.Options;
+                found = true;
+                break;
+            }
         }
-        std::cout << "Saved golden image: " << baselinePath.string() << "\n";
-        return debugErrors == 0 ? 0 : 6;
+        if (!found)
+        {
+            std::cerr << "Unknown perturbation: " << perturbationName << "\n";
+            return 2;
+        }
     }
 
-    const Resource::Rgba8Image baseline = Resource::LoadPngRGBA8(baselinePath);
-    if (!baseline.Valid() ||
-        baseline.Width != AtmosphereGoldenScene::kWidth ||
-        baseline.Height != AtmosphereGoldenScene::kHeight)
+    OpenWorldGoldenScene scene;
+    if (!scene.Initialize())
     {
-        std::cerr << "Missing or incompatible baseline PNG: " << baselinePath.string() << "\n";
-        return 7;
+        std::cerr << "Failed to initialize open world golden scene from '"
+                  << OpenWorldGoldenScene::ScenePath().string() << "'\n";
+        return 3;
+    }
+    std::vector<uint8_t> rgba;
+    uint32_t debugErrors = 0u;
+    const bool rendered = scene.RenderPreset(preset, rgba, options, &debugErrors);
+    const std::size_t entities = scene.GetEntityCount();
+    const std::size_t terrainChunks = scene.GetTerrainChunkCount();
+    const std::size_t items = scene.GetVisibleItemCount(options);
+    scene.Shutdown();
+
+    const uint32_t width = OpenWorldGoldenScene::Width(preset);
+    const uint32_t height = OpenWorldGoldenScene::Height(preset);
+    if (!rendered || rgba.size() != OpenWorldGoldenScene::ExpectedPixelCount(preset))
+    {
+        std::cerr << "Open world preset render failed\n";
+        return 4;
+    }
+    std::cout << "Open world scene: " << OpenWorldGoldenScene::ScenePath().string()
+              << ", entities=" << entities << ", terrainChunks=" << terrainChunks
+              << ", renderItems=" << items << "\n"
+              << "Fixed scene: " << width << "x" << height
+              << ", warmup=" << OpenWorldGoldenScene::kWarmupFrames
+              << ", DebugLayerErrors=" << debugErrors << std::endl;
+    return FinishCaptureOrCompare(
+        capture, baselinePath, width, height, debugErrors, rgba, tolerance);
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    const std::vector<std::string> args(argv + 1, argv + argc);
+    bool capture = false;
+    std::string presetName = "atmosphere";
+    std::string perturbationName;
+    std::filesystem::path baselinePath;
+    bool explicitPath = false;
+    Imaging::ImageDiffTolerance tolerance;
+    uint32_t warmupFrames = AtmosphereGoldenScene::kWarmupFrames;
+
+    for (std::size_t i = 0; i < args.size(); ++i)
+    {
+        const std::string& arg = args[i];
+        if (arg == "--help" || arg == "-h")
+        {
+            PrintUsage();
+            return 0;
+        }
+        if (arg == "--capture")
+        {
+            capture = true;
+            std::string value;
+            if (HasArgValue(args, i, value))
+            {
+                baselinePath = value;
+                explicitPath = true;
+            }
+        }
+        else if (arg == "--compare")
+        {
+            capture = false;
+            std::string value;
+            if (HasArgValue(args, i, value))
+            {
+                baselinePath = value;
+                explicitPath = true;
+            }
+        }
+        else if (arg.rfind("--tolerance-mae=", 0) == 0)
+        {
+            tolerance.MaxMeanAbsoluteError = std::stof(arg.substr(16));
+        }
+        else if (arg.rfind("--tolerance-p95=", 0) == 0)
+        {
+            tolerance.MaxP95ChannelDiff = static_cast<uint32_t>(std::stoul(arg.substr(16)));
+        }
+        else if (arg.rfind("--tolerance-outlier=", 0) == 0)
+        {
+            tolerance.MaxOutlierRatio = std::stof(arg.substr(20)) / 100.0f;
+        }
+        else if (arg.rfind("--warmup=", 0) == 0)
+        {
+            warmupFrames = static_cast<uint32_t>(std::stoul(arg.substr(9)));
+        }
+        else if (arg.rfind("--preset=", 0) == 0)
+        {
+            presetName = arg.substr(9);
+        }
+        else if (arg.rfind("--perturb=", 0) == 0)
+        {
+            perturbationName = arg.substr(10);
+        }
+        else
+        {
+            std::cerr << "Unknown argument: " << arg << "\n";
+            PrintUsage();
+            return 2;
+        }
     }
 
-    const Imaging::ImageDiffMetrics metrics = Imaging::ComputeImageDiff(
-        rgba.data(), AtmosphereGoldenScene::kWidth * 4,
-        baseline.Pixels.data(), baseline.Width * 4,
-        AtmosphereGoldenScene::kWidth, AtmosphereGoldenScene::kHeight);
-    const bool pass = Imaging::IsWithinTolerance(metrics, tolerance) && debugErrors == 0;
-    std::cout << "Compare: " << baselinePath.string() << "\n"
-              << Imaging::FormatImageDiff(metrics, tolerance) << "\n"
-              << (pass ? "PASS" : "FAIL") << "\n";
-    return pass ? 0 : 1;
+    AtmosphereGoldenScene::CameraPreset atmospherePreset{};
+    OpenWorldGoldenScene::CameraPreset openWorldPreset{};
+    bool isOpenWorld = false;
+    if (TryAtmospherePreset(presetName, atmospherePreset))
+    {
+        if (!explicitPath) baselinePath = DefaultBaselinePath(atmospherePreset);
+    }
+    else if (TryOpenWorldPreset(presetName, openWorldPreset))
+    {
+        isOpenWorld = true;
+        if (!explicitPath) baselinePath = DefaultBaselinePath(openWorldPreset);
+    }
+    else
+    {
+        std::cerr << "Unknown preset: " << presetName << "\n";
+        return 2;
+    }
+
+    return isOpenWorld
+        ? RunOpenWorldPreset(openWorldPreset, capture, baselinePath, tolerance,
+            perturbationName)
+        : RunAtmospherePreset(atmospherePreset, capture, baselinePath, tolerance,
+            warmupFrames);
 }

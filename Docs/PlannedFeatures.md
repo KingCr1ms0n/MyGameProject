@@ -21,8 +21,8 @@
 | Navigation Mesh 与寻路 | Missing | Implemented（Recast/Detour 1.6.0（Zlib）、按 Cell 分块体素化/烘焙、A* + 漏斗平滑、off-mesh link、动态障碍挖空恢复、tile 序列化流式与 `INavigationQuery` 契约；12 项单测 + 角色沿路径无穿透集成测试 + 1 km² 性能预算） | `OW-017` (N-09) | `Engine/Gameplay/Navigation/`、`ThirdParty/recastnavigation-1.6.0` |
 | NPC 行为系统 | Missing | Implemented（行为树/黑板/Tick/条件与动作节点、JSON spec + Lua 定义与热重载 `ScriptBindings`、视锥/听觉感知、`INavigationQuery` 路径跟随、群体/Cell 调度与休眠、任务/物品/战斗最小闭环、24 NPC 同屏寻路避障集成测试） | `OW-018` (N-10) | `Engine/Gameplay/AI/`、`Engine/Scene/Component/NpcComponent.h`、`Content/Scripts/NpcBehavior.lua` |
 | 编辑器地形/植被/道路/水体工具 | Missing | Implemented（地形雕刻/材质绘制、植被密度与物种笔刷、样条道路控制点/切线/宽度/表面、水体放置/范围/水位、角色/NPC 放置；按 `Cell` 分块 `.env.json` 序列化、Undo/Redo、Play/Stop 快照恢复、Editor 预览渲染与端到端「创建→绘制→散布→铺路→放水体→放角色/NPC→保存→Play→停止→重载」验证） | `OW-019`/`OW-025` (N-11) | `Editor/Tools/` |
-| 现有庄园场景作为环境集成测试基础 | Partial | Implemented（渲染/系统层已实证；世界层待 `OW-024`） | `OW-024` (N-13) | `Content/Scenes/ManorEstate.scene.json` |
-| 内容烘焙与开放世界集成测试场景 | Missing | Partial（内容烘焙工具链 `OW-020` 已 Implemented；开放世界集成测试场景 `OW-024` Planned） | `OW-020` (N-12)、`OW-024` (N-13) | `Tools/`、Content |
+| 现有庄园场景作为环境集成测试基础 | Partial | Implemented（庄园场景与新增开放世界场景 `OpenWorldTest.scene.json` 共同构成双集成测试基础，8 机位基准图与 5 项 GPU 集成测试已实证） | `OW-024` (N-13) | `Content/Scenes/ManorEstate.scene.json`、`Content/Scenes/OpenWorldTest.scene.json` |
+| 内容烘焙与开放世界集成测试场景 | Missing | Implemented（内容烘焙工具链 `OW-020` 与开放世界集成测试场景/8 机位基准图 `OW-024` 均已交付） | `OW-020` (N-12)、`OW-024` (N-13) | `Tools/`、`Content/Scenes/OpenWorldTest.scene.json` |
 
 ## 2. 现有功能完善（Enhance，E-01–E-12）
 
@@ -38,7 +38,7 @@
 | E-08 | Animation State Machine / Blend Tree / IK | **Implemented** | `OW-021` | `AnimationStateMachine`、`BlendTree`（1D/2D）、`AnimationLayer`（Override/Additive）、`InverseKinematics`（两骨解析 + FABRIK）、`RootMotion` |
 | E-09 | 编辑器交互基座（Undo/Redo/缩略图/拖放/高亮/网格/FileDialog/Prefab） | **Implemented** | `OW-002` | `EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations`、`Win32FileDialog`、视口网格/坐标轴 |
 | E-10 | Virtual Texture / VRS / Mesh Shader | **Implemented（VT + VRS；Mesh Shader 仍 Planned）** | `OW-022` | `VirtualTexturePageTable`/`PhysicalPool`/`Feedback`、软件反馈与硬件 Sampler Feedback 门控、VRS Tier 1/2、设备不支持静默降级；`VirtualTextureGolden.png` 与 2 组扰动检出 |
-| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | **Implemented（性能预算与 1 小时长时压测；开放世界基准扩展待 OW-024）** | `OW-023`、`OW-024`、`OW-026` | `PerformanceBudget` 阈值断言 + `AetherPerformanceStress` 1 小时压测；当前 10 张 320×240 基准图（含 `virtualtexture`） |
+| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | **Implemented** | `OW-023`、`OW-024`、`OW-026` | `PerformanceBudget` 阈值断言 + `AetherPerformanceStress` 1 小时压测；18 张基准图（10 张 320×240 固定氛围机位含 `virtualtexture` + 6 张 320×240 开放世界机位 + 2 张 1280×720 高分辨率开放世界机位），每开放世界机位 4 组故意扰动检出 |
 | E-12 | 文档体系补齐 12 份 + Planned 清单 | **Implemented（首轮）** | `OW-003` | 本清单、`Docs/{Architecture,Rendering,Development,API}/` |
 
 ## 3. 新开发（New，N-01–N-13）
@@ -57,9 +57,11 @@
 | N-10 | NPC 行为系统 | **Implemented** | `OW-018` | `OW-016`、`OW-017` |
 | N-11 | 编辑器环境编辑工具 | **Implemented** | `OW-019`、`OW-025` | `OW-010`/`013`/`014`/`015` |
 | N-12 | 内容烘焙工具链（AssetCompiler / WorldBaker） | **Implemented** | `OW-020` | `OW-006`、`OW-010` |
-| N-13 | 开放世界集成测试场景与新基准图 | Planned | `OW-024` | 全部系统 API 冻结 |
+| N-13 | 开放世界集成测试场景与新基准图 | **Implemented** | `OW-024` | 全部系统 API 冻结 |
 
 > `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。`OW-013` 已新增独立 `vegetation` 机位与 `Tests/Baselines/VegetationGolden.png`（`Stage12VegetationRender` 覆盖基线容差与关闭风/降低密度/关闭交叉淡入三类扰动检出）。`OW-014` 新增独立 `water` 机位与 `Tests/Baselines/WaterGolden.png`（`Stage12WaterRender` 覆盖基线容差与关闭反射/关闭折射/关闭泡沫/波浪时间偏移四类扰动检出）；水面 Pass 默认 `WaterEnabled=false`，保持既有 9 张固定场景基准图不回归。`OW-015` 新增独立 `road` 机位与 `Tests/Baselines/RoadGolden.png`（`Stage12RoadRender` 覆盖基线容差、解析地形网格逐像素无穿插断言与关闭材质混合/路肩/下沉贴合偏置/道路宽度减半四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/RoadDataContract.md`，`RoadRenderer` 为独立 opt-in 管线，不改动既有 9 张固定场景基准图。`OW-016` 新增独立 `character` 第三人称回归与 `Tests/Baselines/CharacterGolden.png`（`Stage12CharacterRender` 覆盖基线容差、地形跟随/相机碰撞断言与相机距离减半/胶囊缩放/俯仰变化/相机碰撞墙四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/CharacterDataContract.md`，Runtime 默认 `FreeFly` 且角色模式 opt-in（`--character` / `V` / Lua 切换），不改动既有 9 张固定场景基准图。`OW-017` 接入固定版本 Recast/Detour 1.6.0（Zlib，版本/许可证/用途见 `Docs/Architecture/NavigationDataContract.md`），`Stage12NavigationTests` 12 项单测覆盖体素化、邻接与 A* 连续性、陡坡阻塞、off-mesh link、动态障碍、Cell 卸载安全、tile 序列化、道路可走性与 1 km² 烘焙/查询预算（烘焙 < 45 s、查询均值 < 50 ms），`Stage12NavigationIntegrationTest` 验证角色沿路径绕障无穿透，不引入渲染变化。`OW-018` 契约见 `Docs/Architecture/NpcBehaviorDataContract.md`，`Stage12NpcTests` 12 项单测覆盖行为树节点组合/失败传播/并行与装饰/Running 记忆/黑板/JSON spec 与热重载 revision/视锥听觉/路径推进/Cell 调度与群体/序列化往返/任务物品战斗闭环/Cell 卸载与 Lua 热重载，`Stage12NpcIntegrationTest` 验证 24 NPC 同时寻路、分离避障、帧时间预算与 Cell 卸载/恢复无悬空句柄；`Content/Scripts/NpcBehavior.lua` 提供脚本定义行为树与热重载示例，Runtime 中 NPC/导航系统 opt-in（仅当场景含 `NpcComponent` 时启用），不改动既有 9 张固定场景基准图。
+
+> `OW-024` 交付第二个可加载集成测试基础 `Content/Scenes/OpenWorldTest.scene.json`（`AetherOpenWorldSceneBuilder.exe --verify` 校验 57 实体 / 4 地形块 / 1 角色 / 3 NPC）。`Tests/IntegrationTests/OpenWorldGoldenScene.h` 从该 JSON 重建地形 splat 顶点色网格、植被、水体、道路、分区接缝与角色/NPC，提供 8 个确定性机位（`terrain`/`vegetation`/`water`/`road`/`worldpartition`/`gameplay` 为 320×240，`highres_overview`/`highres_gameplay` 为 1280×720）与 8 张对应 `OpenWorld*Golden.png`；每机位 4 组故意扰动（太阳方向、曝光/雾、相机位姿、内容组）由 `Stage12OpenWorldRender` 5 项 GPU 集成测试验证 ≥2 组检出，0 Debug Layer 错误。为支持开放世界单帧 76 个渲染项，`Renderer::kMaxRenderItems` 由 32 提升至 128；既有 10 张固定氛围基准图路径与容差不变。
 
 > `OW-019`/`OW-025` 契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`，编辑逻辑全部位于 `Editor/Tools/**`（不进入 Runtime）：`EnvironmentEditDocument` 按 `World::CellCoord` 分块序列化为 `.env.json`（Base64 POD 数组），与 `SceneSerializer` 的实体/组件配合；`EnvironmentToolset` 的 `EnvironmentEditCommand` 记录精确 before/after delta，Undos/Redos 覆盖四类工具全部操作及 Play/Stop 快照；`EnvironmentPreview::BuildCpuMeshes` 生成地形/植被/道路/水体预览网格并通过 `Renderer::RenderItem` 复用引擎管线，未触碰 Cell 时不注入默认地形（opt-in 保护）。`Stage12EnvironmentEditorTests` 14 项单测覆盖笔刷影响范围/衰减、四种雕刻模式、四层 splat 归一化、植被物种与擦除、道路控制点/切线/宽度/Undo、水体放置/范围/水位/Undo、Actor 放置与 `SceneSerializer` 往返、分块文档序列化往返、四类工具 Undo/Redo、Play/Stop 恢复、Hermite 切线展开、预览 CPU 网格、道路/水体系统消费编辑文档与无效编辑无命令；`Stage12EnvironmentEditorRenderTests` 5 项 GPU 集成测试覆盖四类工具「编辑→保存→重载→渲染一致」与故意扰动检出及端到端全流程，既有 9 张固定场景基准图 `--compare` 全部 PASS。
 

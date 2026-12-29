@@ -82,7 +82,7 @@ AetherRenderer  AetherApplication (Application lifecycle)
 
 - `Engine/Gameplay/`：角色控制器、导航寻路与 NPC 行为系统（`OW-016`/`OW-017`/`OW-018` 已实现；契约分别见 `Docs/Architecture/CharacterDataContract.md`、`Docs/Architecture/NavigationDataContract.md`、`Docs/Architecture/NpcBehaviorDataContract.md`，道路系统契约见 `Docs/Architecture/RoadDataContract.md`）。
 - `Editor/Tools/`：地形/植被/道路/水体编辑工具与端到端收口（`OW-019`/`OW-025` 已实现，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`）。
-- `E-10` Mesh Shader / Virtual Geometry、`E-11` 开放世界基准图扩展、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-024`、`OW-026`（`OW-020` 内容烘焙工具链、`OW-021` GPU Skinning + 动画状态机、`OW-022` Virtual Texture + VRS、`OW-023` 性能预算断言与 1 小时长时压测已实现）。
+- `E-10` Mesh Shader / Virtual Geometry、`OW-026` Stage 12 全量验收收口（`OW-020` 内容烘焙工具链、`OW-021` GPU Skinning + 动画状态机、`OW-022` Virtual Texture + VRS、`OW-023` 性能预算断言与 1 小时长时压测、`OW-024` 开放世界集成测试场景与 18 机位基准图回归已实现）。
 
 ## 坐标与数学约定（Stage 4 已定稿）
 

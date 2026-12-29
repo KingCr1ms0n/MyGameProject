@@ -44,7 +44,10 @@ namespace Aether::Renderer
 class Renderer
 {
 public:
-    static constexpr uint32_t kMaxRenderItems = 32;
+    // OW-024: open world integration scenes contain terrain chunks, vegetation
+    // clusters, water, roads, partition markers and characters/NPCs in a single
+    // frame, so raise the per-frame draw item ceiling from 32 to 128.
+    static constexpr uint32_t kMaxRenderItems = 128;
 
     bool Initialize(
         RHI::RHIDevice& device,

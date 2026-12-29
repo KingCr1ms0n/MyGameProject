@@ -46,7 +46,8 @@ EditorUI / Editor / Runtime / GameFramework / Tools
 | `AetherGamePackager` | EXECUTABLE | `Tools/GamePackager/main.cpp` | `AetherCore`、`AetherGameFramework`、`AetherBaking` | 打包与 FNV-1a 清单校验（含烘焙产物段、打包后自动 Verify、纯校验 `--verify-only`） |
 | `AetherAssetCompiler` | EXECUTABLE | `Tools/AssetCompiler/main.cpp` | `AetherBakingTools` | 烘焙产物编译/增量更新与校验命令行工具 |
 | `AetherWorldBaker` | EXECUTABLE | `Tools/WorldBaker/main.cpp` | `AetherBakingTools` | 按 `CellCoord` 分块烘焙地形/植被/道路/navmesh |
-| `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 10 机位（含 `virtualtexture`）基准图 `--capture`/`--compare` |
+| `AetherRenderBaseline` | EXECUTABLE | `Tools/RenderBaseline/main.cpp` | 固定场景库 | 18 机位（10 氛围机位 + 8 开放世界机位含 2 张 1280×720）基准图 `--capture`/`--compare`，开放世界机位支持 `--perturb` |
+| `AetherOpenWorldSceneBuilder` | EXECUTABLE | `Tools/OpenWorldSceneBuilder/main.cpp` | `AetherScene` | OW-024 确定性生成并 `--verify` 校验 `Content/Scenes/OpenWorldTest.scene.json` |
 | `AetherPerformanceStress` | EXECUTABLE | `Tools/PerformanceStress/main.cpp` | `AetherCore`、`AetherPlatform`、`AetherRHI`、`AetherRenderer`、`AetherResource` | OW-023 1 小时长时压测、分块加载卡顿与显存泄漏/碎片报告 |
 
 ## 模块边界约定
