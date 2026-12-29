@@ -34,11 +34,11 @@
 | E-04 | ResourceStreamer 产品链路接入 | **Implemented** | `OW-009` | `WorldStreamingController`、Runtime Cell 纹理真实解码/GPU 上传/延迟释放、GameConfig 流式参数 |
 | E-05 | 资源依赖图 / `.meta` / 导入缓存 / 热重载 | **Implemented** | `OW-006` | `Engine/Resource/Database/`，`06423c1` |
 | E-06 | DXR 静态 BLAS 缓存与 TLAS 增量更新 | **Implemented** | `OW-007` | `D3D12BlasCache`、`UpdateInstances`，`2848122` |
-| E-07 | GPU Skinning | **Implemented** | `OW-021` | Compute `Skinning.hlsl` + 64B/骨骼 StructuredBuffer，CPU 仅更新 pose；50 角色 CPU 蒙皮 12.30 ms → GPU 路径 CPU 0.06 ms + GPU 0.079 ms，CPU/GPU 像素差异 0 |
+| E-07 | GPU Skinning | **Implemented** | `OW-021` | Compute `Skinning.hlsl` + 64B/骨骼 StructuredBuffer，CPU 仅更新 pose；50 角色 CPU Tick 19.02 ms → GPU Tick 1.29 ms（CPU pose 0.30 ms、GPU compute+copy 0.38 ms），CPU/GPU 像素差异 0 |
 | E-08 | Animation State Machine / Blend Tree / IK | **Implemented** | `OW-021` | `AnimationStateMachine`、`BlendTree`（1D/2D）、`AnimationLayer`（Override/Additive）、`InverseKinematics`（两骨解析 + FABRIK）、`RootMotion` |
 | E-09 | 编辑器交互基座（Undo/Redo/缩略图/拖放/高亮/网格/FileDialog/Prefab） | **Implemented** | `OW-002` | `EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations`、`Win32FileDialog`、视口网格/坐标轴 |
-| E-10 | Virtual Texture / VRS / Mesh Shader | **Implemented（VT + VRS；Mesh Shader 仍 Planned）** | `OW-022` | `VirtualTexturePageTable`/`PhysicalPool`/`Feedback`、软件反馈与硬件 Sampler Feedback 门控、VRS Tier 1/2、设备不支持静默降级；`VirtualTextureGolden.png` 与 3 组扰动检出 |
-| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | Planned | `OW-023`、`OW-024`、`OW-026` | 当前 9 张 320×240 基准图 |
+| E-10 | Virtual Texture / VRS / Mesh Shader | **Implemented（VT + VRS；Mesh Shader 仍 Planned）** | `OW-022` | `VirtualTexturePageTable`/`PhysicalPool`/`Feedback`、软件反馈与硬件 Sampler Feedback 门控、VRS Tier 1/2、设备不支持静默降级；`VirtualTextureGolden.png` 与 2 组扰动检出 |
+| E-11 | 性能预算断言与长时压测、开放世界基准扩展 | Planned | `OW-023`、`OW-024`、`OW-026` | 当前 10 张 320×240 基准图（含 `virtualtexture`） |
 | E-12 | 文档体系补齐 12 份 + Planned 清单 | **Implemented（首轮）** | `OW-003` | 本清单、`Docs/{Architecture,Rendering,Development,API}/` |
 
 ## 3. 新开发（New，N-01–N-13）
@@ -67,7 +67,7 @@
 >
 > `OW-021` 已实现 `AnimationStateMachine`（ExitTime/优先级/CrossFade 中断冻结）、`BlendTree`（1D/2D 权重与增量 slerp）、`AnimationLayer`（Override/Additive 层叠加与骨骼掩码）、`InverseKinematics`（两骨解析解 + FABRIK 精修）与 `RootMotion`（位移/旋转积分），以及 `Skinning.hlsl` Compute GPU 蒙皮（每骨骼 64B StructuredBuffer、顶点 64B float4 打包、`asuint()` 还原关节索引）。GPU 路径默认 opt-in，保留 CPU 蒙皮回退；`Stage12AnimationTests` 19 项单测 + `Stage12GpuSkinningRenderTests` 3 项 GPU 集成测试覆盖 50 角色 CPU 蒙皮耗时下降、GPU 计时与 CPU/GPU 像素一致，Stage8 动画/庄园回归全过。
 >
-> `OW-022` 已实现 `VirtualTexturePageTable`/`VirtualTexturePhysicalPool`/`VirtualTextureFeedback`/`VirtualTextureSystem`/`VirtualTextureRenderer`、`VirtualTexture.hlsl` 与 `VirtualTextureFeedback.hlsl`、`Engine/RHI/D3D12/Vrs`（VRS Tier 1/2、Sampler Feedback 能力门控与硬件反馈 UAV），并贯通 `GameConfig` 的 `virtualTexture`/`vrs` opt-in 开关与命令行覆盖。设备不支持时静默回退普通采样，既有 9 张固定场景基准图路径零改动；新增独立 `virtualtexture` 机位与 `Tests/Baselines/VirtualTextureGolden.png`，`Stage12VirtualTextureTests` 11 项单测 + `Stage12VirtualTextureRenderTests` 5 项 GPU 集成测试覆盖页表映射/淘汰/反馈解析/降级路径、确定性像素、能力门控与 3 组故意扰动检出。
+> `OW-022` 已实现 `VirtualTexturePageTable`/`VirtualTexturePhysicalPool`/`VirtualTextureFeedback`/`VirtualTextureSystem`/`VirtualTextureRenderer`、`VirtualTexture.hlsl` 与 `VirtualTextureFeedback.hlsl`、`Engine/RHI/D3D12/Vrs`（VRS Tier 1/2、Sampler Feedback 能力门控与硬件反馈 UAV），并贯通 `GameConfig` 的 `virtualTexture`/`vrs` opt-in 开关与命令行覆盖。设备不支持时静默回退普通采样，既有 9 张固定场景基准图路径零改动；新增独立 `virtualtexture` 机位与 `Tests/Baselines/VirtualTextureGolden.png`，`Stage12VirtualTextureTests` 11 项单测 + `Stage12VirtualTextureRenderTests` 5 项 GPU 集成测试覆盖页表映射/淘汰/反馈解析/降级路径、确定性像素、能力门控与 2 组故意扰动检出。
 
 ## 4. 其他明确 Planned 能力
 
