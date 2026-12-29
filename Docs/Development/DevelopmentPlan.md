@@ -22,7 +22,7 @@
 - **Wave A 基础设施**：`OW-001` Core 任务系统（`ff21ec1`）、`OW-002` 编辑器交互基座、`OW-003` 文档体系与 Planned 清单、`OW-004` GPU 延迟释放（`d8ce113`）、`OW-005` Copy 队列异步上传（`5b9cf35`）、`OW-006` 资源依赖/元数据/导入缓存/热重载（`06423c1`）、`OW-007` DXR BLAS 缓存（`2848122`）。
 - **Wave B 世界与环境**：`OW-008` World Partition 接口冻结 → `OW-009` Streamer 接入、`OW-010`–`OW-015` 地形/Chunk LOD/植被/实例化/水体/道路、`OW-019`/`OW-020` 编辑器工具底座与烘焙工具链。
 - **Wave C 玩法与完善**：`OW-016` 角色控制器已实现（`JPH::CharacterVirtual`、地形跟随、第三人称相机碰撞、走/跑/跳/落/游与自由飞行切换，契约见 `Docs/Architecture/CharacterDataContract.md`）；`OW-017` NavMesh 与寻路已实现（Recast/Detour 1.6.0 Zlib、按 Cell 体素化/流式、A* + 漏斗平滑、off-mesh link、动态障碍、tile 序列化、1 km² 性能预算，`Docs/Architecture/NavigationDataContract.md`）；`OW-018` NPC 行为系统已完整接入（行为树/黑板、视锥听觉感知、`INavigationQuery` 路径跟随、群体/Cell 调度与休眠、任务/物品/战斗闭环、Lua 定义与热重载，24 NPC 同屏寻路避障集成测试，契约见 `Docs/Architecture/NpcBehaviorDataContract.md`）；`OW-021` GPU Skinning + Animation State Machine、`OW-022` VT/VRS、`OW-023` 性能预算与长时压测待实现。
-- **Wave D 集成**：`OW-024` 开放世界集成测试场景与基准图扩展、`OW-025` 编辑器环境工具收口、`OW-026` 全量验收。
+- **Wave D 集成**：`OW-019`/`OW-025` 编辑器四类环境工具已实现并收口（地形雕刻/材质绘制、植被密度与物种笔刷、样条道路控制点与切线、水体放置与范围编辑，按 `Cell` 分块 `.env.json` 序列化、Undo/Redo、Play/Stop 快照恢复、Editor 预览渲染与 5 项 GPU「编辑→保存→重载→渲染一致」集成测试，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`）；`OW-024` 开放世界集成测试场景与基准图扩展、`OW-026` 全量验收待实现。
 
 ## 执行纪律
 

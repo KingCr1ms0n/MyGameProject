@@ -12,6 +12,7 @@
 #include "Core/Logging/Log.h"
 #include "Core/Math/MathUtils.h"
 #include "Core/Profiling/PerformanceStats.h"
+#include "Editor/Tools/EnvironmentBrush.h"
 #include "Scene/Component/AnimationComponent.h"
 #include "Scene/Component/AudioListenerComponent.h"
 #include "Scene/Component/AudioSourceComponent.h"
@@ -153,6 +154,93 @@ bool EditorUI::HandleViewportInput()
     const float vx = mx - vp.MinX;
     const float vy = my - vp.MinY;
 
+    if (m_tools && m_tools->GetActiveTool() != EnvironmentToolKind::Select &&
+        !m_state.Playing)
+    {
+        Math::Vector3 hit;
+        m_hasBrushHit = BrushWorldHit(vx, vy, vp, hit);
+        if (m_hasBrushHit) m_lastBrushHit = hit;
+        const EnvironmentToolKind tool = m_tools->GetActiveTool();
+        const bool brushTool = tool == EnvironmentToolKind::TerrainSculpt ||
+            tool == EnvironmentToolKind::TerrainPaint ||
+            tool == EnvironmentToolKind::Vegetation;
+        if (brushTool)
+        {
+            if (io.MouseDown[0] && m_hasBrushHit)
+            {
+                if (!m_tools->IsStroking())
+                {
+                    m_tools->BeginStroke(tool, hit.X, hit.Z);
+                }
+                else
+                {
+                    m_tools->ApplyStroke(hit.X, hit.Z);
+                }
+                return true;
+            }
+            if (m_tools->IsStroking())
+            {
+                m_tools->EndStroke();
+                return true;
+            }
+        }
+        else if (io.MouseDown[0] && m_hasBrushHit && !m_toolClickConsumed)
+        {
+            m_toolClickConsumed = true;
+            auto& settings = m_tools->GetBrushSettings();
+            if (tool == EnvironmentToolKind::Road)
+            {
+                const Math::Vector3 point{ hit.X, m_tools->GetDocument().Terrain.IsValid()
+                    ? m_tools->GetDocument().Terrain.HeightAt(hit.X, hit.Z) : 0.0f, hit.Z };
+                switch (settings.RoadMode)
+                {
+                case RoadEditMode::AddControlPoint:
+                    m_tools->AddRoadControlPoint(point); break;
+                case RoadEditMode::InsertControlPoint:
+                    m_tools->InsertRoadControlPoint(settings.ControlPointIndex, point); break;
+                case RoadEditMode::MoveControlPoint:
+                    m_tools->MoveRoadControlPoint(settings.ControlPointIndex, point); break;
+                case RoadEditMode::DeleteControlPoint:
+                    m_tools->DeleteRoadControlPoint(settings.ControlPointIndex); break;
+                default:
+                    break;
+                }
+            }
+            else if (tool == EnvironmentToolKind::Water)
+            {
+                const Math::Vector3 center{ hit.X, settings.WaterLevel, hit.Z };
+                switch (settings.WaterMode)
+                {
+                case WaterEditMode::Place:
+                    m_tools->PlaceWater(center, settings.WaterRadius, settings.WaterLevel);
+                    break;
+                case WaterEditMode::Remove:
+                    if (!m_tools->GetDocument().Waters.empty())
+                    {
+                        m_tools->RemoveWater(m_tools->GetDocument().Waters.back().Id);
+                    }
+                    break;
+                case WaterEditMode::SetLevel:
+                    m_tools->SetWaterLevel(settings.WaterLevel);
+                    break;
+                default:
+                    break;
+                }
+            }
+            else if (tool == EnvironmentToolKind::Actor)
+            {
+                static uint32_t s_actorCounter = 1u;
+                const std::string name = "EnvActor_" + std::to_string(s_actorCounter++);
+                const Math::Vector3 point{ hit.X, m_tools->GetDocument().Terrain.IsValid()
+                    ? m_tools->GetDocument().Terrain.HeightAt(hit.X, hit.Z) : 0.0f, hit.Z };
+                m_tools->PlaceActor(name, point, settings.ActorIsNpc, settings.ActorBehaviorTree);
+            }
+        }
+        return true;
+    }
+    m_toolClickConsumed = false;
+    m_hasBrushHit = false;
+
     if (io.MouseDown[0])
     {
         if (!m_drag.Entity.IsValid())
@@ -208,17 +296,25 @@ void EditorUI::Draw(float deltaTime, float fps)
     const float s = UiScale();
     const float menuHeight = ImGui::GetFrameHeight() * s;
     const ViewportRect vp = GetViewportRect();
+    auto undoCommand = [this]()
+    {
+        if (m_tools) m_tools->Undo(); else m_commands.Undo();
+    };
+    auto redoCommand = [this]()
+    {
+        if (m_tools) m_tools->Redo(); else m_commands.Redo();
+    };
 
     if (io.KeyCtrl)
     {
         if (ImGui::IsKeyPressed(ImGuiKey_Z))
         {
-            if (io.KeyShift) m_commands.Redo();
-            else m_commands.Undo();
+            if (io.KeyShift) redoCommand();
+            else undoCommand();
         }
         else if (ImGui::IsKeyPressed(ImGuiKey_Y))
         {
-            m_commands.Redo();
+            redoCommand();
         }
     }
 
@@ -279,11 +375,11 @@ void EditorUI::Draw(float deltaTime, float fps)
         {
             if (ImGui::MenuItem("Undo", "Ctrl+Z", nullptr, m_commands.CanUndo()))
             {
-                m_commands.Undo();
+                undoCommand();
             }
             if (ImGui::MenuItem("Redo", "Ctrl+Y", nullptr, m_commands.CanRedo()))
             {
-                m_commands.Redo();
+                redoCommand();
             }
             ImGui::Separator();
             if (ImGui::MenuItem(m_state.Playing ? "Stop Play" : "Play"))
@@ -306,6 +402,7 @@ void EditorUI::Draw(float deltaTime, float fps)
             ImGui::MenuItem("Asset Browser", nullptr, &m_state.ShowAssetBrowser);
             ImGui::MenuItem("Console", nullptr, &m_state.ShowConsole);
             ImGui::MenuItem("Performance", nullptr, &m_state.ShowPerformance);
+            ImGui::MenuItem("Environment Tools", nullptr, &m_state.ShowEnvironmentTools);
             ImGui::EndMenu();
         }
         ImGui::EndMainMenuBar();
@@ -322,11 +419,11 @@ void EditorUI::Draw(float deltaTime, float fps)
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!m_commands.CanUndo());
-    if (ImGui::Button("Undo", ImVec2(52.0f, 0.0f))) m_commands.Undo();
+    if (ImGui::Button("Undo", ImVec2(52.0f, 0.0f))) undoCommand();
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!m_commands.CanRedo());
-    if (ImGui::Button("Redo", ImVec2(52.0f, 0.0f))) m_commands.Redo();
+    if (ImGui::Button("Redo", ImVec2(52.0f, 0.0f))) redoCommand();
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Trans", ImVec2(56.0f, 0.0f))) m_state.Mode = GizmoMode::Translate;
@@ -334,6 +431,24 @@ void EditorUI::Draw(float deltaTime, float fps)
     if (ImGui::Button("Rot", ImVec2(48.0f, 0.0f))) m_state.Mode = GizmoMode::Rotate;
     ImGui::SameLine();
     if (ImGui::Button("Scale", ImVec2(56.0f, 0.0f))) m_state.Mode = GizmoMode::Scale;
+    if (m_tools)
+    {
+        const auto toolButton = [this](const char* label, EnvironmentToolKind kind)
+        {
+            ImGui::SameLine();
+            const bool active = m_tools->GetActiveTool() == kind;
+            if (active) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.42f, 0.68f, 1.0f));
+            if (ImGui::Button(label, ImVec2(44.0f, 0.0f))) m_tools->SetActiveTool(kind);
+            if (active) ImGui::PopStyleColor();
+        };
+        toolButton("Sel", EnvironmentToolKind::Select);
+        toolButton("Sculpt", EnvironmentToolKind::TerrainSculpt);
+        toolButton("Paint", EnvironmentToolKind::TerrainPaint);
+        toolButton("Veg", EnvironmentToolKind::Vegetation);
+        toolButton("Road", EnvironmentToolKind::Road);
+        toolButton("Water", EnvironmentToolKind::Water);
+        toolButton("Actor", EnvironmentToolKind::Actor);
+    }
     ImGui::SameLine();
     ImGui::TextDisabled("| %s |", GizmoModeName(m_state.Mode));
     ImGui::SameLine();
@@ -380,8 +495,16 @@ void EditorUI::Draw(float deltaTime, float fps)
     {
         DrawPerformance(vp);
     }
+    if (m_state.ShowEnvironmentTools && m_tools)
+    {
+        DrawEnvironmentTools();
+    }
 
     DrawViewportGizmo(vp);
+    if (m_state.ShowEnvironmentTools && m_tools)
+    {
+        DrawBrushCursor(vp);
+    }
 
     static char saveAsBuffer[512]{};
     if (m_showSaveAs)
@@ -1182,6 +1305,178 @@ void EditorUI::DrawViewportGizmo(const ViewportRect& viewport)
             ++index;
         }
     }
+}
+
+bool EditorUI::BrushWorldHit(float vx, float vy, const ViewportRect& viewport,
+    Math::Vector3& outHit) const
+{
+    Math::Vector3 origin, direction;
+    if (!EditorState::ScreenRay(m_camera, vx, vy, viewport.Width(),
+        viewport.Height(), origin, direction) ||
+        std::fabs(direction.Y) < 0.0001f)
+    {
+        return false;
+    }
+    float t = -origin.Y / direction.Y;
+    if (t <= 0.0f) t = 25.0f;
+    Math::Vector3 hit = origin + direction * t;
+    if (m_tools)
+    {
+        const auto& terrain = m_tools->GetDocument().Terrain;
+        if (terrain.IsValid())
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                const float next = (terrain.HeightAt(hit.X, hit.Z) - origin.Y) / direction.Y;
+                if (next <= 0.0f) break;
+                hit = origin + direction * next;
+            }
+        }
+    }
+    outHit = hit;
+    return true;
+}
+
+void EditorUI::DrawBrushCursor(const ViewportRect& viewport)
+{
+    if (!m_hasBrushHit || m_tools->GetActiveTool() == EnvironmentToolKind::Select ||
+        m_tools->GetActiveTool() == EnvironmentToolKind::Road ||
+        m_tools->GetActiveTool() == EnvironmentToolKind::Water ||
+        m_tools->GetActiveTool() == EnvironmentToolKind::Actor)
+    {
+        return;
+    }
+    ImDrawList* drawList = ImGui::GetForegroundDrawList();
+    if (!drawList) return;
+    const auto& brush = m_tools->GetBrushSettings();
+    const Math::Vector3 center = EditorState::ProjectToScreen(
+        m_lastBrushHit, m_camera, viewport.Width(), viewport.Height());
+    const Math::Vector3 edge = EditorState::ProjectToScreen(
+        m_lastBrushHit + Math::Vector3{ brush.Radius, 0.0f, 0.0f },
+        m_camera, viewport.Width(), viewport.Height());
+    if (center.Z < -1.0f || center.Z > 1.0f) return;
+    const ImVec2 c(viewport.MinX + center.X, viewport.MinY + center.Y);
+    const float radius = std::clamp(std::fabs(edge.X - center.X), 3.0f, 400.0f);
+    const ImU32 color = IM_COL32(255, 195, 70, 220);
+    if (brush.Shape == BrushShape::Circle)
+    {
+        drawList->AddCircle(c, radius, color, 40, 1.5f);
+        drawList->AddCircleFilled(c, 3.0f, color);
+    }
+    else
+    {
+        drawList->AddRect(ImVec2(c.x - radius, c.y - radius),
+            ImVec2(c.x + radius, c.y + radius), color, 0.0f, 0, 1.5f);
+    }
+}
+
+void EditorUI::DrawEnvironmentTools()
+{
+    if (!m_tools) return;
+    auto& doc = m_tools->GetDocument();
+    auto& brush = m_tools->GetBrushSettings();
+    const char* kTools[] = { "Select", "Terrain Sculpt", "Terrain Paint",
+        "Vegetation", "Road", "Water", "Actor" };
+    const char* kSculpt[] = { "Raise", "Lower", "Flatten", "Smooth" };
+    const char* kVeg[] = { "Add", "Remove", "Erase" };
+    const char* kShapes[] = { "Circle", "Square" };
+    const char* kFalloffs[] = { "Constant", "Linear", "Smooth" };
+    const char* kRoadModes[] = { "Add Point", "Insert Point", "Move Point",
+        "Delete Point", "Set Tangent", "Set Width", "Set Surface" };
+    const char* kWaterModes[] = { "Place / Resize", "Remove Last", "Set Level" };
+
+    ImGui::SetNextWindowPos(ImVec2(16.0f, 96.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(290.0f, 420.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Environment Tools", &m_state.ShowEnvironmentTools))
+    {
+        ImGui::End();
+        return;
+    }
+    int toolIndex = static_cast<int>(m_tools->GetActiveTool());
+    if (ImGui::Combo("Tool", &toolIndex, kTools, 7))
+    {
+        m_tools->SetActiveTool(static_cast<EnvironmentToolKind>(toolIndex));
+    }
+    const EnvironmentToolKind tool = m_tools->GetActiveTool();
+    ImGui::Separator();
+
+    if (tool == EnvironmentToolKind::TerrainSculpt ||
+        tool == EnvironmentToolKind::TerrainPaint ||
+        tool == EnvironmentToolKind::Vegetation)
+    {
+        int shape = static_cast<int>(brush.Shape);
+        int falloff = static_cast<int>(brush.Falloff);
+        if (ImGui::Combo("Shape", &shape, kShapes, 2)) brush.Shape = static_cast<BrushShape>(shape);
+        if (ImGui::Combo("Falloff", &falloff, kFalloffs, 3))
+            brush.Falloff = static_cast<BrushFalloff>(falloff);
+        ImGui::SliderFloat("Radius (m)", &brush.Radius, 1.0f, 64.0f, "%.1f");
+        ImGui::SliderFloat("Strength", &brush.Strength, 0.02f, 2.0f, "%.2f");
+        if (tool == EnvironmentToolKind::TerrainSculpt)
+        {
+            int mode = static_cast<int>(brush.SculptMode);
+            if (ImGui::Combo("Mode", &mode, kSculpt, 4))
+                brush.SculptMode = static_cast<TerrainBrushMode>(mode);
+            ImGui::SliderFloat("Flatten Y", &brush.TargetHeight, -12.0f, 12.0f, "%.2f");
+        }
+        else if (tool == EnvironmentToolKind::TerrainPaint)
+        {
+            int layer = static_cast<int>(brush.SplatLayer);
+            if (ImGui::SliderInt("Layer (0-3)", &layer, 0, 3))
+                brush.SplatLayer = static_cast<uint32_t>(layer);
+            ImGui::TextDisabled("0=Grass 1=Rock 2=Snow 3=Sand");
+        }
+        else
+        {
+            int mode = static_cast<int>(brush.VegMode);
+            if (ImGui::Combo("Mode", &mode, kVeg, 3))
+                brush.VegMode = static_cast<VegetationBrushMode>(mode);
+            int species = static_cast<int>(brush.SpeciesId);
+            if (ImGui::SliderInt("Species", &species, 0,
+                std::max(1, static_cast<int>(doc.Species.size()) - 1)))
+            {
+                brush.SpeciesId = static_cast<uint32_t>(species);
+            }
+        }
+        ImGui::TextDisabled("Hold LMB in viewport to apply brush");
+    }
+    else if (tool == EnvironmentToolKind::Road)
+    {
+        int mode = static_cast<int>(brush.RoadMode);
+        if (ImGui::Combo("Mode", &mode, kRoadModes, 7))
+            brush.RoadMode = static_cast<RoadEditMode>(mode);
+        int roadId = static_cast<int>(brush.RoadId);
+        if (ImGui::InputInt("Road Id", &roadId)) brush.RoadId = static_cast<uint32_t>(std::max(1, roadId));
+        int cp = static_cast<int>(brush.ControlPointIndex);
+        if (ImGui::InputInt("Point Index", &cp))
+            brush.ControlPointIndex = static_cast<uint32_t>(std::max(0, cp));
+        ImGui::SliderFloat("Width (m)", &brush.RoadWidth, 1.0f, 24.0f, "%.1f");
+        ImGui::SliderFloat("Surface", &brush.RoadSurfaceType, 0.0f, 2.0f, "%.0f");
+        ImGui::TextDisabled("LMB in viewport applies discrete road edit");
+    }
+    else if (tool == EnvironmentToolKind::Water)
+    {
+        int mode = static_cast<int>(brush.WaterMode);
+        if (ImGui::Combo("Mode", &mode, kWaterModes, 3))
+            brush.WaterMode = static_cast<WaterEditMode>(mode);
+        ImGui::SliderFloat("Radius (m)", &brush.WaterRadius, 2.0f, 96.0f, "%.1f");
+        ImGui::SliderFloat("Water Level (m)", &brush.WaterLevel, -10.0f, 10.0f, "%.2f");
+    }
+    else if (tool == EnvironmentToolKind::Actor)
+    {
+        ImGui::Checkbox("Is NPC", &brush.ActorIsNpc);
+        static char behavior[64]{};
+        std::snprintf(behavior, sizeof(behavior), "%s", brush.ActorBehaviorTree.c_str());
+        if (ImGui::InputText("Behavior Tree", behavior, sizeof(behavior)))
+            brush.ActorBehaviorTree = behavior;
+        ImGui::TextDisabled("LMB in viewport places Character / NPC");
+    }
+
+    ImGui::Separator();
+    ImGui::Text("Cells %zu  Roads %zu  Waters %zu  Actors %zu",
+        doc.TouchedCells.size(), doc.Roads.size(), doc.Waters.size(), doc.Actors.size());
+    ImGui::Text("Undo %zu  Redo %zu",
+        m_commands.GetUndoCount(), m_commands.GetRedoCount());
+    ImGui::End();
 }
 
 } // namespace Aether::Editor

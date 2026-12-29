@@ -8,6 +8,9 @@
 
 #include "Audio/AudioSystem.h"
 #include "Core/Application/Application.h"
+#include "Editor/Tools/EnvironmentEditDocument.h"
+#include "Editor/Tools/EnvironmentToolset.h"
+#include "Editor/Tools/Rendering/EnvironmentPreview.h"
 #include "Editor/UI/EditorState.h"
 #include "Editor/UI/EditorUI.h"
 #include "Editor/UI/ImGuiRenderer.h"
@@ -23,9 +26,14 @@
 #include "Resource/Asset/AssetManager.h"
 #include "Resource/Import/DefaultImporters.h"
 #include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/TerrainComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
+#include "World/Spline/RoadSystem.h"
+#include "World/Terrain/TerrainHeightfield.h"
+#include "World/Vegetation/VegetationSystem.h"
+#include "World/Water/WaterSystem.h"
 
 namespace
 {
@@ -293,6 +301,7 @@ protected:
         {
             return false;
         }
+        InitializeEnvironmentTools();
         if (std::string(GetCommandLineA()).find("--stats") != std::string::npos)
         {
             m_editorState.ShowPerformance = true;
@@ -339,12 +348,25 @@ protected:
 
         // Editor Play/Stop toggles Stage 8 simulation; edit mode freezes it so
         // transforms and materials can be adjusted without physics fighting.
+        if (m_envTools && m_editorState.Playing != m_wasPlaying)
+        {
+            if (m_editorState.Playing) m_envTools->EnterPlay();
+            else m_envTools->ExitPlay();
+            m_wasPlaying = m_editorState.Playing;
+        }
         if (m_editorState.Playing)
         {
             UpdateStage8Systems(deltaTime);
         }
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
+        std::vector<Aether::Renderer::RenderItem> envItems;
+        m_envPreview.AppendRenderItems(envItems);
+        for (const auto& item : envItems)
+        {
+            if (frame.Items.size() >= Aether::Renderer::Renderer::kMaxRenderItems) break;
+            frame.Items.push_back(item);
+        }
         m_renderer.RenderFrame(
             m_camera, frame.Items, kClearColor,
             frame.LightDirection, frame.LightColor, frame.AmbientLight, frame.LocalLights);
@@ -370,6 +392,7 @@ protected:
 
     void OnShutdown() override
     {
+        m_envTools.reset();
         m_ui.reset();
         GetRHI().SetFrameOverlay(nullptr);
         // ImGui owns a shader-visible SRV heap and font texture; wait for the
@@ -384,6 +407,11 @@ protected:
         // Renderer::Shutdown waits for the GPU before scene materials release
         // their constant buffers (critical after a swapchain resize).
         m_renderer.Shutdown();
+        m_envPreview.Shutdown();
+        m_water.Shutdown();
+        m_roads.Shutdown();
+        m_vegetation.Shutdown();
+        m_terrainBridge.reset();
         m_manorScene.Shutdown();
         m_sceneRenderer.Shutdown();
         m_environmentMap.Shutdown();
@@ -453,9 +481,84 @@ private:
         return true;
     }
 
+    static std::filesystem::path EnvironmentScenePath(const std::filesystem::path& scenePath)
+    {
+        return std::filesystem::path(scenePath).replace_extension(".env.json");
+    }
+
+    void InitializeEnvironmentTools()
+    {
+        m_envDocument.ResetToDefaults();
+        const auto envPath = EnvironmentScenePath(m_editorState.ScenePath);
+        if (!envPath.empty() && std::filesystem::exists(envPath))
+        {
+            std::string error;
+            if (!m_envDocument.LoadFromFile(envPath, error))
+            {
+                AETHER_LOG_ERROR("Editor", "Failed to load environment edits: ", error);
+            }
+        }
+        m_envTools = std::make_unique<Aether::Editor::EnvironmentToolset>(
+            m_envDocument, m_ui->GetCommandStack());
+        m_envTools->SetWorld(&m_world);
+        m_envTools->SetRefreshCallback([this]() { RebuildEnvironmentSystems(); });
+        m_ui->SetEnvironmentToolset(m_envTools.get());
+        m_envPreview.Initialize(GetDevice(), *GetRHI().GetQueue(), *m_uploadFence);
+        RebuildSystems();
+    }
+
+    void RebuildEnvironmentSystems()
+    {
+        m_envPreview.Shutdown();
+        m_water.Shutdown();
+        m_roads.Shutdown();
+        m_vegetation.Shutdown();
+        m_terrainBridge.reset();
+        if (m_envDocument.TouchedCells.empty()) return;
+
+        m_envDocument.ApplyToWorld(m_world);
+        const auto terrainEntity = m_world.FindEntityByName(
+            Aether::Editor::EnvironmentEditDocument::kTerrainEntityName);
+        if (!terrainEntity.IsValid()) return;
+        const auto* terrainComp =
+            m_world.GetComponent<Aether::Scene::TerrainComponent>(terrainEntity.GetId());
+        if (!terrainComp || !terrainComp->IsValid()) return;
+        m_terrainBridge = std::make_unique<Aether::World::TerrainHeightfield>(*terrainComp);
+
+        m_vegetation.Initialize(m_terrainBridge.get(), &m_envDocument.DensityMap, {}, {});
+        m_roads.Initialize(m_terrainBridge.get(), {});
+        Aether::World::WaterConfig waterCfg;
+        waterCfg.WaterLevel = m_envDocument.Config.WaterLevel;
+        m_water.Initialize(m_terrainBridge.get(), waterCfg);
+
+        for (const auto& road : m_envDocument.Roads)
+        {
+            if (road.ControlPoints.size() < 2u) continue;
+            m_roads.AddRoad(road.RoadId,
+                m_envDocument.ExpandRoadControlPoints(road), road.Closed);
+        }
+        for (const auto& cell : m_envDocument.TouchedCells)
+        {
+            const uint32_t cellId = static_cast<uint32_t>(cell.X + 512) * 4096u +
+                static_cast<uint32_t>(cell.Z + 512);
+            m_roads.ActivateCell(cellId, cell.X, cell.Z);
+            m_vegetation.ActivateCell(cellId, cell.X, cell.Z);
+            m_water.ActivateCell(cellId, cell.X, cell.Z);
+        }
+        m_vegetation.Update(m_camera.Position, m_elapsed);
+        m_roads.Update(m_camera.Position);
+        m_water.Update(m_camera.Position, m_elapsed);
+        m_envPreview.Rebuild(m_envDocument, &m_vegetation, &m_roads, &m_water);
+    }
+
     bool LoadSceneFile(const std::filesystem::path& path)
     {
         std::string error;
+        m_envPreview.Shutdown();
+        m_water.Shutdown();
+        m_roads.Shutdown();
+        m_vegetation.Shutdown();
+        m_terrainBridge.reset();
         m_world.Clear();
         if (!Aether::Scene::Serialization::SceneSerializer::LoadFromFile(
                 m_world, &m_assets, path, error))
@@ -463,11 +566,25 @@ private:
             AETHER_LOG_ERROR("EditorUI", "Failed to load scene '", path.string(), "': ", error);
             return false;
         }
+        m_envDocument.ResetToDefaults();
+        const auto envPath = EnvironmentScenePath(path);
+        if (std::filesystem::exists(envPath))
+        {
+            std::string envError;
+            if (!m_envDocument.LoadFromFile(envPath, envError))
+            {
+                AETHER_LOG_ERROR("EditorUI", "Failed to load environment edits '",
+                    envPath.string(), "': ", envError);
+            }
+        }
+        if (m_envTools) m_envTools->GetCommandStack().Clear();
         RebuildSystems();
         m_editorState.ScenePath = path.generic_string();
         m_editorState.Selected = Aether::Scene::EntityId::Invalid();
+        m_wasPlaying = false;
         AETHER_LOG_INFO("EditorUI", "Scene loaded: ", path.generic_string(),
-            " (", m_world.GetEntityCount(), " entities)");
+            " (", m_world.GetEntityCount(), " entities, ",
+            m_envDocument.TouchedCells.size(), " edited cells)");
         return true;
     }
 
@@ -480,6 +597,16 @@ private:
             AETHER_LOG_ERROR("EditorUI", "Failed to save scene '", path.string(), "': ", error);
             return false;
         }
+        if (!m_envDocument.TouchedCells.empty() || !m_envDocument.Roads.empty() ||
+            !m_envDocument.Waters.empty() || !m_envDocument.Actors.empty())
+        {
+            std::string envError;
+            if (!m_envDocument.SaveToFile(EnvironmentScenePath(path), envError))
+            {
+                AETHER_LOG_ERROR("EditorUI", "Failed to save environment edits: ", envError);
+                return false;
+            }
+        }
         m_editorState.ScenePath = path.generic_string();
         AETHER_LOG_INFO("EditorUI", "Scene saved to ", path.generic_string());
         return true;
@@ -491,6 +618,7 @@ private:
         m_animations.SyncWorld(m_world);
         m_physics.SyncWorld(m_world);
         m_audio.SyncWorld(m_world, m_camera.Position, m_camera.GetForwardVector());
+        if (m_envTools) RebuildEnvironmentSystems();
     }
 
     // Owned for the whole application lifetime: AnimationSystem keeps a raw
@@ -511,6 +639,14 @@ private:
     Aether::Editor::EditorState m_editorState;
     Aether::Editor::ImGuiRenderer m_imgui;
     std::unique_ptr<Aether::Editor::EditorUI> m_ui;
+    Aether::Editor::EnvironmentEditDocument m_envDocument;
+    std::unique_ptr<Aether::Editor::EnvironmentToolset> m_envTools;
+    Aether::Editor::EnvironmentPreview m_envPreview;
+    std::unique_ptr<Aether::World::TerrainHeightfield> m_terrainBridge;
+    Aether::World::VegetationSystem m_vegetation;
+    Aether::World::RoadSystem m_roads;
+    Aether::World::WaterSystem m_water;
+    bool m_wasPlaying = false;
     float m_elapsed = 0.0f;
 };
 

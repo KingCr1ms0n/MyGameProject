@@ -84,6 +84,7 @@ public:
     bool ShowAssetBrowser = true;
     bool ShowConsole = true;
     bool ShowPerformance = false;
+    bool ShowEnvironmentTools = true;
     std::string ScenePath;
 
     void PushLog(LogLevel level, std::string_view category, std::string_view message);

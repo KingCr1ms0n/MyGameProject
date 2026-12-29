@@ -18,12 +18,14 @@ AetherCore ← AetherGameFramework
 
 1. **RHI 后端隔离**：仅 `Engine/RHI/D3D12/**`、`Editor/UI/ImGuiRenderer.cpp` 与集成测试可直接包含 `d3d12.h`；`Engine/RHI/` 公共头与 `Engine/Renderer/`、`Engine/Resource/` 只使用后端中立接口。
 2. **资源与 GPU 解耦**：`AetherResource` 只产出 CPU 侧数据（`AssetRecord`、`Rgba8Image`、glTF 场景数据）；`Texture2D`/`Mesh` 的 D3D12 上传由 `AetherRenderer` 发起，经 `RHIContext::AsyncUpload` 在 Copy 队列完成。
-3. **CPU 侧编辑器逻辑可测**：`EditorState`、`EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations` 不 include `imgui.h`；`EditorUI` 是唯一 ImGui 消费者。
+3. **CPU 侧编辑器逻辑可测**：`EditorState`、`EditorCommandStack`、`AssetThumbnailCache`、`AssetOperations` 与 `Editor/Tools/` 的 `EnvironmentBrush`/`EnvironmentEditDocument`/`EnvironmentToolset` 不 include `imgui.h`；`EditorUI` 是唯一 ImGui 消费者，环境编辑工具可脱离 UI 直接单测。
 4. **任务与帧同步**：CPU 并行任务统一提交到 `Threading::GlobalTaskGraph()`，帧末通过 `FrameSyncPoint::WaitForFrameTasks()` 收敛；禁止在渲染线程使用裸 `std::async` 管理 GPU 资源生命周期。
 5. **GPU 释放**：卸载路径使用 `RHIContext::DeferRelease` / `FencedReleaseQueue` 按 `submissionFence + frameLag` 延迟释放，禁止逐对象 `WaitForGPU()` 全局停顿。
 6. **共享文件唯一 Owner**：`CMakeLists.txt`、`Runtime/Main/main.cpp`、`Runtime/Game/GameConfig.*`、`ModernPipeline.*`、`AtmosphereGoldenScene.h`、`Docs/**`、`README.md` 按路线图 §3.3/§六 由唯一 Owner 合并，避免并行写冲突。
 7. **第三方源码版本锁定**：Assimp 5.4.3（仅 GLTF importer）、DirectXTex sept2023、Jolt 5.3.0、miniaudio、Lua 5.4.7、Dear ImGui 1.92.2b、GoogleTest 1.17.0、RecastNavigation/Detour 1.6.0（Zlib，`DT_POLYREF64`）；第三方目标统一 `/W0` 且头文件不泄漏到引擎公共接口。
 8. **基准图保护**：任何改变渲染输出的改动须跑 `AetherRenderBaseline.exe --compare --preset=<全部 9 项>`，容差 `MAE<=1 / P95<=6 / OutlierRatio<=0.5% / OutlierThreshold=20`，且 0 Debug Layer 错误。
+
+`OW-019`/`OW-025` 已实现编辑器四类环境工具：`Editor/Tools/**` 保持 CPU-only 编辑逻辑，不进入 Runtime；`EnvironmentEditDocument` 按 `World::CellCoord` 输出 `.env.json` sidecar（与 `SceneSerializer` 实体/组件配合），通过 `ApplyToWorld()` 仅在有编辑数据时注入 `__EnvironmentTerrain`（opt-in 保护，缺省庄园场景与 9 张固定基准图不变）；`EnvironmentToolset` 消费 `AetherWorld` 的 `ITerrainQuery`/`RoadSystem`/`WaterSystem`/`VegetationSystem` 契约并按 `EnvironmentEditCommand` 精确 before/after delta 支撑 Undo/Redo 与 Play/Stop 恢复；`EnvironmentPreview` 通过 `Renderer::MeshData`/`RenderItem` 复用既有渲染管线而不新增渲染后端；数据契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`。
 
 ## 待建立的新依赖（Planned）
 

@@ -653,6 +653,10 @@ target_link_libraries(AetherGameplay
 # AetherEditorUI: Stage 9 ImGui panels, gizmo and scene interaction
 # -----------------------------------------------------------------------------
 add_library(AetherEditorUI STATIC
+    Editor/Tools/EnvironmentBrush.cpp
+    Editor/Tools/EnvironmentEditDocument.cpp
+    Editor/Tools/EnvironmentToolset.cpp
+    Editor/Tools/Rendering/EnvironmentPreview.cpp
     Editor/UI/EditorState.cpp
     Editor/UI/EditorCommandStack.cpp
     Editor/UI/AssetThumbnailCache.cpp
@@ -672,6 +676,7 @@ target_link_libraries(AetherEditorUI
         AetherRHI
         AetherRenderer
         AetherScene
+        AetherWorld
         AetherImGui
 )
 
@@ -687,6 +692,7 @@ target_link_libraries(AetherEditor
         AetherApplication
         AetherRenderer
         AetherScene
+        AetherWorld
         AetherAudio
         AetherPhysics
         AetherEditorUI
@@ -813,6 +819,11 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12CharacterTests.cpp
         Tests/UnitTests/Stage12NavigationTests.cpp
         Tests/UnitTests/Stage12NpcTests.cpp
+        Tests/UnitTests/Stage12EnvironmentEditorTests.cpp
+        Editor/Tools/EnvironmentBrush.cpp
+        Editor/Tools/EnvironmentEditDocument.cpp
+        Editor/Tools/EnvironmentToolset.cpp
+        Editor/Tools/Rendering/EnvironmentPreview.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -880,6 +891,13 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12CharacterRenderTests.cpp
         Tests/IntegrationTests/Stage12NavigationIntegrationTest.cpp
         Tests/IntegrationTests/Stage12NpcIntegrationTest.cpp
+        Tests/IntegrationTests/Stage12EnvironmentEditorRenderTests.cpp
+        Editor/Tools/EnvironmentBrush.cpp
+        Editor/Tools/EnvironmentEditDocument.cpp
+        Editor/Tools/EnvironmentToolset.cpp
+        Editor/Tools/Rendering/EnvironmentPreview.cpp
+        Editor/UI/EditorCommandStack.cpp
+        Editor/UI/EditorState.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -990,6 +1008,7 @@ if(AETHER_BUILD_TESTS)
                 AETHER_ROAD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Road.hlsl"
                 AETHER_ROAD_TERRAIN_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/RoadTerrainProbe.hlsl"
                 AETHER_CHARACTER_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/CharacterProbe.hlsl"
+                AETHER_ENV_EDITOR_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/EnvironmentEditorProbe.hlsl"
         )
     endif()
 

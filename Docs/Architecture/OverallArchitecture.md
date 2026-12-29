@@ -53,8 +53,8 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherRHID3D12 | 已实现（Stage 2–4, OW-005/OW-007） | D3D12 Device/Queue/List/Buffer/Texture/SwapChain/Fence/Descriptor/Pipeline/Timestamp/RayTracing，含 READBACK 堆、纹理回读、静态 BLAS 缓存与 Copy 队列 |
 | AetherRHI | 已实现（Stage 3–4, OW-004/OW-005） | 后端工厂 + `RHIContext` 帧编排（双帧资源、同步、Resize、离屏目标、Copy 队列 `AsyncUpload`、`DeferRelease` 延迟释放） |
 | AetherApplication | 已实现（Stage 0–4） | 引擎生命周期、主循环、Resize 协调、`OnRender` 钩子 |
-| AetherEditor | 已实现（Stage 5–9） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频 + Stage 9 Dear ImGui 编辑器 UI（层级/检查器/材质编辑器/资产浏览器/控制台/视口拾取与 Gizmo/Play/Stop/场景保存加载） |
-| AetherEditorUI | 已实现（Stage 9, OW-002） | CPU-only `EditorState`、`EditorCommandStack`（Undo/Redo）、`AssetThumbnailCache`、`AssetOperations`（重命名/删除/拖放/Prefab）、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI`（面板、视口网格/坐标轴、选中轮廓、资产缩略图与拖放），链接 `AetherImGui` |
+| AetherEditor | 已实现（Stage 5–9；Stage 12, OW-019/OW-025） | 默认加载 `Content/Scenes/ManorEstate.scene.json` 真实 glTF 庄园并启用 Stage 7 现代管线 + Stage 8 动画/物理/音频 + Stage 9 Dear ImGui 编辑器 UI（层级/检查器/材质编辑器/资产浏览器/控制台/视口拾取与 Gizmo/Play/Stop/场景保存加载）；OW-019/OW-025 接入四类环境编辑工具、分块 `.env.json` 与场景同步保存/加载、Play/Stop 快照与预览 RenderItem 注入 |
+| AetherEditorUI | 已实现（Stage 9, OW-002；Stage 12, OW-019/OW-025） | CPU-only `EditorState`、`EditorCommandStack`（Undo/Redo）、`AssetThumbnailCache`、`AssetOperations`（重命名/删除/拖放/Prefab）、`ImGuiRenderer`（Win32/DX12 后端与 SRV 堆）、`EditorUI`（面板、视口网格/坐标轴、选中轮廓、资产缩略图与拖放）；`Editor/Tools/` 环境编辑文档/笔刷/四类工具控制器/撤销命令与 `EnvironmentPreview` 预览渲染，按 `Cell` 分块 `.env.json` 序列化并写回 `Scene::World`，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`；链接 `AetherImGui`、`AetherWorld` |
 | AetherImGui | 已实现（Stage 9） | 固定版本 Dear ImGui 1.92.2b 核心与 Win32/DX12 后端静态库，编译警告屏蔽 `/W0` |
 | AetherRuntime | 已实现（Stage 5–10） | 数据驱动加载 `GameProject.json`（场景/配置/输入/脚本）并逐帧模拟 Stage 8 三套系统与 Lua 脚本，可从打包目录独立运行 |
 | AetherRenderer | 已实现（Stage 4–11 第八批, OW-007/OW-012/OW-014/OW-015） | DXC 编译、Basic/PBR 材质、Mesh（Triangle/Cube/Sphere/Plane）、Transform、Camera、Depth Buffer、前向渲染、环境贴图/IBL/BRDF LUT、方向光阴影贴图与 Cascade Shadow Maps（PCF + 边界过渡）、点光源 Cube Shadow Maps、屏幕空间接触阴影、`SceneRenderer` 数据驱动桥接；Stage 7 Render Graph、MRT/GBuffer、延迟光照、HDR、Bloom、Tone Mapping、Color Grading、TAA、SSAO/GTAO；按级联世界纹素与光入射角自适应法线/深度偏置的 CSM 与可配置阴影强度；Stage 8 `AnimationSystem` 骨骼蒙皮与片段混合；Stage 11 Rayleigh/Mie 大气散射天空、空气透视、指数高度体积雾、电影级 split toning、相机运动模糊、Circle-of-Confusion 景深、屏幕空间阳光光柱、PCSS 可变半影高质量阴影与 CSM 遮挡体积光柱；DXR inline RayQuery 反射/阴影 + 一次弹跳 GI、GPU Culling/Driven、LargeScaleOptimizer、ResourceStreaming、UploadBufferPool/MemoryBudgetManager、静态 BLAS 缓存与 TLAS 增量更新；`Engine/Renderer/Instancing/` 通用实例框架（`InstanceBatchBuilder` 按 mesh/material/type 分组、176 字节 `InstanceBuffer` 与 `GpuCullingInstanceData` 布局兼容、每类型距离/屏幕尺寸/阴影剔除、`IndirectInstanceDrawer` 通用 `ExecuteIndirect` 路径与 `MemoryBudgetManager` 显存记账）；`Engine/Renderer/Water/WaterRenderer` 与 `Water.hlsl`（RenderGraph opt-in Water Pass、动态顶点/索引缓冲上传、屏幕空间反射/折射、浅水深色与岸线泡沫）；`Engine/Renderer/Road/RoadRenderer` 与 `Road.hlsl`（opt-in 道路带管线、沥青/碎石/土路材质混合、路肩/过渡、车辙、中心虚线、深度写入防穿插） |
@@ -76,7 +76,8 @@ AetherRenderer  AetherApplication (Application lifecycle)
 以下模块/能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`（Stage 12，`OW-001`–`OW-026`）：
 
 - `Engine/Gameplay/`：角色控制器、导航寻路与 NPC 行为系统（`OW-016`/`OW-017`/`OW-018` 已实现；契约分别见 `Docs/Architecture/CharacterDataContract.md`、`Docs/Architecture/NavigationDataContract.md`、`Docs/Architecture/NpcBehaviorDataContract.md`，道路系统契约见 `Docs/Architecture/RoadDataContract.md`）。
-- `Editor/Tools/`、`Tools/AssetCompiler/`、`Tools/WorldBaker/`：地形/植被/道路/水体编辑工具与内容烘焙 — `OW-019`、`OW-020`、`OW-025`。
+- `Editor/Tools/`：地形/植被/道路/水体编辑工具与端到端收口（`OW-019`/`OW-025` 已实现，契约见 `Docs/Architecture/EnvironmentEditorDataContract.md`）。
+- `Tools/AssetCompiler/`、`Tools/WorldBaker/`：内容烘焙工具链 — `OW-020`（Planned）。
 - `E-07`/`E-08` GPU Skinning 与 Animation State Machine、`E-10` Virtual Texture/VRS/Mesh Shader、`E-11` 性能预算与长时压测、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-021`–`OW-024`、`OW-026`。
 
 ## 坐标与数学约定（Stage 4 已定稿）

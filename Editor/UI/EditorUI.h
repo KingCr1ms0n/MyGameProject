@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Editor/Tools/EnvironmentToolset.h"
 #include "Editor/UI/AssetOperations.h"
 #include "Editor/UI/AssetThumbnailCache.h"
 #include "Editor/UI/EditorCommandStack.h"
@@ -65,6 +66,8 @@ public:
 
     EditorCommandStack& GetCommandStack() noexcept { return m_commands; }
     AssetThumbnailCache& GetThumbnailCache() noexcept { return m_thumbnails; }
+    void SetEnvironmentToolset(EnvironmentToolset* tools) noexcept { m_tools = tools; }
+    EnvironmentToolset* GetEnvironmentToolset() const noexcept { return m_tools; }
 
 private:
     struct ViewportRect
@@ -85,6 +88,10 @@ private:
     void DrawPerformance(const ViewportRect& viewport);
     void DrawViewportGizmo(const ViewportRect& viewport);
     void DrawViewportGrid(const ViewportRect& viewport, ImDrawList* drawList);
+    void DrawEnvironmentTools();
+    void DrawBrushCursor(const ViewportRect& viewport);
+    bool BrushWorldHit(float vx, float vy, const ViewportRect& viewport,
+        Math::Vector3& outHit) const;
     ImTextureRef GetThumbnailTexture(const std::filesystem::path& path);
 
     EditorState& m_state;
@@ -97,6 +104,7 @@ private:
     Callbacks m_callbacks;
 
     EditorCommandStack m_commands;
+    EnvironmentToolset* m_tools = nullptr;
     TrackedEntityId m_entityIdSlot =
         std::make_shared<Scene::EntityId>(Scene::EntityId::Invalid());
     AssetThumbnailCache m_thumbnails;
@@ -115,6 +123,9 @@ private:
     bool m_editTransformBeforeValid = false;
     EntityTransformSnapshot m_editTransformBefore;
     GizmoDragState m_drag;
+    bool m_toolClickConsumed = false;
+    bool m_hasBrushHit = false;
+    Math::Vector3 m_lastBrushHit{};
 };
 
 } // namespace Aether::Editor
