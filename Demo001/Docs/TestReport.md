@@ -106,3 +106,11 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 引擎侧修复 `SSAOBlur` SRV 寄存器绑定错位与 SSAO 噪声帧依赖，新增回归测试 `Stage7ModernPipeline.SSAODoesNotCollapseAmbientOcclusion`；`Demo001/GameProject.json` 恢复 `"ssao": true`（保留第二轮调优参数）。
 * CTest Debug/Release **472/472 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；Debug/Release `/W4` 零警告零错误。
 * `Build/Packages/Demo001-Release` 重打包 **87 files / 51,014,786 bytes，`VERIFIED`**；包内同机位截图与 `Demo001/Docs/Demo001Final.png`（`Compare/11_ssao_fixed_final.png`）区域 RGB 完全一致。
+
+## 7. 补充回归：水体与树冠资产专项修复后（2026-12-30）
+
+* 根因：`GLTFImporter` 的 `aiProcess_ConvertToLeftHanded` 对导入网格取反 Z，而 `GenerateDemo001Assets.py` 直接按引擎左手系导出，导致地形/道路/溪流网格相对场景实体与 `TerrainComponent` 高度场 Z 轴镜像；水面被埋在平草地之下。生成器已按 `ManorAssetGenerator` 同一约定预取反 Z、反转绕序并支持 uint32 索引，同时重建溪流水面、512 图集与密叶树冠。
+* CTest Debug/Release **472/472 PASS**（Release 首次遇 1 次文件时间戳粒度导致的 `HotReloadDetectsChangeAndInvalidatesDependents` 偶发失败，单测复跑通过，全量复跑 472/472）。
+* `smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；Debug/Release `/W4` 零警告零错误。
+* `Build/Packages/Demo001-Release` 重打包 **87 files / 57,212,082 bytes，`VERIFIED`**；包内截图与 `Demo001/Docs/Demo001Final.png` 四区域 RGB 完全一致。
+* 前后对比截图：`Demo001/Docs/Compare/Diagnostics/wt_01_default.png` → `wt_22_tree_final.png`、`wt_23_creek_final.png`。

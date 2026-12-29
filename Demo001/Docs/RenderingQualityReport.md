@@ -307,3 +307,34 @@ Demo001/GameProject.json (render)
 仅在接触缝隙处产生轻微遮蔽，无整体压暗、无灰雾。`Demo001/Docs/Demo001Final.png` 已同步为 `11_ssao_fixed_final.png`。
 
 编译：Debug/Release `/W4` 零警告零错误；CTest Debug/Release **472/472 PASS**（含新增回归测试）；`smoke_ow026.py` 18/18 PASS；`smoke_demo001.py` 20/20 PASS；`Build/Packages/Demo001-Release` 重打包 87 files / 51,014,786 bytes `VERIFIED`，包内截图与 `11_ssao_fixed_final.png` 区域 RGB 完全一致。
+
+---
+
+## 十二、水体丢失与树冠粗糙专项修复（2026-12-29 23:25 后）
+
+### 12.1 问题与根因定位
+
+用户反馈 `screenshot_20261229_232507.png` 中溪流只剩浅色土沟、未见水面，松树树冠过于稀疏粗糙，并给出参考图 `screenshot_20261229_232541.png`（密集针叶柏树）。
+
+分层诊断（抬升水面、红色纯色水体、仅渲染水体/隐藏地形、谷底红色标记）确认：
+
+1. **根本原因是 glTF 导出坐标系与引擎导入器方向相反**：`Engine/Resource/Import/GLTFImporter.cpp` 使用 `aiProcess_ConvertToLeftHanded`，导入时会把 glTF 的 **Z 轴取反**并反转绕序，以还原 `Tools/ManorAssetGenerator` 的「导出前取反 Z + 反转绕序」约定。而 `Tools/GenerateDemo001Assets.py` 此前直接按引擎左手系坐标导出 Demo001 网格，导致导入后所有程序化网格在 Z 轴镜像：
+   - 地形溪谷实际渲染在 `z ≈ -45`（庄园后方），而 `TerrainComponent` 高度场、道路配置、水体实体 `CreekWaterSurface` 均在 `z ≈ +45`（庄园前方）；
+   - 水面原本还使用了绝对世界坐标 `z≈31.6~49` 再叠加实体 `z=42`，进一步漂移到 `z≈73~91` 并埋入平地；
+   - 土路带也镜像到庄园后方，与地形 splat 道路层错位。
+2. **树冠粗糙**：原松树仅 5 层 10 边锥形楔片（1174 顶点）与 128×128 图集，橡树仅 5 个椭球叶团；缺少细密叶片/针叶簇层次。
+
+### 12.2 修改内容
+
+* `Tools/GenerateDemo001Assets.py`
+  * `MeshBuilder::to_accessors()` 按 `ManorAssetGenerator` 同一约定导出：位置/法线 Z 取反、每三角形绕序反转，使 Assimp 导入后与场景变换及 `TerrainComponent` 高度场逐点对齐；顶点数超 65535 时自动切换 `5125` uint32 索引（`BufferBuilder::u32`，`validate_gltf` 同步支持）。
+  * `build_creek_surface()` 改用局部坐标（扣除 `CREEK_BASE_Z`），加宽至 `hw=4.2`、96 段；`tex_water` 升级为 512 分层流纹/焦散/卵石/岸沫。
+  * `ATLASES` 升级：`PineAtlas` / `OakAtlas` 512、`ShrubAtlas` 256、`WaterAtlas` 512；新增 `tex_pine_atlas`、`tex_oak_atlas` 与裂纹树皮 `_tex_bark`。
+  * 新增 `MeshBuilder.add_leaf_blade()`；重建 `build_tree_pine`（108 层螺旋枝 + 34 圈内层针叶套，细密针叶簇）、`build_tree_oak`（6 主枝+18 次级枝+逐簇叶片）、`build_shrub`（枝条+叶片）。
+* `Content/Demo001/Scenes/Demo001Manor.scene.json`：同步 treeoak / treepine / shrubround / creeksurface 内联材质参数；水面 `baseColor=[0.60,0.82,0.90]`、`metallic=0.04`、`roughness=0.12`。
+
+### 12.3 效果与验证
+
+* 修复后同机位截图：`Diagnostics/wt_23_creek_final.png`（`--spawn=20,0,60`，溪流可见完整水面、岸边浅色卵石带与流纹）与 `Diagnostics/wt_22_tree_final.png`（`--spawn=-20,0,3`，松树针叶密度大幅提升）；默认视角土路回归到庄园正前方并与地形 splat 对齐。
+* 引擎 C++ 代码未改动；地形/道路/水体物理与渲染首次完全对齐，角色涉水高度 `waterLevel=-1.05` 与可见水面一致。
+* 最终演示截图 `Demo001/Docs/Demo001Final.png` 已同步为修复后默认视角；完整回归：Debug/Release `/W4` 零警告零错误、CTest 双配置 **472/472 PASS**、`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**、`Build/Packages/Demo001-Release` **87 files / 57,212,082 bytes `VERIFIED`**，包内截图与 `Demo001Final.png` 四区域 RGB 完全一致。

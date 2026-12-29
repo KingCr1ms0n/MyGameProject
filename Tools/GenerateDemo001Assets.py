@@ -153,32 +153,89 @@ def tex_forest_floor(x: int, y: int, s: int) -> tuple[float, float, float, float
 
 
 def tex_water(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """Clear shallow creek: layered flow ripples, caustics, pebbles and bank foam."""
     u, v = x / s, y / s
-    wave = math.sin(u * 24.0 + math.sin(v * 10.0) * 1.6) * 0.5 + 0.5
-    caustic = math.exp(-((wave - 0.5) ** 2) / 0.012) * 0.24
-    ripple = math.sin((u * 9.0 + v * 13.0) * 2.0 * math.pi) * 0.04
-    return 0.14 + caustic * 0.7, 0.34 + caustic + ripple, 0.42 + caustic + ripple, 1.0
+    flow = (math.sin(u * 38.0 + math.sin(v * 14.0) * 2.2) * 0.5
+            + 0.5 * math.sin(u * 83.0 - v * 27.0 + math.sin(u * 11.0) * 3.0))
+    flow01 = clamp(flow * 0.5 + 0.5)
+    ripple = math.sin((u * 19.0 + v * 31.0) * 2.0 * math.pi) * 0.5 + 0.5
+    caustic = math.exp(-((flow01 - 0.52) ** 2) / 0.0045) * 0.32
+    pebble = hash2(x // 7, y // 7, 151)
+    shallow = smoothstep(0.52, 0.94, hash2(x // 24, y // 24, 157))
+    stone = smoothstep(0.70, 0.92, pebble) * shallow * 0.22
+    edge = smoothstep(0.84, 0.99, abs(v * 2.0 - 1.0))
+    foam = edge * (0.08 + 0.10 * ripple)
+    r = clamp(0.16 + caustic * 0.55 + ripple * 0.05 + stone * 0.80 + foam)
+    g = clamp(0.42 + caustic * 0.70 + ripple * 0.07 + stone * 0.78 + foam)
+    b = clamp(0.50 + caustic * 0.66 + ripple * 0.08 + stone * 0.68 + foam)
+    return r, g, b, 1.0
 
 
-def tex_tree_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+def _tex_bark(u: float, v: float, x: int, y: int, seed: int) -> tuple[float, float, float, float]:
+    """Fissured weathered bark with moss patches; u is normalized to [0, 1]."""
+    crack = math.sin(u * 110.0 + math.sin(v * 7.0) * 3.0
+                     + hash2(x // 6, y // 26, seed) * 2.2)
+    ridge = smoothstep(-0.15, 0.72, crack)
+    grain = (hash2(x, y // 4, seed + 1) - 0.5) * 0.10
+    moss = smoothstep(0.62, 0.90, hash2(x // 18, y // 18, seed + 2))
+    tone = 0.22 + ridge * 0.22 + grain
+    return (clamp(tone * (1.10 - moss * 0.42)),
+            clamp(tone * (0.86 - moss * 0.10)),
+            clamp(tone * (0.62 - moss * 0.36)), 1.0)
+
+
+def tex_pine_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """u < 0.25 = bark strip; u >= 0.25 = dense conifer needle clusters."""
     u, v = x / s, 1.0 - y / s
-    if u < 0.5:  # bark
-        fissure = math.sin(u * 90.0 + hash2(x // 8, y // 20, 97) * 5.0) * 0.14
-        grain = (hash2(x, y // 3, 101) - 0.5) * 0.12
-        v0 = 0.42 + fissure + grain
-        return v0 * 1.05, v0 * 0.82, v0 * 0.58, 1.0
-    leaf = hash2(x // 5, y // 5, 103)
-    vein = 0.12 if abs(((x + y) % 13) - 6) < 1 else 0.0
-    v0 = 0.34 + leaf * 0.44 + vein
-    return v0 * 0.66, v0 * 0.96, v0 * 0.52, 1.0
+    if u < 0.25:
+        return _tex_bark(u * 4.0, v, x, y, 97)
+    nu = (u - 0.25) / 0.75
+    needle = (math.sin(nu * 220.0 + v * 96.0 + hash2(x // 9, y // 9, 103) * 2.6) * 0.5 + 0.5)
+    fine = math.sin(nu * 460.0 - v * 175.0) * 0.07
+    tuft = hash2(x // 16, y // 16, 109)
+    shade = 0.20 + tuft * 0.32 + needle * 0.16 + fine
+    twig = smoothstep(0.86, 0.98,
+                      math.sin(v * 26.0 + math.sin(nu * 9.0) * 2.0) * 0.5 + 0.5)
+    return (clamp(shade * (0.42 - twig * 0.12)),
+            clamp(shade * (0.72 - twig * 0.26)),
+            clamp(shade * (0.28 - twig * 0.14)), 1.0)
+
+
+def tex_oak_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """u < 0.25 = bark strip; u >= 0.25 = small broadleaf clusters and veins."""
+    u, v = x / s, 1.0 - y / s
+    if u < 0.25:
+        return _tex_bark(u * 4.0, v, x, y, 97)
+    nu = (u - 0.25) / 0.75
+    gx, gy = int(nu * 18), int(v * 18)
+    fu, fv = (nu * 18) % 1.0 - 0.5, (v * 18) % 1.0 - 0.5
+    tilt = (hash2(gx, gy, 113) - 0.5) * 0.38
+    leaf_d = abs(fv - tilt * fu) * 1.35 + abs(fu) * 0.85
+    leaf_mask = 1.0 - smoothstep(0.32, 0.46, leaf_d)
+    vein = (1.0 - smoothstep(0.008, 0.035, abs(fv - tilt * fu))) * leaf_mask
+    var = hash2(gx, gy, 127)
+    shade = 0.24 + var * 0.30 + vein * 0.10
+    bg = 0.16 + hash2(x // 4, y // 4, 131) * 0.10
+    r = bg * 0.72 + leaf_mask * (shade * 0.62 - bg * 0.72)
+    g = bg * 0.90 + leaf_mask * (shade * 0.94 - bg * 0.90)
+    b = bg * 0.50 + leaf_mask * (shade * 0.44 - bg * 0.50)
+    return clamp(r), clamp(g), clamp(b), 1.0
 
 
 def tex_shrub_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
     u, v = x / s, 1.0 - y / s
-    leaf = hash2(x // 4, y // 4, 107)
-    vein = 0.10 if (x + y) % 11 < 2 else 0.0
-    berry = smoothstep(0.24, 0.10, sdf_circle(u, v, 0.75, 0.75, 0.09))
-    base = (0.30 + leaf * 0.36 + vein, 0.52 + leaf * 0.42 + vein, 0.24 + leaf * 0.28, 1.0)
+    gx, gy = int(u * 14), int(v * 14)
+    fu, fv = (u * 14) % 1.0 - 0.5, (v * 14) % 1.0 - 0.5
+    tilt = (hash2(gx, gy, 107) - 0.5) * 0.4
+    leaf_mask = 1.0 - smoothstep(0.30, 0.48, abs(fv - tilt * fu) * 1.3 + abs(fu) * 0.8)
+    leaf = hash2(gx, gy, 109)
+    vein = 0.08 if abs(fv - tilt * fu) < 0.03 else 0.0
+    shade = 0.26 + leaf * 0.36 + vein
+    bg = 0.16 + hash2(x // 6, y // 6, 111) * 0.08
+    base = (bg * 0.75 + leaf_mask * (shade * 0.62 - bg * 0.75),
+            bg * 0.90 + leaf_mask * (shade * 0.96 - bg * 0.90),
+            bg * 0.50 + leaf_mask * (shade * 0.46 - bg * 0.50), 1.0)
+    berry = smoothstep(0.22, 0.10, sdf_circle(u, v, 0.75, 0.75, 0.07))
     if berry > 0.01:
         return (base[0] * (1 - berry) + 0.78 * berry,
                 base[1] * (1 - berry) + 0.12 * berry,
@@ -336,7 +393,7 @@ STANDALONE_TEXTURES = {
     "CreekBank_BaseColor": (tex_creek_bank, 256),
     "MeadowGrass_BaseColor": (tex_meadow_grass, 256),
     "ForestFloor_BaseColor": (tex_forest_floor, 256),
-    "WaterSurface_BaseColor": (tex_water, 256),
+    "WaterSurface_BaseColor": (tex_water, 512),
     "Icon_Apple": (icon_apple, 64),
     "Icon_Bread": (icon_bread, 64),
     "Icon_Key": (icon_key, 64),
@@ -348,12 +405,13 @@ STANDALONE_TEXTURES = {
 }
 
 ATLASES = {
-    "TreeAtlas": (tex_tree_atlas, 128),
-    "ShrubAtlas": (tex_shrub_atlas, 128),
+    "PineAtlas": (tex_pine_atlas, 512),
+    "OakAtlas": (tex_oak_atlas, 512),
+    "ShrubAtlas": (tex_shrub_atlas, 256),
     "FlowerAtlas": (tex_flower_atlas, 128),
     "DiningAtlas": (tex_dining_atlas, 128),
     "CharacterAtlas": (tex_character_atlas, 128),
-    "WaterAtlas": (tex_water, 128),
+    "WaterAtlas": (tex_water, 512),
 }
 
 # ---------------------------------------------------------------------------
@@ -544,6 +602,11 @@ class BufferBuilder:
         return self.accessor(view, 5123, len(values), "SCALAR",
                              ([min(values)], [max(values)]) if values else None)
 
+    def u32(self, values: list[int]) -> int:
+        view = self.append(struct.pack(f"<{len(values)}I", *values), 34963)
+        return self.accessor(view, 5125, len(values), "SCALAR",
+                             ([min(values)], [max(values)]) if values else None)
+
     def u8_vec4(self, values: list[int]) -> int:
         view = self.append(struct.pack(f"<{len(values)}B", *values), 34962)
         return self.accessor(view, 5121, len(values) // 4, "VEC4")
@@ -677,18 +740,53 @@ class MeshBuilder:
                 self.indices.extend([a, b, c, a, c, d])
             self.indices.extend([bottom, rings[-1][ix], rings[-1][nx]])
 
+    def add_leaf_blade(self, base, tip, width: float, side,
+                       rect=(0, 0, 1, 1), normal_bias=None) -> None:
+        """Thin diamond leaf/needle spray; double-sided material renders both faces."""
+        axis = v_sub(tip, base)
+        length = max(1e-6, math.sqrt(sum(c * c for c in axis)))
+        tangent = [c / length for c in axis]
+        dot = sum(side[k] * tangent[k] for k in range(3))
+        s = v_norm([side[k] - tangent[k] * dot for k in range(3)])
+        n = v_norm(v_cross(tangent, s))
+        if normal_bias is not None:
+            n = v_norm([n[k] * 0.45 + normal_bias[k] * 0.55 for k in range(3)])
+        mid = [base[k] + axis[k] * 0.45 for k in range(3)]
+        p0 = base
+        p1 = [mid[k] + s[k] * width * 0.5 for k in range(3)]
+        p2 = tip
+        p3 = [mid[k] - s[k] * width * 0.5 for k in range(3)]
+        i0 = self.vertex(p0, n, self.uv_in(rect, 0.08, 0.10))
+        i1 = self.vertex(p1, n, self.uv_in(rect, 0.92, 0.10))
+        i2 = self.vertex(p2, n, self.uv_in(rect, 0.92, 0.90))
+        i3 = self.vertex(p3, n, self.uv_in(rect, 0.08, 0.90))
+        self.indices.extend([i0, i1, i2, i0, i2, i3])
+
     def to_accessors(self, b: BufferBuilder):
-        pos_min = [min(self.pos[i::3]) for i in range(3)]
-        pos_max = [max(self.pos[i::3]) for i in range(3)]
+        # Export engine left-handed geometry to glTF right-handed Y-up space by
+        # negating Z and reversing triangle winding, matching ManorAssetGenerator.
+        # GLTFImporter uses aiProcess_ConvertToLeftHanded, which restores the
+        # original coordinates; exporting un-mirrored positions would mirror the
+        # terrain, road and creek meshes in Z relative to the scene transforms
+        # and TerrainComponent heightfield.
+        pos = list(self.pos)
+        norm = list(self.norm)
+        pos[2::3] = [-v for v in pos[2::3]]
+        norm[2::3] = [-v for v in norm[2::3]]
+        pos_min = [min(pos[i::3]) for i in range(3)]
+        pos_max = [max(pos[i::3]) for i in range(3)]
         out = {
-            "POSITION": b.floats(self.pos, "VEC3", min_max=(pos_min, pos_max)),
-            "NORMAL": b.floats(self.norm, "VEC3"),
+            "POSITION": b.floats(pos, "VEC3", min_max=(pos_min, pos_max)),
+            "NORMAL": b.floats(norm, "VEC3"),
             "TEXCOORD_0": b.floats(self.uv, "VEC2"),
         }
         if self.skinned:
             out["JOINTS_0"] = b.u8_vec4(self.joints)
             out["WEIGHTS_0"] = b.floats(self.weights, "VEC4")
-        idx = b.u16(self.indices)
+        indices = []
+        for i in range(0, len(self.indices), 3):
+            indices.extend((self.indices[i], self.indices[i + 2], self.indices[i + 1]))
+        idx = b.u32(indices) if max(indices, default=0) > 65535 else b.u16(indices)
         return out, idx
 
 
@@ -774,80 +872,184 @@ def pbr(name: str, base: list[float], metallic: float, roughness: float,
 
 def build_tree_oak(atlas: bytes) -> dict:
     rng = random.Random(SEED + 1)
-    b = BufferBuilder()
     m = MeshBuilder()
-    bark = (0.0, 0.0, 0.5, 0.5)
-    foliage = (0.5, 0.0, 1.0, 1.0)
-    # Flared trunk + slight lean.
-    m.add_tube([0, 0, 0], [0.12, 4.4, -0.06], 0.46, 0.22, 10, bark,
-               rings=4, bulge=0.18, seed=11)
-    for k in range(5):
-        ang = k * 2.0 * math.pi / 5.0 + 0.3
-        m.add_tube([0, 0.0, 0], [math.cos(ang) * 0.65, 0.12, math.sin(ang) * 0.65],
-                   0.20, 0.06, 6, bark, seed=19 + k)
-    # Primary branches and irregular overlapping leaf lobes.
-    for k in range(5):
-        ang = k * 2.0 * math.pi / 5.0 + rng.uniform(-0.2, 0.2)
-        tip = [math.cos(ang) * rng.uniform(1.8, 2.6),
-               rng.uniform(4.6, 5.9),
-               math.sin(ang) * rng.uniform(1.8, 2.6)]
-        m.add_tube([0.08, 3.5, -0.04], tip, 0.16, 0.05, 7, bark, seed=31 + k)
-        m.add_ellipsoid([tip[0] * 0.85, tip[1] + 0.55, tip[2] * 0.85],
-                        [rng.uniform(1.5, 2.1), rng.uniform(1.2, 1.7),
-                         rng.uniform(1.5, 2.1)], 8, 12, foliage,
-                        bulge=0.26, seed=50 + k)
-    m.add_ellipsoid([0.1, 6.3, 0.0], [2.2, 1.7, 2.1], 9, 14, foliage,
-                    bulge=0.24, seed=77)
-    return build_gltf("TreeOak", m, pbr("OakBarkAndLeaves", [0.92, 0.98, 0.88, 1.0],
-                                        0.0, 0.88, True), atlas, builder=b)
+    bark = (0.0, 0.0, 0.25, 1.0)
+    m.add_tube([0, 0, 0], [0.12, 4.4, -0.06], 0.46, 0.22, 12, bark,
+               rings=5, bulge=0.16, seed=11)
+    for k in range(6):
+        ang = k * 2.0 * math.pi / 6.0 + 0.3
+        m.add_tube([0, 0.0, 0], [math.cos(ang) * 0.68, 0.12, math.sin(ang) * 0.68],
+                   0.20, 0.06, 7, bark, seed=19 + k)
+    crown_centers = []
+    for k in range(6):
+        ang = k * 2.0 * math.pi / 6.0 + rng.uniform(-0.18, 0.18)
+        tip = [math.cos(ang) * rng.uniform(1.7, 2.5),
+               rng.uniform(4.5, 5.9),
+               math.sin(ang) * rng.uniform(1.7, 2.5)]
+        root = [0.08, 3.4 + rng.uniform(-0.2, 0.2), -0.04]
+        m.add_tube(root, tip, 0.17, 0.055, 8, bark, rings=2, seed=31 + k)
+        for b in range(3):
+            ba = ang + (b - 1) * rng.uniform(0.45, 0.75)
+            start = [root[j] + (tip[j] - root[j]) * rng.uniform(0.45, 0.78)
+                     for j in range(3)]
+            length = rng.uniform(0.9, 1.5)
+            sub = [start[0] + math.cos(ba) * length,
+                   start[1] + rng.uniform(0.35, 1.05),
+                   start[2] + math.sin(ba) * length]
+            m.add_tube(start, sub, 0.065, 0.018, 6, bark, rings=1,
+                       seed=60 + k * 3 + b)
+            crown_centers.append((sub, rng.uniform(0.75, 1.15)))
+    crown_centers.append(([0.1, 6.5, 0.0], 1.55))
+    crown_centers.append(([0.6, 5.7, -0.4], 1.20))
+    for ci, (center, radius) in enumerate(crown_centers):
+        # Small inner volume prevents hollow silhouettes at oblique angles.
+        m.add_ellipsoid(center, [radius * 0.52, radius * 0.42, radius * 0.52],
+                        5, 8, (0.30, 0.05, 0.95, 0.95), bulge=0.28, seed=90 + ci)
+        for j in range(280):
+            theta = rng.uniform(0.0, 2.0 * math.pi)
+            phi = math.acos(rng.uniform(-0.55, 1.0))
+            rr = radius * (0.28 + 0.72 * rng.random() ** 0.55)
+            base = [center[0] + math.sin(phi) * math.cos(theta) * rr,
+                    center[1] + math.cos(phi) * rr * 0.80,
+                    center[2] + math.sin(phi) * math.sin(theta) * rr]
+            outward = v_norm([base[0] - center[0] + 0.1 * math.cos(theta),
+                              0.45 + 0.35 * math.cos(phi),
+                              base[2] - center[2] + 0.1 * math.sin(theta)])
+            la = theta + rng.uniform(-0.9, 0.9)
+            blen = rng.uniform(0.38, 0.62)
+            le = rng.uniform(-0.25, 0.65)
+            tip = [base[0] + math.cos(la) * blen * math.cos(le),
+                   base[1] + blen * math.sin(le),
+                   base[2] + math.sin(la) * blen * math.cos(le)]
+            side = [-math.sin(la), rng.uniform(-0.35, 0.35), math.cos(la)]
+            u0, v0 = rng.uniform(0.28, 0.76), rng.uniform(0.04, 0.74)
+            uv = (u0, v0, min(0.99, u0 + 0.22), min(0.98, v0 + 0.24))
+            m.add_leaf_blade(base, tip, rng.uniform(0.22, 0.34), side, uv, outward)
+    return build_gltf("TreeOak", m, pbr("OakBarkAndLeaves", [0.92, 1.0, 0.88, 1.0],
+                                        0.0, 0.86, True), atlas)
 
 
 def build_tree_pine(atlas: bytes) -> dict:
+    """Slender conifer with layered upward needle sprays (cypress/yew silhouette)."""
     rng = random.Random(SEED + 2)
-    b = BufferBuilder()
     m = MeshBuilder()
-    bark = (0.0, 0.0, 0.5, 0.5)
-    foliage = (0.5, 0.0, 1.0, 1.0)
-    m.add_tube([0, 0, 0], [0.0, 7.6, 0.0], 0.32, 0.06, 9, bark,
-               rings=4, bulge=0.14, seed=101)
-    for tier in range(5):
-        y = 1.7 + tier * 1.22
-        radius = 2.15 - tier * 0.36
-        height = 2.35 - tier * 0.22
-        # Jagged conical skirt built from radial wedges.
-        segs = 10
-        for s in range(segs):
-            a0 = 2.0 * math.pi * s / segs
-            a1 = 2.0 * math.pi * (s + 1) / segs
-            r0 = radius * (0.86 + 0.24 * hash2(s, tier, 121))
-            r1 = radius * (0.86 + 0.24 * hash2(s + 1, tier, 121))
-            tip = [0.0, y + height * (0.94 + 0.10 * rng.random()), 0.0]
-            p0 = [math.cos(a0) * r0, y, math.sin(a0) * r0]
-            p1 = [math.cos(a1) * r1, y, math.sin(a1) * r1]
-            n = v_norm(v_cross(v_sub(p1, p0), v_sub(tip, p0)))
-            i0 = m.vertex(p0, n, m.uv_in(foliage, s / segs, 0.0))
-            i1 = m.vertex(p1, n, m.uv_in(foliage, (s + 1) / segs, 0.0))
-            i2 = m.vertex(tip, n, m.uv_in(foliage, (s + 0.5) / segs, 1.0))
-            m.indices.extend([i0, i1, i2])
-            m.indices.extend([i2, i1, i0])  # double-sided needle clusters
-    return build_gltf("TreePine", m, pbr("PineBarkAndNeedles", [0.78, 0.96, 0.82, 1.0],
-                                         0.0, 0.90, True), atlas, builder=b)
+    bark = (0.0, 0.0, 0.25, 1.0)
+    trunk = [(0.00, 0.00, 0.00), (0.04, 1.35, 0.03), (-0.03, 2.85, -0.02),
+             (0.05, 4.45, 0.04), (-0.02, 6.10, -0.01), (0.01, 7.45, 0.01),
+             (0.00, 8.15, 0.00)]
+    for i in range(len(trunk) - 1):
+        t0, t1 = i / (len(trunk) - 1), (i + 1) / (len(trunk) - 1)
+        r0 = 0.27 * (1.0 - t0) ** 0.85 + 0.015
+        r1 = 0.27 * (1.0 - t1) ** 0.85 + 0.012
+        m.add_tube(trunk[i], trunk[i + 1], r0, r1, 12, bark,
+                   rings=3, bulge=0.10, seed=101 + i)
+
+    def trunk_at(y: float) -> list[float]:
+        for i in range(len(trunk) - 1):
+            if trunk[i][1] <= y <= trunk[i + 1][1]:
+                f = (y - trunk[i][1]) / (trunk[i + 1][1] - trunk[i][1])
+                return [trunk[i][k] + (trunk[i + 1][k] - trunk[i][k]) * f
+                        for k in range(3)]
+        return trunk[-1]
+
+    branches = 108
+    for k in range(branches):
+        t = k / (branches - 1)
+        y = 0.75 + 6.75 * t + rng.uniform(-0.05, 0.05)
+        ang = k * 2.39996 + rng.uniform(-0.12, 0.12)
+        envelope = (1.0 - t) ** 0.78 * (0.85 + 0.15 * math.sin(t * 9.0))
+        length = (0.22 + 1.32 * envelope) * rng.uniform(0.84, 1.12)
+        elev = math.radians(16.0 + 38.0 * t + rng.uniform(-7.0, 7.0))
+        ca, sa = math.cos(ang), math.sin(ang)
+        start = trunk_at(y)
+        end = [start[0] + ca * length * math.cos(elev),
+               y + length * math.sin(elev),
+               start[2] + sa * length * math.cos(elev)]
+        m.add_tube(start, end, 0.045 * (1.0 - t) + 0.010, 0.008, 5, bark,
+                   rings=2, seed=200 + k)
+        sprays = 16 + int((1.0 - t) * 10)
+        for s in range(sprays):
+            f = 0.10 + 0.90 * s / max(1, sprays - 1)
+            c = [start[j] + (end[j] - start[j]) * f for j in range(3)]
+            outward = v_norm([ca * 0.65 + rng.uniform(-0.25, 0.25),
+                              0.75 + 0.25 * t + rng.uniform(-0.15, 0.15),
+                              sa * 0.65 + rng.uniform(-0.25, 0.25)])
+            blades = 7 if t < 0.78 else 5
+            for j in range(blades):
+                spread = (j - (blades - 1) * 0.5) * 0.36 + rng.uniform(-0.14, 0.14)
+                ba = ang + spread
+                blen = (0.32 + 0.22 * (1.0 - t)) * rng.uniform(0.78, 1.22)
+                be = elev + math.radians(rng.uniform(4.0, 30.0))
+                tip = [c[0] + math.cos(ba) * blen * math.cos(be),
+                       c[1] + blen * math.sin(be),
+                       c[2] + math.sin(ba) * blen * math.cos(be)]
+                side = [-math.sin(ba), rng.uniform(-0.20, 0.20), math.cos(ba)]
+                u0, v0 = rng.uniform(0.28, 0.78), rng.uniform(0.04, 0.74)
+                uv = (u0, v0, min(0.99, u0 + 0.20), min(0.98, v0 + 0.22))
+                m.add_leaf_blade(c, tip, rng.uniform(0.09, 0.15), side, uv, outward)
+    # Inner needle sleeve hides bare trunk sections and gives a dense cypress body.
+    for ring in range(34):
+        y = 0.85 + ring * 0.21
+        t = clamp((y - 0.85) / 6.70)
+        c0 = trunk_at(y)
+        rad = 0.66 * (1.0 - t) ** 0.72 + 0.05
+        for j in range(16):
+            ang = j * 2.0 * math.pi / 16.0 + ring * 0.23
+            ca, sa = math.cos(ang), math.sin(ang)
+            base = [c0[0] + ca * rad * 0.20, y, c0[2] + sa * rad * 0.20]
+            blen = rad * rng.uniform(0.85, 1.35)
+            tip = [base[0] + ca * blen * 0.72,
+                   y + blen * rng.uniform(0.75, 1.15),
+                   base[2] + sa * blen * 0.72]
+            outward = v_norm([ca * 0.6, 0.85, sa * 0.6])
+            u0, v0 = rng.uniform(0.28, 0.78), rng.uniform(0.04, 0.74)
+            uv = (u0, v0, min(0.99, u0 + 0.20), min(0.98, v0 + 0.22))
+            m.add_leaf_blade(base, tip, rng.uniform(0.10, 0.16),
+                             [-sa, 0.1, ca], uv, outward)
+    for j in range(10):
+        ang = j * 2.39996
+        base = [math.cos(ang) * 0.08, 7.75, math.sin(ang) * 0.08]
+        tip = [math.cos(ang) * 0.22, 8.35 + rng.uniform(-0.08, 0.12),
+               math.sin(ang) * 0.22]
+        m.add_leaf_blade(base, tip, 0.06, [-math.sin(ang), 0.0, math.cos(ang)],
+                         (0.30, 0.10, 0.55, 0.35),
+                         [math.cos(ang) * 0.5, 1.0, math.sin(ang) * 0.5])
+    return build_gltf("TreePine", m, pbr("PineBarkAndNeedles", [0.88, 0.98, 0.86, 1.0],
+                                         0.0, 0.88, True), atlas)
 
 
 def build_shrub(atlas: bytes) -> dict:
     rng = random.Random(SEED + 3)
     m = MeshBuilder()
-    leaf = (0.0, 0.0, 1.0, 1.0)
-    for k in range(6):
-        ang = k * 2.0 * math.pi / 6.0
-        rad = 0.35 if k > 0 else 0.0
-        m.add_ellipsoid([math.cos(ang) * rad, 0.45 + rng.uniform(-0.08, 0.12),
-                         math.sin(ang) * rad],
-                        [rng.uniform(0.42, 0.62), rng.uniform(0.35, 0.52),
-                         rng.uniform(0.42, 0.62)], 7, 10, leaf,
-                        bulge=0.30, seed=200 + k)
+    m.add_ellipsoid([0.0, 0.45, 0.0], [0.46, 0.36, 0.46], 6, 10,
+                    (0.02, 0.02, 0.98, 0.98), bulge=0.28, seed=200)
+    for k in range(22):
+        ang = k * 2.39996
+        rad = rng.uniform(0.10, 0.48)
+        base = [math.cos(ang) * rad, 0.12 + rng.uniform(0.0, 0.18),
+                math.sin(ang) * rad]
+        tip = [math.cos(ang) * (rad + rng.uniform(0.22, 0.48)),
+               rng.uniform(0.55, 1.05),
+               math.sin(ang) * (rad + rng.uniform(0.22, 0.48))]
+        m.add_tube(base, tip, 0.024, 0.008, 4, (0.0, 0.0, 0.25, 1.0),
+                   seed=210 + k)
+        for j in range(16):
+            f = rng.uniform(0.30, 1.0)
+            c = [base[q] + (tip[q] - base[q]) * f for q in range(3)]
+            la = ang + rng.uniform(-1.1, 1.1)
+            blen = rng.uniform(0.14, 0.28)
+            le = rng.uniform(-0.2, 0.6)
+            p = [c[0] + math.cos(la) * blen * math.cos(le),
+                 c[1] + blen * math.sin(le),
+                 c[2] + math.sin(la) * blen * math.cos(le)]
+            u0, v0 = rng.uniform(0.02, 0.76), rng.uniform(0.02, 0.74)
+            outward = v_norm([math.cos(la) * 0.6, 0.7, math.sin(la) * 0.6])
+            m.add_leaf_blade(c, p, rng.uniform(0.07, 0.13),
+                             [-math.sin(la), 0.1, math.cos(la)],
+                             (u0, v0, min(0.99, u0 + 0.22), min(0.99, v0 + 0.24)),
+                             outward)
     return build_gltf("ShrubRound", m, pbr("ShrubFoliageWithBerries",
-                                            [0.86, 0.98, 0.82, 1.0], 0.0, 0.86, True),
+                                            [0.90, 1.0, 0.86, 1.0], 0.0, 0.84, True),
                       atlas)
 
 
@@ -953,19 +1155,22 @@ def build_creek_surface(atlas: bytes) -> dict:
     # Ribbon following the deterministic creek centerline used by the scene builder.
     # Winding (x0, z0-hw) -> (x0, z0+hw) -> (x1, z1+hw) -> (x1, z1-hw)
     # gives +Y normals and clockwise front faces as viewed from above.
-    steps = 56
+    # Local coordinates are centered on CREEK_BASE_Z because the scene places
+    # CreekWaterSurface at (0, waterLevel, CREEK_BASE_Z). Using absolute z here
+    # double-translates the ribbon and buries it far outside the creek channel.
+    steps = 96
+    hw = 4.2
     for i in range(steps):
         x0 = -70.0 + i * (140.0 / steps)
         x1 = -70.0 + (i + 1) * (140.0 / steps)
-        z0 = creek_center_z(x0)
-        z1 = creek_center_z(x1)
-        hw = 3.4
+        z0 = creek_center_z(x0) - CREEK_BASE_Z
+        z1 = creek_center_z(x1) - CREEK_BASE_Z
+        u0, u1 = (i / steps) * 12.0, ((i + 1) / steps) * 12.0
         m.add_quad([x0, 0.0, z0 - hw], [x0, 0.0, z0 + hw],
                    [x1, 0.0, z1 + hw], [x1, 0.0, z1 - hw],
-                   rect, uvs=[(i / steps, 0), (i / steps, 1),
-                              ((i + 1) / steps, 1), ((i + 1) / steps, 0)])
+                   rect, uvs=[(u0, 0), (u0, 1), (u1, 1), (u1, 0)])
     return build_gltf("CreekSurface", m, pbr("CreekWaterPBR",
-                                              [0.62, 0.84, 0.92, 1.0], 0.06, 0.20, True),
+                                              [0.60, 0.82, 0.90, 1.0], 0.04, 0.12, True),
                       atlas)
 
 
@@ -1450,7 +1655,7 @@ def validate_gltf(path: Path, gltf: dict) -> None:
         assert a["bufferView"] < len(views)
         v = views[a["bufferView"]]
         stride = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
-        comp = {5121: 1, 5123: 2, 5126: 4}[a["componentType"]]
+        comp = {5121: 1, 5123: 2, 5125: 4, 5126: 4}[a["componentType"]]
         assert v["byteOffset"] + a["count"] * stride * comp <= v["byteOffset"] + v["byteLength"]
     for mesh in gltf["meshes"]:
         for prim in mesh["primitives"]:
@@ -1462,7 +1667,8 @@ def validate_gltf(path: Path, gltf: dict) -> None:
             idx = accessors[prim["indices"]]
             raw = base64.b64decode(gltf["buffers"][0]["uri"].split(",", 1)[1])
             off = views[idx["bufferView"]]["byteOffset"]
-            values = struct.unpack_from(f"<{idx['count']}H", raw, off)
+            fmt = {5123: "H", 5125: "I"}[idx["componentType"]]
+            values = struct.unpack_from(f"<{idx['count']}{fmt}", raw, off)
             assert max(values) < n
             if "JOINTS_0" in attrs:
                 ja, wa = accessors[attrs["JOINTS_0"]], accessors[attrs["WEIGHTS_0"]]
@@ -1533,8 +1739,8 @@ def main() -> None:
         produced.append(path)
 
     models = {
-        "Tree_Oak": build_tree_oak(atlases["TreeAtlas"]),
-        "Tree_Pine": build_tree_pine(atlases["TreeAtlas"]),
+        "Tree_Oak": build_tree_oak(atlases["OakAtlas"]),
+        "Tree_Pine": build_tree_pine(atlases["PineAtlas"]),
         "Shrub_Round": build_shrub(atlases["ShrubAtlas"]),
         "Flower_Cluster": build_flower_cluster(atlases["FlowerAtlas"]),
         "DiningTable": build_dining_table(atlases["DiningAtlas"]),

@@ -184,9 +184,9 @@
       "material": {
         "baseColor": [
           0.92,
-          0.98,
+          1.0,
           0.88,
-          1
+          1.0
         ],
         "baseColorTexture": "embedded://treeoak/0",
         "doubleSided": true,
@@ -199,7 +199,7 @@
         "metallicRoughnessTexture": "",
         "name": "tree_oakPBR",
         "normalTexture": "",
-        "roughness": 0.88
+        "roughness": 0.86
       },
       "origin": "Runtime",
       "path": "materials/tree_oak_0.json",
@@ -213,10 +213,10 @@
     {
       "material": {
         "baseColor": [
-          0.78,
-          0.96,
-          0.82,
-          1
+          0.88,
+          0.98,
+          0.86,
+          1.0
         ],
         "baseColorTexture": "embedded://treepine/0",
         "doubleSided": true,
@@ -229,7 +229,7 @@
         "metallicRoughnessTexture": "",
         "name": "tree_pinePBR",
         "normalTexture": "",
-        "roughness": 0.9
+        "roughness": 0.88
       },
       "origin": "Runtime",
       "path": "materials/tree_pine_0.json",
@@ -243,10 +243,10 @@
     {
       "material": {
         "baseColor": [
+          0.9,
+          1.0,
           0.86,
-          0.98,
-          0.82,
-          1
+          1.0
         ],
         "baseColorTexture": "embedded://shrubround/0",
         "doubleSided": true,
@@ -259,7 +259,7 @@
         "metallicRoughnessTexture": "",
         "name": "shrub_roundPBR",
         "normalTexture": "",
-        "roughness": 0.86
+        "roughness": 0.84
       },
       "origin": "Runtime",
       "path": "materials/shrub_round_0.json",
@@ -393,10 +393,10 @@
     {
       "material": {
         "baseColor": [
-          0.62,
-          0.84,
-          0.92,
-          1
+          0.6,
+          0.82,
+          0.9,
+          1.0
         ],
         "baseColorTexture": "embedded://creeksurface/0",
         "doubleSided": true,
@@ -405,11 +405,11 @@
           0,
           0
         ],
-        "metallic": 0.06,
+        "metallic": 0.04,
         "metallicRoughnessTexture": "",
         "name": "creeksurfacePBR",
         "normalTexture": "",
-        "roughness": 0.2
+        "roughness": 0.12
       },
       "origin": "Runtime",
       "path": "materials/creeksurface_0.json",
