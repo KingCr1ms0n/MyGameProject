@@ -13,6 +13,10 @@
 #include "Scene/Component/AudioSourceComponent.h"
 #include "Scene/Component/CameraComponent.h"
 #include "Scene/Component/CharacterComponent.h"
+#include "Scene/Component/CharacterStatsComponent.h"
+#include "Scene/Component/GameTimeComponent.h"
+#include "Scene/Component/InteractionComponent.h"
+#include "Scene/Component/InventoryComponent.h"
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
 #include "Scene/Component/NpcComponent.h"
@@ -345,6 +349,80 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             c["enabled"] = Json(character->Enabled);
             entry["character"] = std::move(c);
         }
+        // Demo001 optional Gameplay nodes: absent on all existing scenes.
+        if (const auto* inventory = world.GetComponent<InventoryComponent>(id))
+        {
+            Json inv = Json::Object();
+            inv["maxCarryWeight"] = Json(static_cast<double>(inventory->MaxCarryWeight));
+            inv["enabled"] = Json(inventory->Enabled);
+            Json slots = Json::Array();
+            for (const auto& slot : inventory->Slots)
+            {
+                Json s = Json::Object();
+                s["id"] = Json(slot.Id);
+                s["name"] = Json(slot.Name);
+                s["description"] = Json(slot.Description);
+                s["category"] = Json(slot.Category);
+                s["iconPath"] = Json(slot.IconPath);
+                s["count"] = Json(static_cast<double>(slot.Count));
+                s["weight"] = Json(static_cast<double>(slot.Weight));
+                slots.PushBack(std::move(s));
+            }
+            inv["slots"] = std::move(slots);
+            entry["inventory"] = std::move(inv);
+        }
+        if (const auto* stats = world.GetComponent<CharacterStatsComponent>(id))
+        {
+            Json s = Json::Object();
+            s["health"] = Json(static_cast<double>(stats->Health));
+            s["maxHealth"] = Json(static_cast<double>(stats->MaxHealth));
+            s["stamina"] = Json(static_cast<double>(stats->Stamina));
+            s["maxStamina"] = Json(static_cast<double>(stats->MaxStamina));
+            s["hunger"] = Json(static_cast<double>(stats->Hunger));
+            s["maxHunger"] = Json(static_cast<double>(stats->MaxHunger));
+            s["thirst"] = Json(static_cast<double>(stats->Thirst));
+            s["maxThirst"] = Json(static_cast<double>(stats->MaxThirst));
+            s["movementSpeed"] = Json(static_cast<double>(stats->MovementSpeed));
+            s["carryWeight"] = Json(static_cast<double>(stats->CarryWeight));
+            s["enabled"] = Json(stats->Enabled);
+            entry["stats"] = std::move(s);
+        }
+        if (const auto* interaction = world.GetComponent<InteractionComponent>(id))
+        {
+            Json i = Json::Object();
+            const char* kind = "None";
+            switch (interaction->Kind)
+            {
+            case InteractionKind::PickupItem:        kind = "PickupItem"; break;
+            case InteractionKind::ToggleDoor:        kind = "ToggleDoor"; break;
+            case InteractionKind::InspectDiningTable: kind = "InspectDiningTable"; break;
+            case InteractionKind::Custom:            kind = "Custom"; break;
+            default: break;
+            }
+            i["kind"] = Json(kind);
+            i["maxDistance"] = Json(static_cast<double>(interaction->MaxDistance));
+            i["prompt"] = Json(interaction->Prompt);
+            i["payload"] = Json(interaction->Payload);
+            i["enabled"] = Json(interaction->Enabled);
+            i["consumed"] = Json(interaction->Consumed);
+            i["doorOpen"] = Json(interaction->DoorOpen);
+            entry["interaction"] = std::move(i);
+        }
+        if (const auto* time = world.GetComponent<GameTimeComponent>(id))
+        {
+            Json t = Json::Object();
+            t["year"] = Json(static_cast<double>(time->Year));
+            t["month"] = Json(static_cast<double>(time->Month));
+            t["day"] = Json(static_cast<double>(time->Day));
+            t["hour"] = Json(static_cast<double>(time->Hour));
+            t["minute"] = Json(static_cast<double>(time->Minute));
+            t["second"] = Json(static_cast<double>(time->Second));
+            t["gameSeconds"] = Json(time->GameSeconds);
+            t["timeScale"] = Json(static_cast<double>(time->TimeScale));
+            t["paused"] = Json(time->Paused);
+            t["initializedFromSave"] = Json(time->InitializedFromSave);
+            entry["gameTime"] = std::move(t);
+        }
         if (const auto* npc = world.GetComponent<NpcComponent>(id))
         {
             Json n = Json::Object();
@@ -621,6 +699,81 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
                 }
             }
             character.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : character.Enabled;
+        }
+        // Demo001 optional Gameplay nodes.
+        if (const Json* node = item.Find("inventory"))
+        {
+            auto& inventory = world.AddComponent<InventoryComponent>(id);
+            inventory.MaxCarryWeight = node->Find("maxCarryWeight")
+                ? node->Find("maxCarryWeight")->AsFloat() : inventory.MaxCarryWeight;
+            inventory.Enabled = node->Find("enabled")
+                ? node->Find("enabled")->AsBool() : inventory.Enabled;
+            const Json* slots = node->Find("slots");
+            if (slots && slots->IsArray())
+            {
+                const auto& array = slots->GetArray();
+                for (std::size_t i = 0; i < array.size() && i < inventory.Slots.size(); ++i)
+                {
+                    const Json& s = array[i];
+                    auto& slot = inventory.Slots[i];
+                    slot.Id = s.Find("id") ? s.Find("id")->AsString() : "";
+                    slot.Name = s.Find("name") ? s.Find("name")->AsString() : "";
+                    slot.Description = s.Find("description") ? s.Find("description")->AsString() : "";
+                    slot.Category = s.Find("category") ? s.Find("category")->AsString() : "";
+                    slot.IconPath = s.Find("iconPath") ? s.Find("iconPath")->AsString() : "";
+                    slot.Count = s.Find("count")
+                        ? static_cast<uint32_t>(s.Find("count")->AsInt(0)) : 0;
+                    slot.Weight = s.Find("weight") ? s.Find("weight")->AsFloat() : 0.0f;
+                }
+            }
+        }
+        if (const Json* node = item.Find("stats"))
+        {
+            auto& stats = world.AddComponent<CharacterStatsComponent>(id);
+            stats.Health = node->Find("health") ? node->Find("health")->AsFloat() : stats.Health;
+            stats.MaxHealth = node->Find("maxHealth") ? node->Find("maxHealth")->AsFloat() : stats.MaxHealth;
+            stats.Stamina = node->Find("stamina") ? node->Find("stamina")->AsFloat() : stats.Stamina;
+            stats.MaxStamina = node->Find("maxStamina") ? node->Find("maxStamina")->AsFloat() : stats.MaxStamina;
+            stats.Hunger = node->Find("hunger") ? node->Find("hunger")->AsFloat() : stats.Hunger;
+            stats.MaxHunger = node->Find("maxHunger") ? node->Find("maxHunger")->AsFloat() : stats.MaxHunger;
+            stats.Thirst = node->Find("thirst") ? node->Find("thirst")->AsFloat() : stats.Thirst;
+            stats.MaxThirst = node->Find("maxThirst") ? node->Find("maxThirst")->AsFloat() : stats.MaxThirst;
+            stats.MovementSpeed = node->Find("movementSpeed")
+                ? node->Find("movementSpeed")->AsFloat() : stats.MovementSpeed;
+            stats.CarryWeight = node->Find("carryWeight")
+                ? node->Find("carryWeight")->AsFloat() : stats.CarryWeight;
+            stats.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : stats.Enabled;
+        }
+        if (const Json* node = item.Find("interaction"))
+        {
+            auto& interaction = world.AddComponent<InteractionComponent>(id);
+            const std::string kind = node->Find("kind") ? node->Find("kind")->AsString() : "None";
+            interaction.Kind = kind == "PickupItem" ? InteractionKind::PickupItem
+                : (kind == "ToggleDoor" ? InteractionKind::ToggleDoor
+                : (kind == "InspectDiningTable" ? InteractionKind::InspectDiningTable
+                : (kind == "Custom" ? InteractionKind::Custom : InteractionKind::None)));
+            interaction.MaxDistance = node->Find("maxDistance")
+                ? node->Find("maxDistance")->AsFloat() : interaction.MaxDistance;
+            interaction.Prompt = node->Find("prompt") ? node->Find("prompt")->AsString() : "";
+            interaction.Payload = node->Find("payload") ? node->Find("payload")->AsString() : "";
+            interaction.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : interaction.Enabled;
+            interaction.Consumed = node->Find("consumed") ? node->Find("consumed")->AsBool() : interaction.Consumed;
+            interaction.DoorOpen = node->Find("doorOpen") ? node->Find("doorOpen")->AsBool() : interaction.DoorOpen;
+        }
+        if (const Json* node = item.Find("gameTime"))
+        {
+            auto& time = world.AddComponent<GameTimeComponent>(id);
+            time.Year = node->Find("year") ? node->Find("year")->AsInt(time.Year) : time.Year;
+            time.Month = node->Find("month") ? node->Find("month")->AsInt(time.Month) : time.Month;
+            time.Day = node->Find("day") ? node->Find("day")->AsInt(time.Day) : time.Day;
+            time.Hour = node->Find("hour") ? node->Find("hour")->AsInt(time.Hour) : time.Hour;
+            time.Minute = node->Find("minute") ? node->Find("minute")->AsInt(time.Minute) : time.Minute;
+            time.Second = node->Find("second") ? node->Find("second")->AsInt(time.Second) : time.Second;
+            time.GameSeconds = node->Find("gameSeconds") ? node->Find("gameSeconds")->AsDouble() : time.GameSeconds;
+            time.TimeScale = node->Find("timeScale") ? node->Find("timeScale")->AsFloat() : time.TimeScale;
+            time.Paused = node->Find("paused") ? node->Find("paused")->AsBool() : time.Paused;
+            time.InitializedFromSave = node->Find("initializedFromSave")
+                ? node->Find("initializedFromSave")->AsBool() : time.InitializedFromSave;
         }
         if (const Json* node = item.Find("npc"))
         {
