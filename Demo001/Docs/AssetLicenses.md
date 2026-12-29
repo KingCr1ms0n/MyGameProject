@@ -45,11 +45,37 @@
 
 ## 4. M2 待登记资产（Agent 02 填充，未登记不得入场景）
 
-- 角色模型与 Idle/Walk/Run/Jump 动画：`Content/Demo001/Models/Character*.gltf`
-- 树木、灌木、花草：`Content/Demo001/Models/Tree_*.gltf`、`Shrub_*.gltf`、`Flower_*.gltf`
-- 户外餐桌与椅子：`Content/Demo001/Models/DiningSet.gltf`
-- 小溪水面、土路材质与图标贴图：`Content/Demo001/Textures/**`
-- UI 图标：`Content/Demo001/Textures/Icons/**`
-- CJK 字体（如使用系统 `msyh.ttc`，须注明「仅运行时读取系统字体，不随包分发」的系统字体许可限制；若需随包分发，应改用 SIL OFL 字体并登记）
+全部新增模型与贴图由 `Tools/GenerateDemo001Assets.py`（纯 Python 标准库、固定种子 `20261229`）本地程序化生成；glTF 内嵌 PNG 图集，贴图与图标为独立 PNG，无第三方下载来源、无占位资源。场景文件 `Content/Demo001/Scenes/Demo001Manor.scene.json` 由 `Tools/Demo001SceneBuilder/main.cpp` 经 `SceneSerializer` 生成，仅含 ECS 数据，不引入外部资产。
+
+| 资产名称 | 资源来源 | 作者 | 许可证 | 下载地址 | 使用限制 | 允许商用 | 允许修改 |
+|---|---|---|---|---|---|---|---|
+| `Demo001/Models/Character.gltf`（13 骨骼 + Idle/Walk/Run/Jump） | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/Tree_Oak.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/Tree_Pine.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/Shrub_Round.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/Flower_Cluster.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/DiningTable.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/DiningChair.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/DiningSet.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/CreekSurface.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/Terrain_150m.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/DirtRoad.gltf` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/DirtRoad_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/CreekBank_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/MeadowGrass_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/ForestFloor_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/WaterSurface_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Terrain_150m_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/DirtRoadRibbon_BaseColor.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Apple.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Bread.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Key.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Herb.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Berry.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Stone.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Wood.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/Icon_Default.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+
+> CJK 字体由 Agent 06 按其文件所有权单独登记；若仅运行时读取系统字体且不随包分发，须注明系统字体许可限制。
 
 > 合规红线：任何新增资产若无法填齐 8 项信息，M2 不得合并；占位几何体须在清单中明确标注「Placeholder」且不得标为最终高质量资源。

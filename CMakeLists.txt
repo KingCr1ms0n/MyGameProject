@@ -858,6 +858,15 @@ target_link_libraries(AetherOpenWorldSceneBuilder
         AetherScene
 )
 
+# Demo001 (Countryside Manor): deterministic scene generator.
+add_executable(AetherDemo001SceneBuilder
+    Tools/Demo001SceneBuilder/main.cpp
+)
+target_link_libraries(AetherDemo001SceneBuilder
+    PRIVATE
+        AetherScene
+)
+
 # OW-023 long-running performance stress / leak detection tool.
 add_executable(AetherPerformanceStress
     Tools/PerformanceStress/main.cpp
@@ -927,6 +936,8 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12VirtualTextureTests.cpp
         Tests/UnitTests/Stage12BakingTests.cpp
         Tests/UnitTests/Stage12PerformanceBudgetTests.cpp
+        Demo001/Source/Game/Demo001Config.cpp
+        Demo001/Tests/Demo001CharacterTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
