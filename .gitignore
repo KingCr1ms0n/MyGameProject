@@ -31,6 +31,7 @@ Makefile
 
 # Logs and temporary
 Demo001/Saves/
+*.miora
 *.log
 *.tmp
 Logs/
