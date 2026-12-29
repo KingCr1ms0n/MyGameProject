@@ -204,6 +204,29 @@ Resource::MaterialResource ReadMaterial(const Json& object)
     return material;
 }
 
+// SceneSerializer loads material assets into AssetManager, but ResolveTexture()
+// requires a Texture AssetRecord to exist before it can decode either an
+// embedded:// glTF image or a relative Content texture. Register the material's
+// texture paths as sources so serialized scenes render with real textures.
+void RegisterMaterialTextures(Resource::AssetManager* assets, const Json& materialNode)
+{
+    if (!assets) return;
+    static constexpr const char* kTextureKeys[] = {
+        "baseColorTexture", "normalTexture", "metallicRoughnessTexture"
+    };
+    for (const char* key : kTextureKeys)
+    {
+        if (const Json* texture = materialNode.Find(key))
+        {
+            const std::string path = texture->AsString();
+            if (!path.empty())
+            {
+                assets->RegisterSource(Resource::AssetType::Texture, path);
+            }
+        }
+    }
+}
+
 } // namespace
 
 bool SceneSerializer::SaveToString(const World& world, const Resource::AssetManager* assets,
@@ -553,6 +576,7 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
                     assets->Register(id, path->AsString(), Resource::AssetOrigin::Runtime,
                         std::static_pointer_cast<void>(material),
                         std::type_index(typeid(Resource::MaterialResource)));
+                    RegisterMaterialTextures(assets, *materialNode);
                 }
                 else
                 {

@@ -995,9 +995,11 @@ def terrain_splat_color(x: float, z: float, weights, tex_x: int, tex_y: int,
         dr, dg, db, _ = fn(tex_x, tex_y, tex_size)
         # Normalize detail map around ~1.0 so the palette stays dominant.
         pr, pg, pb = SPLAT_PALETTE[layer]
-        r += w * pr * (0.55 + dr * 0.90)
-        g += w * pg * (0.55 + dg * 0.90)
-        b += w * pb * (0.55 + db * 0.90)
+        # Preserve the palette while giving 2K splat pixels real contrast:
+        # coarse patch + fine grain so grass/dirt read as surfaces, not flat tint.
+        r += w * pr * (0.40 + dr * 1.20)
+        g += w * pg * (0.40 + dg * 1.20)
+        b += w * pb * (0.40 + db * 1.20)
     return clamp(r), clamp(g), clamp(b)
 
 
@@ -1522,8 +1524,8 @@ def main() -> None:
     else:
         print("No Demo001Manor.scene.json found; using mirrored heightfield algorithm")
 
-    terrain_png = bake_terrain_splat_png(blob, 512)
-    road_png = bake_dirt_road_png(256)
+    terrain_png = bake_terrain_splat_png(blob, 2048)
+    road_png = bake_dirt_road_png(1024)
     for name, data in (("Terrain_150m_BaseColor", terrain_png),
                        ("DirtRoadRibbon_BaseColor", road_png)):
         path = TEXTURES_DIR / (name + ".png")
