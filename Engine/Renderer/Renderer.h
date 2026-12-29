@@ -177,8 +177,9 @@ public:
     }
     const Stage7Config& GetStage7Config() const
     {
-        static const Stage7Config kDefault{};
-        return m_modern ? m_modern->GetConfig() : kDefault;
+        // Before Initialize(), return the last SetStage7Config() value so
+        // pre-init configuration round-trips consistently.
+        return m_modern ? m_modern->GetConfig() : m_baseStage7Config;
     }
     ModernPipeline& GetModernPipeline() { return *m_modern; }
     const ModernPipeline& GetModernPipeline() const { return *m_modern; }

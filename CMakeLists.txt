@@ -651,6 +651,7 @@ add_library(AetherGameplay STATIC
     Engine/Gameplay/Inventory/InventorySystem.cpp
     Engine/Gameplay/Character/CharacterStatsSystem.cpp
     Engine/Gameplay/Interaction/InteractionSystem.cpp
+    Engine/Gameplay/Time/GameTimeSystem.cpp
 )
 
 target_include_directories(AetherGameplay
@@ -870,6 +871,27 @@ target_link_libraries(AetherDemo001SceneBuilder
         AetherScene
 )
 
+# Demo001 UI (M4): data-bound ImGui HUD / Inventory / PauseMenu panels.
+add_library(AetherDemo001UI STATIC
+    Demo001/Source/UI/DemoUI.cpp
+    Demo001/Source/UI/HudPanel.cpp
+    Demo001/Source/UI/InventoryPanel.cpp
+    Demo001/Source/UI/PauseMenu.cpp
+    Demo001/Source/UI/UiDataBinding.cpp
+)
+target_include_directories(AetherDemo001UI
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(AetherDemo001UI
+    PUBLIC
+        AetherCore
+        AetherPlatform
+        AetherRHI
+        AetherScene
+        AetherGameplay
+        AetherImGui
+)
+
 # OW-023 long-running performance stress / leak detection tool.
 add_executable(AetherPerformanceStress
     Tools/PerformanceStress/main.cpp
@@ -944,6 +966,8 @@ if(AETHER_BUILD_TESTS)
         Demo001/Tests/Demo001InventoryTests.cpp
         Demo001/Tests/Demo001StatsTests.cpp
         Demo001/Tests/Demo001InteractionTests.cpp
+        Demo001/Tests/Demo001TimeTests.cpp
+        Demo001/Tests/Demo001UiTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
@@ -980,6 +1004,7 @@ if(AETHER_BUILD_TESTS)
             AetherScripting
             AetherBaking
             AetherBakingTools
+            AetherDemo001UI
             GTest::gtest_main
     )
 
@@ -1023,6 +1048,8 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12BakingTests.cpp
         Tests/IntegrationTests/Stage12PerformanceBudgetTests.cpp
         Tests/IntegrationTests/Stage12OpenWorldRenderTests.cpp
+        Demo001/Source/Game/DayNightController.cpp
+        Demo001/Tests/Demo001DayNightRenderTests.cpp
         Editor/Tools/EnvironmentBrush.cpp
         Editor/Tools/EnvironmentEditDocument.cpp
         Editor/Tools/EnvironmentToolset.cpp
