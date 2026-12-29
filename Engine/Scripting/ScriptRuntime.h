@@ -25,6 +25,10 @@ struct ScriptBindings
     std::function<bool(uint64_t, float, float, float)> SetRotation;
     std::function<bool(uint64_t, float, float, float)> ApplyImpulse;
     std::function<bool(std::string_view)> IsActionPressed;
+    // OW-016: character mode/position bindings for gameplay scripts.
+    std::function<std::string()> GetCharacterMode;
+    std::function<bool(std::string_view)> SetCharacterMode;
+    std::function<bool(float&, float&, float&)> GetCharacterPosition;
     std::function<void(std::string_view, std::string_view)> EmitEvent;
 };
 

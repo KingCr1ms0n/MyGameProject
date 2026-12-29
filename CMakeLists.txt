@@ -586,6 +586,29 @@ target_link_libraries(AetherGameFramework
 )
 
 # -----------------------------------------------------------------------------
+# AetherGameplay: Stage 12 OW-016 character controller and input mapping
+# -----------------------------------------------------------------------------
+add_library(AetherGameplay STATIC
+    Engine/Gameplay/Character/CharacterController.cpp
+    Engine/Gameplay/Character/CharacterInputMapper.cpp
+)
+
+target_include_directories(AetherGameplay
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Engine
+)
+
+target_link_libraries(AetherGameplay
+    PUBLIC
+        AetherCore
+        AetherScene
+        AetherPhysics
+        AetherWorld
+        AetherRenderer
+        AetherPlatform
+        AetherGameFramework
+)
+
+# -----------------------------------------------------------------------------
 # AetherEditorUI: Stage 9 ImGui panels, gizmo and scene interaction
 # -----------------------------------------------------------------------------
 add_library(AetherEditorUI STATIC
@@ -641,6 +664,7 @@ target_link_libraries(AetherRuntime
         AetherAudio
         AetherPhysics
         AetherGameFramework
+        AetherGameplay
         AetherScripting
 )
 
@@ -745,6 +769,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12VegetationTests.cpp
         Tests/UnitTests/Stage12WaterTests.cpp
         Tests/UnitTests/Stage12RoadTests.cpp
+        Tests/UnitTests/Stage12CharacterTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -773,6 +798,7 @@ if(AETHER_BUILD_TESTS)
             AetherAudio
             AetherPhysics
             AetherGameFramework
+            AetherGameplay
             AetherScripting
             GTest::gtest_main
     )
@@ -808,6 +834,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12VegetationRenderTests.cpp
         Tests/IntegrationTests/Stage12WaterRenderTests.cpp
         Tests/IntegrationTests/Stage12RoadRenderTests.cpp
+        Tests/IntegrationTests/Stage12CharacterRenderTests.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
@@ -827,6 +854,8 @@ if(AETHER_BUILD_TESTS)
             AetherAnimation
             AetherAudio
             AetherPhysics
+            AetherGameFramework
+            AetherGameplay
             GTest::gtest_main
     )
 
@@ -915,6 +944,7 @@ if(AETHER_BUILD_TESTS)
                 AETHER_WATER_BACKDROP_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/WaterBackdrop.hlsl"
                 AETHER_ROAD_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Road.hlsl"
                 AETHER_ROAD_TERRAIN_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/RoadTerrainProbe.hlsl"
+                AETHER_CHARACTER_PROBE_SHADER_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests/Shaders/CharacterProbe.hlsl"
         )
     endif()
 

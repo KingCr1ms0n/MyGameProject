@@ -11,6 +11,7 @@
 #include "Scene/Component/AudioListenerComponent.h"
 #include "Scene/Component/AudioSourceComponent.h"
 #include "Scene/Component/CameraComponent.h"
+#include "Scene/Component/CharacterComponent.h"
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
 #include "Scene/Component/PhysicsComponent.h"
@@ -317,6 +318,31 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             p["layer"] = Json(static_cast<double>(physics->Layer));
             entry["physics"] = std::move(p);
         }
+        if (const auto* character = world.GetComponent<CharacterComponent>(id))
+        {
+            Json c = Json::Object();
+            c["radius"] = Json(static_cast<double>(character->Radius));
+            c["halfHeight"] = Json(static_cast<double>(character->HalfHeight));
+            c["maxSlopeDegrees"] = Json(static_cast<double>(character->MaxSlopeDegrees));
+            c["maxStepHeight"] = Json(static_cast<double>(character->MaxStepHeight));
+            c["walkSpeed"] = Json(static_cast<double>(character->WalkSpeed));
+            c["runSpeed"] = Json(static_cast<double>(character->RunSpeed));
+            c["jumpSpeed"] = Json(static_cast<double>(character->JumpSpeed));
+            c["swimSpeed"] = Json(static_cast<double>(character->SwimSpeed));
+            c["gravity"] = Json(static_cast<double>(character->Gravity));
+            c["eyeHeight"] = Json(static_cast<double>(character->EyeHeight));
+            c["cameraDistance"] = Json(static_cast<double>(character->CameraDistance));
+            c["cameraHeight"] = Json(static_cast<double>(character->CameraHeight));
+            c["cameraCollisionPadding"] =
+                Json(static_cast<double>(character->CameraCollisionPadding));
+            c["waterLevel"] = Json(static_cast<double>(character->WaterLevel));
+            c["mode"] = Json(character->Mode == CharacterComponent::ControlMode::Character
+                ? "Character" : "FreeFly");
+            c["state"] = Json(static_cast<double>(
+                static_cast<uint32_t>(character->State)));
+            c["enabled"] = Json(character->Enabled);
+            entry["character"] = std::move(c);
+        }
         if (const auto* terrain = world.GetComponent<TerrainComponent>(id))
         {
             std::vector<uint8_t> blob;
@@ -527,6 +553,43 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
             physics.IsSensor = node->Find("isSensor") ? node->Find("isSensor")->AsBool() : physics.IsSensor;
             physics.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : physics.Enabled;
             physics.Layer = node->Find("layer") ? static_cast<uint32_t>(node->Find("layer")->AsInt(0)) : physics.Layer;
+        }
+        if (const Json* node = item.Find("character"))
+        {
+            auto& character = world.AddComponent<CharacterComponent>(id);
+            character.Radius = node->Find("radius") ? node->Find("radius")->AsFloat() : character.Radius;
+            character.HalfHeight = node->Find("halfHeight") ? node->Find("halfHeight")->AsFloat() : character.HalfHeight;
+            character.MaxSlopeDegrees = node->Find("maxSlopeDegrees")
+                ? node->Find("maxSlopeDegrees")->AsFloat() : character.MaxSlopeDegrees;
+            character.MaxStepHeight = node->Find("maxStepHeight")
+                ? node->Find("maxStepHeight")->AsFloat() : character.MaxStepHeight;
+            character.WalkSpeed = node->Find("walkSpeed") ? node->Find("walkSpeed")->AsFloat() : character.WalkSpeed;
+            character.RunSpeed = node->Find("runSpeed") ? node->Find("runSpeed")->AsFloat() : character.RunSpeed;
+            character.JumpSpeed = node->Find("jumpSpeed") ? node->Find("jumpSpeed")->AsFloat() : character.JumpSpeed;
+            character.SwimSpeed = node->Find("swimSpeed") ? node->Find("swimSpeed")->AsFloat() : character.SwimSpeed;
+            character.Gravity = node->Find("gravity") ? node->Find("gravity")->AsFloat() : character.Gravity;
+            character.EyeHeight = node->Find("eyeHeight") ? node->Find("eyeHeight")->AsFloat() : character.EyeHeight;
+            character.CameraDistance = node->Find("cameraDistance")
+                ? node->Find("cameraDistance")->AsFloat() : character.CameraDistance;
+            character.CameraHeight = node->Find("cameraHeight")
+                ? node->Find("cameraHeight")->AsFloat() : character.CameraHeight;
+            character.CameraCollisionPadding = node->Find("cameraCollisionPadding")
+                ? node->Find("cameraCollisionPadding")->AsFloat() : character.CameraCollisionPadding;
+            character.WaterLevel = node->Find("waterLevel")
+                ? node->Find("waterLevel")->AsFloat() : character.WaterLevel;
+            const std::string mode = node->Find("mode") ? node->Find("mode")->AsString() : "FreeFly";
+            character.Mode = mode == "Character"
+                ? CharacterComponent::ControlMode::Character
+                : CharacterComponent::ControlMode::FreeFly;
+            if (const Json* state = node->Find("state"))
+            {
+                const int32_t value = state->AsInt(0);
+                if (value >= 0 && value <= 5)
+                {
+                    character.State = static_cast<CharacterComponent::MovementState>(value);
+                }
+            }
+            character.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : character.Enabled;
         }
         if (const Json* node = item.Find("terrain"))
         {

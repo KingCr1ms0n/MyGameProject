@@ -189,6 +189,9 @@ std::map<std::string, std::string> InputActionMap::Defaults()
         { "MoveRight", "D" },
         { "MoveUp", "E" },
         { "MoveDown", "Q" },
+        { "Jump", "Space" },
+        { "Sprint", "LeftShift" },
+        { "ToggleCharacterMode", "V" },
         { "Interact", "F" },
         { "Pause", "Escape" }
     };

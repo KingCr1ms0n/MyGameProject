@@ -62,18 +62,19 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherWorld | 已实现（Stage 12, OW-008/OW-009/OW-010/OW-011/OW-013/OW-014/OW-015） | `WorldSpace`（Cell/Grid 双向映射、World Origin Shifting）、`Cell`/`CellLayer` Data Layer、`CellLifecycle` 事件通道、`IHLODSelector`/`DistanceHLODSelector`、`WorldPartition`（滞回激活/卸载、实体归属与跨块迁移、Scene 层级集成）、`WorldPartitionSerializer` 分块序列化、`WorldStreamingController`（Cell 生命周期→`ResourceStreamer` 注册/注销、预算降级、帧节流）、`ITerrainQuery` 契约与 `TerrainHeightfield`（双线性高度/法线/材质层查询与 Jolt 静态三角网格碰撞适配）、`TerrainChunk`/`TerrainChunkBuilder`（geomorph、按边裙边、碰撞索引）、`TerrainQuadtree`（滞回分裂/合并与邻块 LOD 差 ≤1）、`TerrainChunkStreamer` 与 HLOD 合并；`Engine/World/Vegetation/` 生物群系密度图、确定性散布、坡度/高度排斥、LOD 交叉淡入、风动画、按 Cell 流式实例批与碰撞/交互开关；`Engine/World/Water/` `WaterWaves`（4 组 Gerstner 波）、`WaterShoreline`（岸线/水深/泡沫）、`WaterBuoyancy`（阿基米德浮力与阻尼，可施加到 `PhysicsWorld`）、`WaterSystem`（按 Cell 流式水面网格、距离剔除、岸线裁剪与 geomorph 顶点属性）；`Engine/World/Spline/` `RoadSpline`（Catmull-Rom 弧长参数化与稳定银行帧）、`RoadTerrainConform`（纵向平滑/坡度限幅、横断面路拱/路肩/过渡、有符号挖填与最小净空）、`RoadSurfaceBuilder`（按 Cell 分区道路带网格）、`RoadNetwork`（端点合并/T 型与 X 型交叉/连通分量）与 `RoadSystem` |
 | AetherResource | 已实现（Stage 6, 8, OW-006） | 稳定 `AssetId`、`AssetManager`（导入器/缓存/引用计数/任务图异步加载）、glTF 2.0（含骨骼/蒙皮/动画曲线）与纹理导入器、`MaterialResource`、`AssetDependencyGraph`、`.meta` 元数据、`AssetImportCache`、文件变更热重载 `AssetHotReloader`、`ResourceStreamer` |
 | AetherAnimation | 已实现（Stage 8） | Bone/Skeleton/AnimationClip/AnimationController、TRS 采样与 Slerp 交叉淡化、四权重线性混合蒙皮 |
-| AetherPhysics | 已实现（Stage 8） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast 与冲量 |
+| AetherPhysics | 已实现（Stage 8, OW-016） | Jolt Physics 5.3.0 集成、碰撞形状、刚体运动类型、传感器、接触/激活事件、RayCast、冲量与 `JPH::CharacterVirtual` 角色胶囊封装（地面/坡度/台阶/贴地） |
 | AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
 | AetherScripting | 已实现（Stage 10） | Lua 5.4.7 运行时、生命周期钩子、`engine` 游戏对象绑定与脚本热重载；PIMPL 隔离 `lua.h`，PRIVATE 链接 `AetherLua` |
 | AetherLua | 已实现（Stage 10） | 固定版本 Lua 5.4.7 库源码（仅库，不含独立解释器），`/W0` 屏蔽第三方警告 |
 | AetherGameFramework | 已实现（Stage 10） | `GameProject` / `GameConfig` / `InputActionMap` 数据驱动项目描述与命令行覆盖 |
+| AetherGameplay | 已实现（Stage 12, OW-016） | `CharacterController`（走/跑/跳/落/游状态机、`ITerrainQuery` 地形跟随/坡度限幅、第三人称相机碰撞、自由飞行↔角色模式切换）、`BuildCharacterInput` 动作映射与 `CharacterGolden.png` 回归 |
 | AetherGamePackager | 已实现（Stage 10） | 游戏打包与清单校验工具，产出可脱离 Editor/源码树独立运行的目录 |
 
 ## Planned（尚未实现，不得视为已完成）
 
 以下模块/能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`（Stage 12，`OW-001`–`OW-026`）：
 
-- `Engine/Gameplay/`：Character Controller、NavMesh 与寻路、NPC 行为系统 — `OW-016`、`OW-017`、`OW-018`（`OW-015` 道路系统与地形贴合已实现，契约见 `Docs/Architecture/RoadDataContract.md`）。
+- `Engine/Gameplay/`：NavMesh 与寻路、NPC 行为系统 — `OW-017`、`OW-018`（`OW-015` 道路系统契约见 `Docs/Architecture/RoadDataContract.md`，`OW-016` Character Controller 已实现，契约见 `Docs/Architecture/CharacterDataContract.md`）。
 - `Editor/Tools/`、`Tools/AssetCompiler/`、`Tools/WorldBaker/`：地形/植被/道路/水体编辑工具与内容烘焙 — `OW-019`、`OW-020`、`OW-025`。
 - `E-07`/`E-08` GPU Skinning 与 Animation State Machine、`E-10` Virtual Texture/VRS/Mesh Shader、`E-11` 性能预算与长时压测、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-021`–`OW-024`、`OW-026`。
 

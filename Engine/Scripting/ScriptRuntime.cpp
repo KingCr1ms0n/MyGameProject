@@ -190,6 +190,38 @@ struct ScriptRuntime::Impl
         return 1;
     }
 
+    static int GetCharacterMode(lua_State* L)
+    {
+        auto* impl = Impl::GetFromLua(L);
+        const std::string mode = impl && impl->Bindings.GetCharacterMode
+            ? impl->Bindings.GetCharacterMode() : "FreeFly";
+        lua_pushstring(L, mode.c_str());
+        return 1;
+    }
+
+    static int SetCharacterMode(lua_State* L)
+    {
+        const char* mode = luaL_checkstring(L, 1);
+        auto* impl = Impl::GetFromLua(L);
+        const bool ok = impl && impl->Bindings.SetCharacterMode &&
+                        impl->Bindings.SetCharacterMode(mode);
+        lua_pushboolean(L, ok ? 1 : 0);
+        return 1;
+    }
+
+    static int GetCharacterPosition(lua_State* L)
+    {
+        auto* impl = Impl::GetFromLua(L);
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        const bool ok = impl && impl->Bindings.GetCharacterPosition &&
+                        impl->Bindings.GetCharacterPosition(x, y, z);
+        if (!ok) return 0;
+        lua_pushnumber(L, x);
+        lua_pushnumber(L, y);
+        lua_pushnumber(L, z);
+        return 3;
+    }
+
     static int EmitEvent(lua_State* L)
     {
         const char* name = luaL_checkstring(L, 1);
@@ -218,6 +250,9 @@ struct ScriptRuntime::Impl
         lua_pushcfunction(L, &SetRotation);      lua_setfield(L, -2, "set_rotation");
         lua_pushcfunction(L, &ApplyImpulse);     lua_setfield(L, -2, "apply_impulse");
         lua_pushcfunction(L, &IsActionPressed);  lua_setfield(L, -2, "input_pressed");
+        lua_pushcfunction(L, &GetCharacterMode); lua_setfield(L, -2, "get_character_mode");
+        lua_pushcfunction(L, &SetCharacterMode); lua_setfield(L, -2, "set_character_mode");
+        lua_pushcfunction(L, &GetCharacterPosition); lua_setfield(L, -2, "get_character_position");
         lua_pushcfunction(L, &EmitEvent);        lua_setfield(L, -2, "emit_event");
         lua_setglobal(L, "engine");
     }

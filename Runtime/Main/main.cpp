@@ -15,6 +15,8 @@
 #include "Core/Logging/Log.h"
 #include "Game/GameConfig.h"
 #include "Game/GameProject.h"
+#include "Gameplay/Character/CharacterController.h"
+#include "Gameplay/Character/CharacterInputMapper.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Renderer.h"
 #include "RHI/RHIFence.h"
@@ -28,6 +30,7 @@
 #include "Resource/Import/DefaultImporters.h"
 #include "Resource/Streaming/ResourceStreamer.h"
 #include "Scene/Component/AudioListenerComponent.h"
+#include "Scene/Component/CharacterComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
@@ -53,6 +56,7 @@ struct LaunchOptions
     bool NoScripts = false;
     bool LegacyProcedural = false;
     bool LegacyStage6 = false;
+    bool StartInCharacterMode = false;
     std::string CommandLine;
 };
 
@@ -155,6 +159,10 @@ bool ParseLaunchOptions(
         else if (token == "--no-scripts")
         {
             options.NoScripts = true;
+        }
+        else if (token == "--character")
+        {
+            options.StartInCharacterMode = true;
         }
     }
 
@@ -466,6 +474,44 @@ protected:
         m_camera.SetAspect(
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
+
+        // OW-016: opt-in character controller. FreeFly remains the default so
+        // all existing demos and baseline captures are unchanged; pass
+        // --character or press V (or call engine.set_character_mode) to switch.
+        Scene::CharacterComponent characterConfig;
+        characterConfig.Mode = m_options.StartInCharacterMode
+            ? Scene::CharacterComponent::ControlMode::Character
+            : Scene::CharacterComponent::ControlMode::FreeFly;
+        m_world.ForEachComponent<Scene::CharacterComponent>(
+            [&](Scene::EntityId, const Scene::CharacterComponent& component)
+        {
+            characterConfig = component;
+            if (m_options.StartInCharacterMode)
+            {
+                characterConfig.Mode = Scene::CharacterComponent::ControlMode::Character;
+            }
+        });
+        Math::Vector3 startFeet{ 0.0f, 0.0f, 0.0f };
+        if (frame.HasActiveCamera)
+        {
+            startFeet = { frame.CameraPosition.X,
+                frame.CameraPosition.Y - characterConfig.EyeHeight,
+                frame.CameraPosition.Z };
+        }
+        if (!m_character.Initialize(characterConfig, startFeet, nullptr))
+        {
+            AETHER_LOG_ERROR("Runtime", "Failed to initialize character controller");
+            return false;
+        }
+        m_character.SetLook(m_camera.Yaw, m_camera.Pitch);
+        if (characterConfig.Mode == Scene::CharacterComponent::ControlMode::Character)
+        {
+            m_character.Update(0.0f, Gameplay::CharacterInput{}, m_camera);
+        }
+        AETHER_LOG_INFO("Runtime", "Character controller ready (mode=",
+            m_character.GetControlMode() == Scene::CharacterComponent::ControlMode::Character
+                ? "Character" : "FreeFly", ", press V to toggle)");
+
         UpdateStage8Systems(0.0f);
 
         AETHER_LOG_INFO("Runtime", "Scene world initialized with ",
@@ -607,7 +653,30 @@ protected:
         m_camera.SetAspect(
             static_cast<float>(GetRHI().GetWidth()) /
             static_cast<float>(GetRHI().GetHeight()));
-        m_camera.ApplyInput(GetInput(), deltaTime);
+        const auto& actions = m_options.HasProject
+            ? m_options.Project.Settings.Input : Game::InputActionMap{};
+        if (Gameplay::WasToggleCharacterModePressed(GetInput(), actions))
+        {
+            const Scene::CharacterComponent::ControlMode next =
+                m_character.GetControlMode() == Scene::CharacterComponent::ControlMode::Character
+                    ? Scene::CharacterComponent::ControlMode::FreeFly
+                    : Scene::CharacterComponent::ControlMode::Character;
+            m_character.SetControlMode(next, &m_camera);
+            AETHER_LOG_INFO("Runtime", "Character mode switched to ",
+                next == Scene::CharacterComponent::ControlMode::Character
+                    ? "Character" : "FreeFly");
+        }
+        if (m_character.GetControlMode() == Scene::CharacterComponent::ControlMode::Character)
+        {
+            const Gameplay::CharacterInput input = Gameplay::BuildCharacterInput(
+                GetInput(), actions, m_character.GetSnapshot().Yaw);
+            m_character.Update(deltaTime, input, m_camera);
+        }
+        else
+        {
+            m_camera.ApplyInput(GetInput(), deltaTime);
+            m_character.SetLook(m_camera.Yaw, m_camera.Pitch);
+        }
         m_cellStreamer.Update(m_camera.Position, m_streamingConfig);
         const auto& streamingStats = m_streamer.GetStats();
         if (m_streamingConfig.Enabled && streamingStats.TotalCount > 0 &&
@@ -651,6 +720,7 @@ protected:
         m_scripts.Shutdown();
         m_audio.Shutdown();
         m_animations.Shutdown();
+        m_character.Shutdown();
         m_physics.Shutdown();
         m_cellStreamer.Shutdown();
         m_streamer.Clear();
@@ -772,6 +842,31 @@ private:
             }
             return GetInput().IsKeyDown(code);
         };
+        bindings.GetCharacterMode = [this]() -> std::string
+        {
+            return m_character.GetControlMode() ==
+                Scene::CharacterComponent::ControlMode::Character
+                ? "Character" : "FreeFly";
+        };
+        bindings.SetCharacterMode = [this](std::string_view mode) -> bool
+        {
+            if (mode != "Character" && mode != "FreeFly") return false;
+            m_character.SetControlMode(
+                mode == "Character"
+                    ? Scene::CharacterComponent::ControlMode::Character
+                    : Scene::CharacterComponent::ControlMode::FreeFly,
+                &m_camera);
+            return true;
+        };
+        bindings.GetCharacterPosition = [this](float& x, float& y, float& z) -> bool
+        {
+            if (!m_character.IsInitialized()) return false;
+            const Gameplay::CharacterSnapshot snapshot = m_character.GetSnapshot();
+            x = snapshot.FeetPosition.X;
+            y = snapshot.FeetPosition.Y;
+            z = snapshot.FeetPosition.Z;
+            return true;
+        };
         bindings.EmitEvent = [this](std::string_view name, std::string_view payload)
         {
             m_scripts.DispatchEvent(name, payload);
@@ -864,6 +959,7 @@ private:
     Aether::Renderer::AnimationSystem m_animations;
     Aether::Audio::AudioSystem m_audio;
     Aether::Physics::PhysicsWorld m_physics;
+    Aether::Gameplay::CharacterController m_character{ m_physics };
     Aether::Resource::AssetManager m_assets;
     Aether::Resource::ResourceStreamer m_streamer;
     Aether::World::WorldPartition m_worldPartition{ Aether::World::WorldSpace(64.0f) };

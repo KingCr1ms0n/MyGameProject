@@ -20,6 +20,32 @@ struct RayCastHit
     float Distance = 0.0f;
 };
 
+// OW-016: JPH::CharacterVirtual description. Position is the character's feet
+// position in engine (left-handed Y-up) world coordinates; the capsule bottom
+// aligns with the feet so terrain attachment and step-up work in meters.
+struct CharacterDesc
+{
+    Math::Vector3 Position{ 0.0f, 0.0f, 0.0f };
+    float Radius = 0.35f;
+    float HalfHeight = 0.85f; // capsule cylinder half-height (total height = 2*(HalfHeight+Radius))
+    float Mass = 70.0f;
+    float MaxSlopeDegrees = 48.0f;
+    float MaxStepHeight = 0.45f;
+    float StickToFloorDistance = 0.45f;
+};
+
+struct CharacterState
+{
+    Math::Vector3 Position{ 0.0f, 0.0f, 0.0f };
+    Math::Vector3 Velocity{ 0.0f, 0.0f, 0.0f };
+    Math::Vector3 GroundNormal{ 0.0f, 1.0f, 0.0f };
+    bool Grounded = false;
+    bool OnSteepGround = false;
+    float SlopeDegrees = 90.0f;
+};
+
+using CharacterHandle = uint32_t; // 0 = invalid
+
 // Jolt Physics integration. Owns the simulation world, maps Scene::World
 // PhysicsComponent entities to Jolt bodies, steps the simulation, writes
 // transforms back to the ECS and exposes contact / activation events.
@@ -63,6 +89,18 @@ public:
 
     bool ApplyImpulse(Scene::EntityId id, const Math::Vector3& impulse);
     std::size_t GetBodyCount() const noexcept;
+
+    // OW-016: kinematic character capsule backed by JPH::CharacterVirtual.
+    // Collides with static/dynamic rigid bodies created by SyncWorld and
+    // supports stair stepping, slope limiting and stick-to-floor.
+    CharacterHandle CreateCharacter(const CharacterDesc& desc);
+    void DestroyCharacter(CharacterHandle handle) noexcept;
+    bool IsCharacterValid(CharacterHandle handle) const noexcept;
+    bool SetCharacterPosition(CharacterHandle handle, const Math::Vector3& feetPosition);
+    bool SetCharacterVelocity(CharacterHandle handle, const Math::Vector3& velocity);
+    bool UpdateCharacter(CharacterHandle handle, float deltaTime, const Math::Vector3& gravity);
+    CharacterState GetCharacterState(CharacterHandle handle) const;
+    std::size_t GetCharacterCount() const noexcept;
 
 private:
     struct Impl;

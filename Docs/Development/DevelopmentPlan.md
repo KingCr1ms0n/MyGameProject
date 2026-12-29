@@ -21,7 +21,7 @@
 
 - **Wave A 基础设施**：`OW-001` Core 任务系统（`ff21ec1`）、`OW-002` 编辑器交互基座、`OW-003` 文档体系与 Planned 清单、`OW-004` GPU 延迟释放（`d8ce113`）、`OW-005` Copy 队列异步上传（`5b9cf35`）、`OW-006` 资源依赖/元数据/导入缓存/热重载（`06423c1`）、`OW-007` DXR BLAS 缓存（`2848122`）。
 - **Wave B 世界与环境**：`OW-008` World Partition 接口冻结 → `OW-009` Streamer 接入、`OW-010`–`OW-015` 地形/Chunk LOD/植被/实例化/水体/道路、`OW-019`/`OW-020` 编辑器工具底座与烘焙工具链。
-- **Wave C 玩法与完善**：`OW-016` 角色控制器、`OW-017` NavMesh、`OW-018` NPC 行为完整接入、`OW-021` GPU Skinning + Animation State Machine、`OW-022` VT/VRS、`OW-023` 性能预算与长时压测。
+- **Wave C 玩法与完善**：`OW-016` 角色控制器已实现（`JPH::CharacterVirtual`、地形跟随、第三人称相机碰撞、走/跑/跳/落/游与自由飞行切换，契约见 `Docs/Architecture/CharacterDataContract.md`）；`OW-017` NavMesh、`OW-018` NPC 行为完整接入、`OW-021` GPU Skinning + Animation State Machine、`OW-022` VT/VRS、`OW-023` 性能预算与长时压测待实现。
 - **Wave D 集成**：`OW-024` 开放世界集成测试场景与基准图扩展、`OW-025` 编辑器环境工具收口、`OW-026` 全量验收。
 
 ## 执行纪律

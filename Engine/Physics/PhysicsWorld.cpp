@@ -34,9 +34,12 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #pragma warning(pop)
 
 #include "Core/Logging/Log.h"
+#include "Core/Math/MathUtils.h"
 #include "Scene/Component/PhysicsComponent.h"
 #include "Scene/Component/TransformComponent.h"
 
@@ -191,6 +194,12 @@ struct BodyState
     Scene::PhysicsComponent::MotionType Motion = Scene::PhysicsComponent::MotionType::Static;
 };
 
+struct CharacterStateRecord
+{
+    std::unique_ptr<JPH::CharacterVirtual> Character;
+    CharacterDesc Description;
+};
+
 class ContactHandler : public JPH::ContactListener
 {
 public:
@@ -286,6 +295,8 @@ struct PhysicsWorld::Impl
     std::unordered_map<uint32_t, Scene::EntityId> BodyToEntity;
     std::unordered_map<uint32_t, BodyState> Bodies; // key = EntityId index
     std::unordered_map<uint32_t, StaticMeshTriangles> StaticMeshes;
+    std::unordered_map<uint32_t, CharacterStateRecord> Characters; // key = CharacterHandle
+    uint32_t NextCharacterHandle = 1;
     Vector3 Gravity{ 0.0f, -9.81f, 0.0f };
     bool Initialized = false;
 
@@ -381,6 +392,8 @@ void PhysicsWorld::Shutdown()
 {
     if (m_impl->Initialized)
     {
+        // CharacterVirtual holds a pointer to PhysicsSystem, so destroy it first.
+        m_impl->Characters.clear();
         JPH::BodyInterface& bodyInterface = m_impl->System->GetBodyInterface();
         for (const auto& [entityIndex, state] : m_impl->Bodies)
         {
@@ -622,6 +635,124 @@ bool PhysicsWorld::ApplyImpulse(Scene::EntityId id, const Vector3& impulse)
 std::size_t PhysicsWorld::GetBodyCount() const noexcept
 {
     return m_impl->Initialized ? m_impl->Bodies.size() : 0;
+}
+
+CharacterHandle PhysicsWorld::CreateCharacter(const CharacterDesc& desc)
+{
+    if (!m_impl->Initialized)
+    {
+        return 0;
+    }
+    const float radius = std::max(desc.Radius, 0.05f);
+    const float halfHeight = std::max(desc.HalfHeight, 0.1f);
+    const float footOffset = halfHeight + radius;
+
+    JPH::CharacterVirtualSettings settings;
+    settings.mShape = JPH::RotatedTranslatedShapeSettings(
+        JPH::Vec3(0.0f, footOffset, 0.0f), JPH::Quat::sIdentity(),
+        new JPH::CapsuleShape(halfHeight, radius)).Create().Get();
+    settings.mMass = std::max(desc.Mass, 1.0f);
+    settings.mMaxSlopeAngle = JPH::DegreesToRadians(
+        std::clamp(desc.MaxSlopeDegrees, 0.0f, 89.0f));
+    settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -radius);
+
+    auto character = std::make_unique<JPH::CharacterVirtual>(
+        &settings, ToJoltVec(desc.Position), JPH::Quat::sIdentity(), 0,
+        m_impl->System.get());
+    character->RefreshContacts(
+        m_impl->System->GetDefaultBroadPhaseLayerFilter(kLayerDynamic),
+        m_impl->System->GetDefaultLayerFilter(kLayerDynamic),
+        { }, { }, *m_impl->TempAllocator);
+
+    const CharacterHandle handle = m_impl->NextCharacterHandle++;
+    CharacterDesc stored = desc;
+    stored.Radius = radius;
+    stored.HalfHeight = halfHeight;
+    m_impl->Characters.emplace(handle, CharacterStateRecord{
+        std::move(character), std::move(stored) });
+    return handle;
+}
+
+void PhysicsWorld::DestroyCharacter(CharacterHandle handle) noexcept
+{
+    m_impl->Characters.erase(handle);
+}
+
+bool PhysicsWorld::IsCharacterValid(CharacterHandle handle) const noexcept
+{
+    return handle != 0 && m_impl->Characters.find(handle) != m_impl->Characters.end();
+}
+
+bool PhysicsWorld::SetCharacterPosition(CharacterHandle handle, const Vector3& feetPosition)
+{
+    const auto it = m_impl->Characters.find(handle);
+    if (it == m_impl->Characters.end() || !m_impl->Initialized)
+    {
+        return false;
+    }
+    it->second.Character->SetPosition(ToJoltVec(feetPosition));
+    it->second.Character->RefreshContacts(
+        m_impl->System->GetDefaultBroadPhaseLayerFilter(kLayerDynamic),
+        m_impl->System->GetDefaultLayerFilter(kLayerDynamic),
+        { }, { }, *m_impl->TempAllocator);
+    return true;
+}
+
+bool PhysicsWorld::SetCharacterVelocity(CharacterHandle handle, const Vector3& velocity)
+{
+    const auto it = m_impl->Characters.find(handle);
+    if (it == m_impl->Characters.end())
+    {
+        return false;
+    }
+    it->second.Character->SetLinearVelocity(ToJoltVec(velocity));
+    return true;
+}
+
+bool PhysicsWorld::UpdateCharacter(
+    CharacterHandle handle, float deltaTime, const Vector3& gravity)
+{
+    const auto it = m_impl->Characters.find(handle);
+    if (it == m_impl->Characters.end() || !m_impl->Initialized || deltaTime <= 0.0f)
+    {
+        return false;
+    }
+    JPH::CharacterVirtual::ExtendedUpdateSettings settings;
+    settings.mWalkStairsStepUp = JPH::Vec3(
+        0.0f, std::max(it->second.Description.MaxStepHeight, 0.0f), 0.0f);
+    settings.mStickToFloorStepDown = JPH::Vec3(
+        0.0f, -std::max(it->second.Description.StickToFloorDistance, 0.0f), 0.0f);
+    it->second.Character->ExtendedUpdate(
+        deltaTime, ToJoltVec(gravity), settings,
+        m_impl->System->GetDefaultBroadPhaseLayerFilter(kLayerDynamic),
+        m_impl->System->GetDefaultLayerFilter(kLayerDynamic),
+        { }, { }, *m_impl->TempAllocator);
+    return true;
+}
+
+CharacterState PhysicsWorld::GetCharacterState(CharacterHandle handle) const
+{
+    CharacterState result;
+    const auto it = m_impl->Characters.find(handle);
+    if (it == m_impl->Characters.end())
+    {
+        return result;
+    }
+    const JPH::CharacterVirtual& character = *it->second.Character;
+    result.Position = FromJoltVec(character.GetPosition());
+    result.Velocity = FromJoltVec(character.GetLinearVelocity());
+    result.GroundNormal = FromJoltVec(character.GetGroundNormal()).Normalize();
+    const JPH::CharacterBase::EGroundState groundState = character.GetGroundState();
+    result.Grounded = groundState == JPH::CharacterBase::EGroundState::OnGround;
+    result.OnSteepGround = groundState == JPH::CharacterBase::EGroundState::OnSteepGround;
+    result.SlopeDegrees = std::acos(Math::Clamp(result.GroundNormal.Y, -1.0f, 1.0f)) *
+        (180.0f / Math::kPi);
+    return result;
+}
+
+std::size_t PhysicsWorld::GetCharacterCount() const noexcept
+{
+    return m_impl->Initialized ? m_impl->Characters.size() : 0;
 }
 
 } // namespace Aether::Physics
