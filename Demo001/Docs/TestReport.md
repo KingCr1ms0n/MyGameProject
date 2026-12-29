@@ -100,3 +100,9 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 | `Build/Packages/Demo001-Release` | 87 files / 51,013,492 bytes，`VERIFIED`；包内截图与 `Demo001/Docs/Demo001Final.png` 区域 RGB 完全一致 |
 
 详细根因分析、参数前后对比与同机位截图见 `Demo001/Docs/RenderingQualityReport.md` 与 `Demo001/Docs/Compare/`。
+
+## 6. 补充回归：引擎 SSAO 塌缩修复后（2026-12-29）
+
+* 引擎侧修复 `SSAOBlur` SRV 寄存器绑定错位与 SSAO 噪声帧依赖，新增回归测试 `Stage7ModernPipeline.SSAODoesNotCollapseAmbientOcclusion`；`Demo001/GameProject.json` 恢复 `"ssao": true`（保留第二轮调优参数）。
+* CTest Debug/Release **472/472 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；Debug/Release `/W4` 零警告零错误。
+* `Build/Packages/Demo001-Release` 重打包 **87 files / 51,014,786 bytes，`VERIFIED`**；包内同机位截图与 `Demo001/Docs/Demo001Final.png`（`Compare/11_ssao_fixed_final.png`）区域 RGB 完全一致。

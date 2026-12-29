@@ -15,7 +15,7 @@ cbuffer PostConstants : register(b0)
     float4 g_PostParams3; // x=temperature, y=tint, z=vignette, w=gamma
     float4 g_PostParams4; // x=taaEnabled, y=jitterX, z=jitterY, w=taaBlend
     float4 g_PostParams5; // x=ssaoEnabled, y=ssaoRadius, z=ssaoStrength, w=ssaoBias
-    float4 g_PostParams6; // x=frameIndex, y=nearZ, z=farZ, w=unused
+    float4 g_PostParams6; // x=frameIndex, y=highlightWarmth, z=shadowCoolness, w=filmicContrast
     float4 g_PostParams7; // rgb = clear color
 };
 
@@ -54,7 +54,10 @@ float4 SSAORawPS(FullscreenVSOut input) : SV_TARGET0
     const float radius = max(g_PostParams5.y, 0.01f);
     const float strength = saturate(g_PostParams5.z);
     const float bias = max(g_PostParams5.w, 0.001f);
-    const float noise = Hash12(float2(pixel) + g_PostParams6.x * 0.37f);
+    // Spatial-only rotation: a frame-index-dependent seed makes SSAO output
+    // nondeterministic between otherwise identical renders and flickers when
+    // TAA is disabled. The bilateral blur smooths the fixed dither pattern.
+    const float noise = Hash12(float2(pixel));
 
     // Orthonormal tangent basis around the surface normal.
     const float3 helper = abs(N.y) < 0.95f ? float3(0.0f, 1.0f, 0.0f)

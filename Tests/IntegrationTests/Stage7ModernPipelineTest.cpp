@@ -320,6 +320,55 @@ TEST(Stage7ModernPipeline, BloomColorGradingSSAOAndTAAEachAffectPixels)
     harness.Shutdown();
 }
 
+TEST(Stage7ModernPipeline, SSAODoesNotCollapseAmbientOcclusion)
+{
+    Stage7Harness harness;
+    ASSERT_TRUE(harness.Initialize());
+    const uint32_t debugErrorsBefore = harness.Context.GetDebugErrorCount();
+
+    Stage7Config base;
+    base.DeferredEnabled = true;
+    base.HDREnabled = true;
+    base.SSAOEnabled = false;
+    const PixelImage reference = harness.RenderWithConfig(base);
+
+    Stage7Config ssao = base;
+    ssao.SSAOEnabled = true;
+    ssao.SSAORadius = 0.8f;
+    const PixelImage withSSAO = harness.RenderWithConfig(ssao);
+
+    const auto meanLuma = [](const PixelImage& image)
+    {
+        double sum = 0.0;
+        for (uint32_t y = 0; y < image.Height(); ++y)
+        {
+            for (uint32_t x = 0; x < image.Width(); ++x)
+            {
+                const Pixel p = image.At(x, y);
+                sum += 0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B;
+            }
+        }
+        return sum / (static_cast<double>(image.Width()) * image.Height());
+    };
+    const double referenceLuma = meanLuma(reference);
+    const double ssaoLuma = meanLuma(withSSAO);
+
+    EXPECT_EQ(harness.Context.GetDebugErrorCount(), debugErrorsBefore);
+    EXPECT_GT(referenceLuma, 1.0);
+    // A mis-bound SSAOBlur SRV zeroes g_SSAO, multiplying IBL/ambient by ~0
+    // and collapsing the frame. Healthy SSAO only darkens crevices.
+    EXPECT_GT(ssaoLuma, referenceLuma * 0.60)
+        << "SSAO must not collapse ambient lighting (mean luma " << ssaoLuma
+        << " vs " << referenceLuma << ")";
+    EXPECT_LT(ssaoLuma, referenceLuma * 1.05)
+        << "SSAO should not brighten the scene";
+    EXPECT_GT(CountDifferentPixels(reference, withSSAO), 20u)
+        << "SSAO must still produce visible contact occlusion";
+
+    harness.Shutdown();
+}
+
+
 TEST(Stage7ModernPipeline, ForwardHDRPathWithPostProcessingAndResize)
 {
     Stage7Harness harness;

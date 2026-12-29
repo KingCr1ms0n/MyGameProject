@@ -214,5 +214,96 @@ Demo001/GameProject.json (render)
 
 ## 九、遗留事项（不在本任务范围）
 
-1. **引擎侧 SSAO 塌缩**：`SSAORawPS` 输出在 Demo001 场景下塌缩至 ≈0 的具体数值原因需独立排查与修复；本任务仅在项目级关闭该项，未改动引擎 SSAO 算法，确保 18 机位基准图不受影响。
+1. **引擎侧 SSAO 塌缩**：本任务阶段仅在项目级关闭该项以保证 18 机位基准不受影响；引擎侧根因已随后独立排查并修复，详见第 11 节。
 2. 与参考图的剩余差距（植被密度、道具精度、水面反射、CPU 性能）属于场景资产与性能优化工作，按任务约束本次未处理。
+
+---
+
+## 十、用户反馈复核与第二轮调优（2026-12-29 22:10 后）
+
+### 10.1 用户截图灰蒙蒙的真正来源：旧实验进程
+
+用户提供的 `screenshot_20261229_220937.png`（草地亮绿、房屋与树木呈灰黑剪影、角色发灰）与实际提交版本不符。排查运行中进程 `AetherDemo001.exe`（PID 24452）的命令行发现：
+
+```
+--hour=10 --no-save --width=1280 --height=720
+--exposure=0.85 --contrast=1.22 --saturation=1.10 --temperature=0.06
+--highlightWarmth=0.18 --shadowCoolness=0.16 --filmicContrast=0.30
+--fogDensity=0.0018 --fogStart=24 --fogInScatterScale=0.15
+--aerialPerspective=0.14 --rayleighScale=1.60 --mieScale=0.35
+--skyIntensity=1.05 --ambientIntensity=1.40 --ambientFillStrength=30.0
+--directionalLightIntensity=1.10 --shadowStrength=0.82
+--bloomThreshold=1.8 --bloomIntensity=0.14
+--screenshot=Demo001/Docs/Compare/05_final_v6.png
+```
+
+该进程可执行文件时间戳为 `21:15:06`，早于 `3ec974f` 提交（`21:52:12`），属于早期候选参数实验进程；其 `DayNightController` 每帧覆盖项目/CLI 配置，叠加未修复的体积雾与 SSAO 塌缩，因此房屋、树木、角色都退化为灰黑剪影。关闭该进程后，用当前默认配置渲染 `Diagnostics/07_current_default.png`（749,093 bytes），与 `05_final.png`（749,058 bytes）一致，证明第一阶段的四项根因修复已生效。
+
+### 10.2 针对「树木、草、人」的第二轮全局参数调优
+
+在不更换模型、不改材质颜色、不全局拉高饱和度、不关闭后处理的前提下，以 `07_current_default.png` 为基线做了 6 组同机位 A/B 实验（`Diagnostics/ab_v2_a.png` ~ `ab_v2_f.png`）：
+
+* `ab_v2_b`（`ambientFillStrength=1.5`、`contrast=1.32`、`saturation=0.78`）：草地过暗、角色上衣接近纯黑，淘汰。
+* `ab_v2_e` / `ab_v2_f`（`ambientFillStrength=10 / 16`）：均匀补光把石墙与树冠抬成灰白，阴影失去层次，淘汰。
+* `ab_v2_a` / `ab_v2_d` / `07_final_v2.png`：草地绿色更沉稳、明暗层次更自然，树冠受光/背光可辨，角色深色衣物保留轮廓且不与阴影一起发灰，天空蓝色渐变更清晰。
+
+最终采用 `07_final_v2.png` 对应参数写入 `Demo001/GameProject.json`，并同步更新 `Demo001/Docs/Demo001Final.png`。无 CLI 覆盖渲染的 `Diagnostics/08_verified_default.png`（821,974 bytes）与 `07_final_v2.png`（822,032 bytes）一致（差异仅来自 TAA 时间抖动）。
+
+### 10.3 第二轮关键参数前后对比
+
+| 参数 | 第一轮 `05_final` | 第二轮 `07_final_v2`（当前默认） | 目的 |
+|---|---|---|---|
+| `exposure` | 0.78 | 0.74 | 压低整体亮度，避免草地泛白 |
+| `contrast` | 1.20 | 1.26 | 增强草地与树冠明暗层次 |
+| `saturation` | 0.94 | 0.84 | 去除草地荧光感，接近自然绿 |
+| `filmicContrast` | 0.24 | 0.32 | 强化中间调层次，保持高光柔和 |
+| `temperature` | 0.04 | 0.06 | 轻微暖阳氛围 |
+| `highlightWarmth` / `shadowCoolness` | 0.18 / 0.16 | 0.22 / 0.14 | 暖高光、阴影不过度偏冷 |
+| `ambientIntensity` | 1.10 | 1.05 | 略降环境光避免阴影发灰 |
+| `ambientFillStrength` | 0.0 | 4.0 | 温和补亮角色与背光面，不死黑也不泛白 |
+| `directionalLightIntensity` | 1.28 | 1.32 | 拉开太阳受光/背光关系 |
+| `shadowStrength` | 0.80 | 0.84 | 阴影方向更明确 |
+| `rayleighScale` / `mieScale` | 1.50 / 0.38 | 1.60 / 0.32 | 天空更蓝、低空少泛白 |
+
+### 10.4 本轮修改文件与验证
+
+* 修改：`Demo001/GameProject.json`（render 段默认参数）
+* 新增：`Demo001/Docs/Compare/07_final_v2.png`、`Diagnostics/07_current_default.png`、`08_verified_default.png`、`ab_v2_a..f.png`
+* 更新：`Demo001/Docs/Demo001Final.png`、`Demo001/Docs/RenderingQualityReport.md`
+* 编译：Release `/W4` 增量编译零警告零错误
+* 回归：CTest Release **471/471 PASS**；`smoke_demo001.py --config=Release` **12/12 PASS**
+
+### 10.5 与参考图 `target.jpg` 的剩余差距说明
+
+目标参考图为高精度写实资产（真实树冠叶片、石材/植被细节、布料角色）。Demo001 现有树木为低模锥体、角色为方块化模型、草地为平铺贴图；在「不更换场景模型、不随意修改材质颜色」的任务约束下，全局渲染参数可消除灰雾、恢复自然色彩与明暗层次，但无法凭空产生叶片与布料细节。这部分差距属于资产与材质制作范畴，后续如需接近 `target.jpg`，应单独安排植被/角色资产升级。
+
+---
+
+## 十一、引擎 SSAO 塌缩专项修复（2026-12-29 22:20 后）
+
+### 11.1 根因（两处独立缺陷）
+
+1. **SSAOBlur SRV 寄存器绑定错位**：`SSAO.hlsl` 声明 `g_Depth : register(t1)`、`g_SSAOInput : register(t2)`，但 `ModernPipeline::BindSSAOBlurSRVs()` 把 `m_ssaoRaw` 绑在 slot 0、white 绑在 slot 2。SSAORaw 本身输出正常，但 SSAOBlur 采样 t2，输出塌缩至 ≈0；`DeferredLighting.hlsl` 的 `ambientOcclusion = ao * ssao` 随即将全部 IBL 与环境光乘没。
+   * 分段探针（`Diagnostics/probe_01..11_*.png`）：SSAORaw 原始遮挡率 house 0.015 / grass 0.004 / tree 0.105；直接读取 SSAORaw 的 AO 为 0.983 / 0.991 / 0.908；修复后 `m_ssaoBlur` 同样为 0.983 / 0.991 / 0.908。
+2. **SSAO 噪声使用单调帧索引**：修复绑定后 `GLTFManorSceneTest.RealGlTFManorRendersThroughAssetManagerAndSceneSerializer` 出现 6308 像素差异——`Hash12(float2(pixel) + g_PostParams6.x * 0.37f)` 中 `Params6.x = m_frameIndex` 每帧递增，使同场景两次渲染不确定。改为确定性空间哈希 `Hash12(float2(pixel))`。
+
+### 11.2 修改文件
+
+* `Engine/Renderer/PostProcess/ModernPipeline.cpp` — `BindSSAOBlurSRVs()` 按 t1/t2 正确绑定 `m_depth` / `m_ssaoRaw`。
+* `Engine/Renderer/Shaders/SSAO.hlsl` — 确定性空间噪声；修正 `g_PostParams6` 注释。
+* `Engine/Renderer/Shaders/DeferredLighting.hlsl` — 修正 `g_PostParams6` 注释。
+* `Tests/IntegrationTests/Stage7ModernPipelineTest.cpp` — 新增 `Stage7ModernPipeline.SSAODoesNotCollapseAmbientOcclusion`，断言开启 SSAO 后平均亮度不低于关闭时的 60%、且仍有可见接触遮蔽，防止回归。
+* `Demo001/GameProject.json` — `"ssao": false` → `true`（保留第 10.2 节第二轮全部调优参数）。
+
+### 11.3 效果与验证
+
+第二轮参数下 SSAO 开关同机位对比（`07_final_v2.png` → `11_ssao_fixed_final.png`）：
+
+| 画面 | 房屋 RGB | 草地 RGB | 天空 RGB | 树木 RGB |
+|---|---|---|---|---|
+| `07_final_v2.png`（SSAO 关闭） | 146.6, 153.7, 161.0 | 64.6, 132.8, 66.7 | 117.7, 150.7, 173.4 | 87.4, 129.3, 94.5 |
+| `11_ssao_fixed_final.png`（SSAO 修复后开启） | 146.2, 153.3, 160.6 | 64.4, 132.7, 66.5 | 117.7, 150.6, 173.4 | 86.7, 128.6, 93.9 |
+
+仅在接触缝隙处产生轻微遮蔽，无整体压暗、无灰雾。`Demo001/Docs/Demo001Final.png` 已同步为 `11_ssao_fixed_final.png`。
+
+编译：Debug/Release `/W4` 零警告零错误；CTest Debug/Release **472/472 PASS**（含新增回归测试）；`smoke_ow026.py` 18/18 PASS；`smoke_demo001.py` 20/20 PASS；`Build/Packages/Demo001-Release` 重打包 87 files / 51,014,786 bytes `VERIFIED`，包内截图与 `11_ssao_fixed_final.png` 区域 RGB 完全一致。

@@ -19,7 +19,7 @@ cbuffer PostConstants : register(b3)
     float4 g_PostParams3; // x=temperature, y=tint, z=vignette, w=gamma
     float4 g_PostParams4; // x=taaEnabled, y=jitterX, z=jitterY, w=taaBlend
     float4 g_PostParams5; // x=ssaoEnabled, y=ssaoRadius, z=ssaoStrength, w=ssaoBias
-    float4 g_PostParams6; // x=frameIndex, y=nearZ, z=farZ, w=unused
+    float4 g_PostParams6; // x=frameIndex, y=highlightWarmth, z=shadowCoolness, w=filmicContrast
     float4 g_PostParams7; // rgb = clear color
     float4 g_PostParams8;
     float4 g_PostParams9;

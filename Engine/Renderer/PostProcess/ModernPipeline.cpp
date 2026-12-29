@@ -1088,9 +1088,11 @@ void ModernPipeline::BindSSAORawSRVs(uint32_t frameIndex)
 void ModernPipeline::BindSSAOBlurSRVs(uint32_t frameIndex)
 {
     auto& heap = GetPassSRVHeap(frameIndex, PassIndex::SSAOBlur);
-    CreateSRV(heap, 0, *m_ssaoRaw);
+    // SSAO.hlsl declares g_Depth at t1 and g_SSAOInput at t2; binding
+    // m_ssaoRaw to t0 left the blur pass sampling the white fallback instead.
+    CreateSRV(heap, 0, *m_gbuffer[1]);
     CreateSRV(heap, 1, *m_depth);
-    CreateSRV(heap, 2, m_renderer->m_whiteTexture->GetTexture());
+    CreateSRV(heap, 2, *m_ssaoRaw);
 }
 
 void ModernPipeline::BindLightShaftsSRVs(
