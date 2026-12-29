@@ -66,15 +66,16 @@ AetherRenderer  AetherApplication (Application lifecycle)
 | AetherAudio | 已实现（Stage 8） | miniaudio 集成、Listener、3D 空间化、距离衰减与 cone、World 组件同步 |
 | AetherScripting | 已实现（Stage 10） | Lua 5.4.7 运行时、生命周期钩子、`engine` 游戏对象绑定与脚本热重载；PIMPL 隔离 `lua.h`，PRIVATE 链接 `AetherLua` |
 | AetherLua | 已实现（Stage 10） | 固定版本 Lua 5.4.7 库源码（仅库，不含独立解释器），`/W0` 屏蔽第三方警告 |
+| AetherRecast | 已实现（Stage 12, OW-017） | 固定版本 RecastNavigation / Detour 1.6.0（Zlib）Recast+Detour 18 个库源文件，`DT_POLYREF64`，`/W0` 屏蔽第三方警告 |
 | AetherGameFramework | 已实现（Stage 10） | `GameProject` / `GameConfig` / `InputActionMap` 数据驱动项目描述与命令行覆盖 |
-| AetherGameplay | 已实现（Stage 12, OW-016） | `CharacterController`（走/跑/跳/落/游状态机、`ITerrainQuery` 地形跟随/坡度限幅、第三人称相机碰撞、自由飞行↔角色模式切换）、`BuildCharacterInput` 动作映射与 `CharacterGolden.png` 回归 |
+| AetherGameplay | 已实现（Stage 12, OW-016/OW-017） | `CharacterController`（走/跑/跳/落/游状态机、`ITerrainQuery` 地形跟随/坡度限幅、第三人称相机碰撞、自由飞行↔角色模式切换）、`BuildCharacterInput` 动作映射与 `CharacterGolden.png` 回归；`NavigationSystem`/`NavMeshVoxelizer` 与 `INavigationQuery`（Recast/Detour 1.6.0 按 Cell 体素化、A* + 漏斗平滑、off-mesh link、动态障碍与 tile 序列化流式） |
 | AetherGamePackager | 已实现（Stage 10） | 游戏打包与清单校验工具，产出可脱离 Editor/源码树独立运行的目录 |
 
 ## Planned（尚未实现，不得视为已完成）
 
 以下模块/能力当前为 **Planned**，详见 `Docs/PlannedFeatures.md` 与 `Docs/Audit/NextDevelopmentRoadmap.md`（Stage 12，`OW-001`–`OW-026`）：
 
-- `Engine/Gameplay/`：NavMesh 与寻路、NPC 行为系统 — `OW-017`、`OW-018`（`OW-015` 道路系统契约见 `Docs/Architecture/RoadDataContract.md`，`OW-016` Character Controller 已实现，契约见 `Docs/Architecture/CharacterDataContract.md`）。
+- `Engine/Gameplay/`：NPC 行为系统 — `OW-018`（`OW-015` 道路系统契约见 `Docs/Architecture/RoadDataContract.md`，`OW-016` Character Controller 契约见 `Docs/Architecture/CharacterDataContract.md`，`OW-017` NavMesh 与寻路已实现，契约见 `Docs/Architecture/NavigationDataContract.md`）。
 - `Editor/Tools/`、`Tools/AssetCompiler/`、`Tools/WorldBaker/`：地形/植被/道路/水体编辑工具与内容烘焙 — `OW-019`、`OW-020`、`OW-025`。
 - `E-07`/`E-08` GPU Skinning 与 Animation State Machine、`E-10` Virtual Texture/VRS/Mesh Shader、`E-11` 性能预算与长时压测、`N-13` 开放世界集成测试场景与基准图扩展 — `OW-021`–`OW-024`、`OW-026`。
 

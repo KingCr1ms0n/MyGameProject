@@ -41,8 +41,9 @@ ctest --preset vs2026-debug
 | Jolt Physics | 5.3.0 | MIT | 刚体动力学、碰撞检测、射线与传感器事件 | AetherPhysics |
 | Dear ImGui | 1.92.2b | MIT | 编辑器 UI 与 Win32/DX12 后端 | AetherEditorUI |
 | Lua | 5.4.7 | MIT | 脚本运行时、游戏对象绑定与热重载 | AetherScripting |
+| RecastNavigation / Detour | 1.6.0 | Zlib | 导航网格体素化、A* 与漏斗平滑寻路 | AetherRecast / AetherGameplay |
 
-GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui / Lua 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
+GoogleTest / Assimp / DirectXTex / miniaudio / Jolt Physics / Dear ImGui / Lua / RecastNavigation 均以明确版本的源码形式置于 `ThirdParty/`，构建时不需要联网；DXC 通过 Windows SDK 提供，运行时动态加载，无需注册安装。下载的 `.tar.gz` 压缩包已加入 `.gitignore`。
 
 ## 当前状态
 
@@ -109,7 +110,7 @@ Editor 操作：菜单/工具栏与面板交互（Hierarchy 选择、Inspector �
 
 未实现功能一律标注为 **Planned**，完整清单与 Task ID 映射见 `Docs/PlannedFeatures.md`，架构模块状态见 `Docs/Architecture/OverallArchitecture.md`，开发计划见 `Docs/Audit/NextDevelopmentRoadmap.md`。当前主要 Planned 项：
 
-- Navigation Mesh 与寻路、NPC 行为系统（`OW-017`–`OW-018`；`OW-008` World Partition 核心、`OW-009` Runtime 流式链路、`OW-010` Terrain 高度场/splatmap/碰撞/序列化、`OW-011` Terrain Chunk + 四叉树 LOD + 边界缝合、`OW-012` 通用 GPU Instancing 框架、`OW-013` Vegetation System、`OW-014` Water System、`OW-015` Spline 道路系统/地形贴合与 `OW-016` Character Controller 已实现，契约分别见 `Docs/Architecture/RoadDataContract.md` 与 `Docs/Architecture/CharacterDataContract.md`）。
+- NPC 行为系统完整接入（`OW-018`；`OW-008` World Partition 核心、`OW-009` Runtime 流式链路、`OW-010` Terrain 高度场/splatmap/碰撞/序列化、`OW-011` Terrain Chunk + 四叉树 LOD + 边界缝合、`OW-012` 通用 GPU Instancing 框架、`OW-013` Vegetation System、`OW-014` Water System、`OW-015` Spline 道路系统/地形贴合、`OW-016` Character Controller 与 `OW-017` Navigation Mesh 与寻路已实现，契约分别见 `Docs/Architecture/RoadDataContract.md`、`Docs/Architecture/CharacterDataContract.md` 与 `Docs/Architecture/NavigationDataContract.md`）。
 - GPU Skinning 与 Animation State Machine、Virtual Texture/VRS、性能预算与长时压测（`OW-021`–`OW-023`）。
 - 编辑器四类环境编辑工具、内容烘焙工具链、开放世界集成测试场景与基准图扩展（`OW-019`、`OW-020`、`OW-024`–`OW-026`）。
 

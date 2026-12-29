@@ -18,7 +18,7 @@
 | 完整 World Partition | Missing | Partial（`OW-008` 核心与 `OW-009` Runtime 流式链路已 Implemented；开放世界分块内容待 `OW-010`–`OW-024`） | `OW-008` (N-01)、`OW-009` (E-04) | `Engine/World/` |
 | 真正的资源异步加载与安全卸载 | Partial | Implemented（异步上传/延迟释放/依赖图/导入缓存/热重载与 Cell 流式产品链路已实证） | `OW-004`/`OW-005`/`OW-006`/`OW-009` | `Engine/Core`、`Engine/RHI`、`Engine/Resource` |
 | 完整角色控制器 | Missing | Implemented（`JPH::CharacterVirtual` 封装、地面/坡度/台阶、第三人称相机碰撞、走/跑/跳/落/游状态机、地形跟随、InputActionMap 映射、ScriptBindings 角色绑定、自由飞行↔角色模式切换与 `CharacterGolden.png` 回归） | `OW-016` (N-08) | `Engine/Gameplay/Character/`、`Engine/Physics/` |
-| Navigation Mesh 与寻路 | Missing | Planned | `OW-017` (N-09) | `Engine/Gameplay/Navigation/` |
+| Navigation Mesh 与寻路 | Missing | Implemented（Recast/Detour 1.6.0（Zlib）、按 Cell 分块体素化/烘焙、A* + 漏斗平滑、off-mesh link、动态障碍挖空恢复、tile 序列化流式与 `INavigationQuery` 契约；12 项单测 + 角色沿路径无穿透集成测试 + 1 km² 性能预算） | `OW-017` (N-09) | `Engine/Gameplay/Navigation/`、`ThirdParty/recastnavigation-1.6.0` |
 | NPC 行为系统 | Missing | Planned | `OW-018` (N-10) | `Engine/Gameplay/AI/` |
 | 编辑器地形/植被/道路/水体工具 | Missing | Planned | `OW-019`/`OW-025` (N-11) | `Editor/Tools/` |
 | 现有庄园场景作为环境集成测试基础 | Partial | Implemented（渲染/系统层已实证；世界层待 `OW-024`） | `OW-024` (N-13) | `Content/Scenes/ManorEstate.scene.json` |
@@ -53,13 +53,13 @@
 | N-06 | Water System | **Implemented** | `OW-014` | `OW-010` |
 | N-07 | Spline 道路系统 | **Implemented** | `OW-015` | `OW-010` |
 | N-08 | Character Controller | **Implemented** | `OW-016` | `OW-010` |
-| N-09 | Navigation Mesh 与寻路 | Planned | `OW-017` | `OW-010`、`OW-015` |
+| N-09 | Navigation Mesh 与寻路 | **Implemented** | `OW-017` | `OW-010`、`OW-015` |
 | N-10 | NPC 行为系统 | Planned | `OW-018` | `OW-016`、`OW-017` |
 | N-11 | 编辑器环境编辑工具 | Planned | `OW-019`、`OW-025` | `OW-010`/`013`/`014`/`015` |
 | N-12 | 内容烘焙工具链（AssetCompiler / WorldBaker） | Planned | `OW-020` | `OW-006`、`OW-010` |
 | N-13 | 开放世界集成测试场景与新基准图 | Planned | `OW-024` | 全部系统 API 冻结 |
 
-> `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。`OW-013` 已新增独立 `vegetation` 机位与 `Tests/Baselines/VegetationGolden.png`（`Stage12VegetationRender` 覆盖基线容差与关闭风/降低密度/关闭交叉淡入三类扰动检出）。`OW-014` 新增独立 `water` 机位与 `Tests/Baselines/WaterGolden.png`（`Stage12WaterRender` 覆盖基线容差与关闭反射/关闭折射/关闭泡沫/波浪时间偏移四类扰动检出）；水面 Pass 默认 `WaterEnabled=false`，保持既有 9 张固定场景基准图不回归。`OW-015` 新增独立 `road` 机位与 `Tests/Baselines/RoadGolden.png`（`Stage12RoadRender` 覆盖基线容差、解析地形网格逐像素无穿插断言与关闭材质混合/路肩/下沉贴合偏置/道路宽度减半四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/RoadDataContract.md`，`RoadRenderer` 为独立 opt-in 管线，不改动既有 9 张固定场景基准图。`OW-016` 新增独立 `character` 第三人称回归与 `Tests/Baselines/CharacterGolden.png`（`Stage12CharacterRender` 覆盖基线容差、地形跟随/相机碰撞断言与相机距离减半/胶囊缩放/俯仰变化/相机碰撞墙四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/CharacterDataContract.md`，Runtime 默认 `FreeFly` 且角色模式 opt-in（`--character` / `V` / Lua 切换），不改动既有 9 张固定场景基准图。
+> `OW-011` 的 GPU 接缝回归已由 `Stage12TerrainLodRender.LodSwitchStaysWithinToleranceAndSkirtsHideSeamCracks` 覆盖（含 MAE/P95/Outlier 容差与裂缝像素断言）；路线图中「`terrain` 机位 + `TerrainGolden.png`」等新基准机位随开放世界集成场景统一归入 `OW-024` 追加，避免改动既有 9 张固定场景基准图。`OW-013` 已新增独立 `vegetation` 机位与 `Tests/Baselines/VegetationGolden.png`（`Stage12VegetationRender` 覆盖基线容差与关闭风/降低密度/关闭交叉淡入三类扰动检出）。`OW-014` 新增独立 `water` 机位与 `Tests/Baselines/WaterGolden.png`（`Stage12WaterRender` 覆盖基线容差与关闭反射/关闭折射/关闭泡沫/波浪时间偏移四类扰动检出）；水面 Pass 默认 `WaterEnabled=false`，保持既有 9 张固定场景基准图不回归。`OW-015` 新增独立 `road` 机位与 `Tests/Baselines/RoadGolden.png`（`Stage12RoadRender` 覆盖基线容差、解析地形网格逐像素无穿插断言与关闭材质混合/路肩/下沉贴合偏置/道路宽度减半四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/RoadDataContract.md`，`RoadRenderer` 为独立 opt-in 管线，不改动既有 9 张固定场景基准图。`OW-016` 新增独立 `character` 第三人称回归与 `Tests/Baselines/CharacterGolden.png`（`Stage12CharacterRender` 覆盖基线容差、地形跟随/相机碰撞断言与相机距离减半/胶囊缩放/俯仰变化/相机碰撞墙四类扰动检出）；数据结构与依赖契约见 `Docs/Architecture/CharacterDataContract.md`，Runtime 默认 `FreeFly` 且角色模式 opt-in（`--character` / `V` / Lua 切换），不改动既有 9 张固定场景基准图。`OW-017` 接入固定版本 Recast/Detour 1.6.0（Zlib，版本/许可证/用途见 `Docs/Architecture/NavigationDataContract.md`），`Stage12NavigationTests` 12 项单测覆盖体素化、邻接与 A* 连续性、陡坡阻塞、off-mesh link、动态障碍、Cell 卸载安全、tile 序列化、道路可走性与 1 km² 烘焙/查询预算（烘焙 < 45 s、查询均值 < 50 ms），`Stage12NavigationIntegrationTest` 验证角色沿路径绕障无穿透，不引入渲染变化。
 
 ## 4. 其他明确 Planned 能力
 

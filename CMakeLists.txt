@@ -408,6 +408,38 @@ add_library(AetherLua STATIC ${AETHER_LUA_SOURCES})
 target_include_directories(AetherLua PUBLIC "${AETHER_LUA_DIR}")
 set_target_properties(AetherLua PROPERTIES COMPILE_OPTIONS "/W0")
 
+# RecastNavigation / Detour 1.6.0 (Zlib): navmesh voxelization and pathfinding.
+# Pinned source dependency; samples/tools/tests disabled via direct source list.
+set(AETHER_RECAST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/recastnavigation-1.6.0")
+add_library(AetherRecast STATIC
+    "${AETHER_RECAST_DIR}/Recast/Source/Recast.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastAlloc.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastArea.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastAssert.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastContour.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastFilter.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastLayers.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastMesh.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastMeshDetail.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastRasterization.cpp"
+    "${AETHER_RECAST_DIR}/Recast/Source/RecastRegion.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourAlloc.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourAssert.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourCommon.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourNavMesh.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourNavMeshBuilder.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourNavMeshQuery.cpp"
+    "${AETHER_RECAST_DIR}/Detour/Source/DetourNode.cpp"
+)
+target_include_directories(AetherRecast
+    PUBLIC
+        "${AETHER_RECAST_DIR}/Recast/Include"
+        "${AETHER_RECAST_DIR}/Detour/Include"
+)
+# DT_POLYREF64 avoids the 32-bit ref salt/poly/tile limit for 1 km^2+ open worlds.
+target_compile_definitions(AetherRecast PUBLIC DT_POLYREF64)
+set_target_properties(AetherRecast PROPERTIES COMPILE_OPTIONS "/W0")
+
 # -----------------------------------------------------------------------------
 # AetherResource: Asset ID / Manager, glTF + texture import, material resource
 # -----------------------------------------------------------------------------
@@ -586,11 +618,13 @@ target_link_libraries(AetherGameFramework
 )
 
 # -----------------------------------------------------------------------------
-# AetherGameplay: Stage 12 OW-016 character controller and input mapping
+# AetherGameplay: Stage 12 OW-016 character controller and OW-017 navigation
 # -----------------------------------------------------------------------------
 add_library(AetherGameplay STATIC
     Engine/Gameplay/Character/CharacterController.cpp
     Engine/Gameplay/Character/CharacterInputMapper.cpp
+    Engine/Gameplay/Navigation/NavMeshVoxelizer.cpp
+    Engine/Gameplay/Navigation/NavigationSystem.cpp
 )
 
 target_include_directories(AetherGameplay
@@ -606,6 +640,8 @@ target_link_libraries(AetherGameplay
         AetherRenderer
         AetherPlatform
         AetherGameFramework
+    PRIVATE
+        AetherRecast
 )
 
 # -----------------------------------------------------------------------------
@@ -770,6 +806,7 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12WaterTests.cpp
         Tests/UnitTests/Stage12RoadTests.cpp
         Tests/UnitTests/Stage12CharacterTests.cpp
+        Tests/UnitTests/Stage12NavigationTests.cpp
         Editor/UI/EditorState.cpp
         Editor/UI/EditorCommandStack.cpp
         Editor/UI/AssetThumbnailCache.cpp
@@ -835,6 +872,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/Stage12WaterRenderTests.cpp
         Tests/IntegrationTests/Stage12RoadRenderTests.cpp
         Tests/IntegrationTests/Stage12CharacterRenderTests.cpp
+        Tests/IntegrationTests/Stage12NavigationIntegrationTest.cpp
     )
 
     target_compile_definitions(AetherIntegrationTests
