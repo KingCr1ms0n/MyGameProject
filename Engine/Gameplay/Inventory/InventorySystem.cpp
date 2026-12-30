@@ -69,6 +69,13 @@ void InventorySystem::RegisterDefaultItems()
         "Material", "Demo001/Textures/Icon_Stone.png", 1.20f, 10 });
     RegisterItemDef({ "wood", "木材", "柴堆里干燥的木料。",
         "Material", "Demo001/Textures/Icon_Wood.png", 1.50f, 10 });
+    // M8-04 crafted outputs (reuse existing Content icons, no new assets).
+    RegisterItemDef({ "trail_ration", "行路口粮", "浆果与药草压制的便携补给品，恢复大量饥饿。",
+        "Food", "Demo001/Textures/Icon_Bread.png", 0.15f, 10 });
+    RegisterItemDef({ "herbal_tonic", "草药饮品", "以药草和浆果调制的提神饮品，恢复口渴与少量饥饿。",
+        "Food", "Demo001/Textures/Icon_Herb.png", 0.20f, 10 });
+    RegisterItemDef({ "improvised_tool", "简易工具", "石块与木料绑扎的权宜工具。",
+        "Tool", "Demo001/Textures/Icon_Stone.png", 1.20f, 1 });
 }
 
 void InventorySystem::RegisterItemDef(const InventoryItemDef& def)
@@ -330,10 +337,52 @@ float ConsumableHungerRestore(std::string_view itemId) noexcept
     if (itemId == "apple") return 18.0f;
     if (itemId == "bread") return 32.0f;
     if (itemId == "berry") return 12.0f;
+    if (itemId == "trail_ration") return 45.0f;
+    if (itemId == "herbal_tonic") return 10.0f;
+    return 0.0f;
+}
+
+float ConsumableThirstRestore(std::string_view itemId) noexcept
+{
+    if (itemId == "herbal_tonic") return 35.0f;
     return 0.0f;
 }
 
 } // namespace
+
+uint32_t InventorySystem::CountItem(
+    const Scene::World& world, Scene::EntityId owner, std::string_view itemId) const
+{
+    const auto* inventory = world.GetComponent<Scene::InventoryComponent>(owner);
+    if (!world.IsAlive(owner) || inventory == nullptr)
+    {
+        return 0u;
+    }
+    uint32_t total = 0u;
+    for (const auto& slot : inventory->Slots)
+    {
+        if (slot.Id == itemId)
+        {
+            total += slot.Count;
+        }
+    }
+    return total;
+}
+
+void InventorySystem::ClearInventory(
+    Scene::World& world, Scene::EntityId owner) const
+{
+    auto* inventory = world.GetComponent<Scene::InventoryComponent>(owner);
+    if (inventory == nullptr)
+    {
+        return;
+    }
+    for (auto& slot : inventory->Slots)
+    {
+        ClearSlot(slot);
+    }
+    WriteCarryWeight(world, owner, *inventory);
+}
 
 bool InventorySystem::UseConsumable(Scene::World& world, Scene::EntityId owner,
                                     uint32_t slotIndex, std::string* feedback)
@@ -356,10 +405,14 @@ bool InventorySystem::UseConsumable(Scene::World& world, Scene::EntityId owner,
         if (feedback) *feedback = "\u8be5\u7269\u54c1\u4e0d\u53ef\u4f7f\u7528";
         return false;
     }
-    const float restore = ConsumableHungerRestore(def->Id);
-    if (restore <= 0.0f || stats->Hunger >= stats->MaxHunger)
+    const float restoreHunger = ConsumableHungerRestore(def->Id);
+    const float restoreThirst = ConsumableThirstRestore(def->Id);
+    const bool hungerFull = restoreHunger <= 0.0f || stats->Hunger >= stats->MaxHunger;
+    const bool thirstFull = restoreThirst <= 0.0f || stats->Thirst >= stats->MaxThirst;
+    if (hungerFull && thirstFull)
     {
-        if (feedback) *feedback = "\u9965\u997f\u5ea6\u5df2\u6ee1";
+        if (feedback) *feedback =
+            (restoreThirst > 0.0f ? "\u53e3\u6e34\u5ea6\u5df2\u6ee1" : "\u9965\u997f\u5ea6\u5df2\u6ee1");
         return false;
     }
 
@@ -369,12 +422,24 @@ bool InventorySystem::UseConsumable(Scene::World& world, Scene::EntityId owner,
         ClearSlot(slot);
     }
     WriteCarryWeight(world, owner, *inventory);
-    const float applied = Math::Clamp(restore, 0.0f, stats->MaxHunger - stats->Hunger);
-    stats->Hunger = Math::Clamp(stats->Hunger + applied, 0.0f, stats->MaxHunger);
+    const float appliedHunger = Math::Clamp(
+        restoreHunger, 0.0f, stats->MaxHunger - stats->Hunger);
+    const float appliedThirst = Math::Clamp(
+        restoreThirst, 0.0f, stats->MaxThirst - stats->Thirst);
+    stats->Hunger = Math::Clamp(stats->Hunger + appliedHunger, 0.0f, stats->MaxHunger);
+    stats->Thirst = Math::Clamp(stats->Thirst + appliedThirst, 0.0f, stats->MaxThirst);
     if (feedback)
     {
-        *feedback = "\u98df\u7528 " + def->Name + "\uff0c\u9965\u997f\u5ea6 +" +
-            std::to_string(static_cast<int>(applied));
+        std::string message = "\u98df\u7528 " + def->Name;
+        if (appliedHunger > 0.0f)
+        {
+            message += "\uff0c\u9965\u997f\u5ea6 +" + std::to_string(static_cast<int>(appliedHunger));
+        }
+        if (appliedThirst > 0.0f)
+        {
+            message += "\uff0c\u53e3\u6e34\u5ea6 +" + std::to_string(static_cast<int>(appliedThirst));
+        }
+        *feedback = std::move(message);
     }
     return true;
 }

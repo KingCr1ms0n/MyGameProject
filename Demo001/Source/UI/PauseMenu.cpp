@@ -25,7 +25,7 @@ void PauseMenu::Draw(UiDataBinding& binding)
     ImGui::GetWindowDrawList()->AddRectFilled(
         ImVec2(0.0f, 0.0f), display, IM_COL32(8, 10, 16, 165));
 
-    const ImVec2 cardSize(320.0f * scale, 150.0f * scale);
+    const ImVec2 cardSize(340.0f * scale, 225.0f * scale);
     ImGui::SetCursorPos(ImVec2(
         std::max(0.0f, (display.x - cardSize.x) * 0.5f),
         std::max(0.0f, (display.y - cardSize.y) * 0.5f)));
@@ -42,6 +42,16 @@ void PauseMenu::Draw(UiDataBinding& binding)
         if (ImGui::Button("\u7ee7\u7eed\u6e38\u620f", ImVec2(140.0f * scale, 0.0f)))
         {
             binding.TogglePause();
+        }
+        ImGui::Spacing();
+        if (ImGui::Button("\u4fdd\u5b58\u8fdb\u5ea6 (F5)", ImVec2(140.0f * scale, 0.0f)))
+        {
+            binding.SaveProgress();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("\u5f00\u59cb\u65b0\u6e38\u620f", ImVec2(140.0f * scale, 0.0f)))
+        {
+            binding.StartNewGame();
         }
     }
     ImGui::EndChild();

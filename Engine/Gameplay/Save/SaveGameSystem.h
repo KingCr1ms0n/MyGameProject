@@ -49,6 +49,8 @@ public:
     bool Save(const std::string& slotName, const SaveGameData& data);
     bool Load(const std::string& slotName, SaveGameData& out) const;
     bool Exists(const std::string& slotName) const;
+    // M8-04: removes a save slot when starting a brand-new game.
+    bool Delete(const std::string& slotName) const;
 
     // Restores Time (with InitializedFromSave = true), Stats, Inventory and
     // PlayerFeetPosition into the live ECS world.

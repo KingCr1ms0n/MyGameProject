@@ -50,10 +50,16 @@ public:
     bool DropItem(Scene::World& world, Scene::EntityId owner, uint32_t slotIndex,
                   const Math::Vector3& worldPosition);
 
-    // M8-03: consumes one Food item in slotIndex and restores hunger via
-    // CharacterStatsComponent (the authoritative stats component).
+    // M8-03 / M8-04: consumes one Food item in slotIndex and restores hunger
+    // and/or thirst via CharacterStatsComponent (the authoritative stats).
     bool UseConsumable(Scene::World& world, Scene::EntityId owner, uint32_t slotIndex,
                        std::string* feedback = nullptr);
+
+    // M8-04: total count of an item across all 20 slots (used by crafting).
+    uint32_t CountItem(const Scene::World& world, Scene::EntityId owner,
+                       std::string_view itemId) const;
+    // M8-04: clears all slots and mirrors zero carry weight (death reset / new game).
+    void ClearInventory(Scene::World& world, Scene::EntityId owner) const;
 
     float ComputeCarryWeight(const Scene::InventoryComponent& inventory) const;
     float SyncCarryWeight(Scene::World& world, Scene::EntityId owner) const;

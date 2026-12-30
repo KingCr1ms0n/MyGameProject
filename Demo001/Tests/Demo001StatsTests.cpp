@@ -90,15 +90,18 @@ TEST(Demo001StatsTests, AllStatsClampToZeroAndMax)
     stats->Hunger = 0.5f;
     stats->Thirst = 0.5f;
 
+    // M8-04: starvation and dehydration now drain Health; 150 - 5*10 = 100
+    // still clamps to MaxHealth on the first long step.
     system.Update(world, owner, StatsUpdateContext{ 10.0f, true, true, 3.0f });
     EXPECT_FLOAT_EQ(stats->Health, stats->MaxHealth);
     EXPECT_FLOAT_EQ(stats->Stamina, 0.0f);
     EXPECT_FLOAT_EQ(stats->Hunger, 0.0f);
     EXPECT_FLOAT_EQ(stats->Thirst, 0.0f);
 
+    // Continued depletion with zero Hunger/Thirst drains Health to zero.
     system.Update(world, owner, StatsUpdateContext{ 100.0f, false, false, 0.0f });
     EXPECT_FLOAT_EQ(stats->Stamina, stats->MaxStamina);
-    EXPECT_FLOAT_EQ(stats->Health, stats->MaxHealth);
+    EXPECT_FLOAT_EQ(stats->Health, 0.0f);
 
     system.Update(world, owner, StatsUpdateContext{ -2.0f, true, true, 1.0f });
     EXPECT_FLOAT_EQ(stats->Stamina, stats->MaxStamina);

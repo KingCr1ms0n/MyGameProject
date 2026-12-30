@@ -86,6 +86,28 @@ void HudPanel::Draw(const UiDataBinding& binding) const
         ImGui::Separator();
         ImGui::Text("\u79fb\u52a8\u901f\u5ea6 %.2f m/s   \u8d1f\u91cd %.2f / %.2f kg",
             hud.MovementSpeed, hud.CarryWeight, hud.MaxCarryWeight);
+        // M8-04: survival warnings derived directly from the authoritative stats.
+        const ImVec4 warning(1.0f, 0.48f, 0.36f, 1.0f);
+        if (hud.CarryPenalty)
+        {
+            ImGui::TextColored(warning, "[%s] %s", "\u8b66\u544a",
+                "\u8d1f\u91cd\u8fc7\u9ad8\uff0c\u79fb\u52a8\u901f\u5ea6\u4e0b\u964d");
+        }
+        if (hud.SprintExhausted)
+        {
+            ImGui::TextColored(warning, "[%s] %s", "\u8b66\u544a",
+                "\u4f53\u529b\u8017\u5c3d\uff0c\u6062\u590d\u81f3 25% \u540e\u53ef\u518d\u5954\u8dd1");
+        }
+        if (hud.Starving)
+        {
+            ImGui::TextColored(warning, "[%s] %s", "\u8b66\u544a",
+                "\u9965\u997f\u5f52\u96f6\uff0c\u751f\u547d\u6301\u7eed\u4e0b\u964d");
+        }
+        if (hud.Dehydrated)
+        {
+            ImGui::TextColored(warning, "[%s] %s", "\u8b66\u544a",
+                "\u53e3\u6e34\u5f52\u96f6\uff0c\u751f\u547d\u6301\u7eed\u4e0b\u964d");
+        }
     }
     else
     {

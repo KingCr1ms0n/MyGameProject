@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "Demo001/Source/UI/DeathOverlay.h"
 #include "Demo001/Source/UI/HudPanel.h"
 #include "Demo001/Source/UI/InventoryPanel.h"
 #include "Demo001/Source/UI/PauseMenu.h"
@@ -15,7 +16,7 @@
 namespace Aether
 {
 namespace Scene { class World; }
-namespace Gameplay { class InteractionSystem; class InventorySystem; }
+namespace Gameplay { class InteractionSystem; class InventorySystem; class CraftingSystem; }
 }
 
 namespace Aether::Demo001
@@ -46,10 +47,12 @@ public:
 
     void BindData(Scene::World* world, Scene::EntityId player,
                   const Gameplay::InteractionSystem* interactions,
-                  Gameplay::InventorySystem* inventory);
+                  Gameplay::InventorySystem* inventory,
+                  const Gameplay::CraftingSystem* crafting = nullptr);
 
     bool IsInventoryOpen() const noexcept; // application blocks look input when true
     bool IsPaused() const noexcept;        // reads GameTimeComponent::Paused
+    bool IsDead() const noexcept;          // M8-04: derived from CharacterStatsComponent::Health
     void ToggleInventory();                // Tab / I forwarded by the application
     void TogglePause();                    // Esc forwarded by the application
 
@@ -65,6 +68,7 @@ private:
     HudPanel m_hud;
     InventoryPanel m_inventoryPanel;
     PauseMenu m_pauseMenu;
+    DeathOverlay m_deathOverlay;
     std::unique_ptr<ImGuiSrvState> m_srvState;
     Win32Window* m_window = nullptr;
     bool m_initialized = false;

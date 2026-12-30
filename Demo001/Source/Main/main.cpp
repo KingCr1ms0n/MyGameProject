@@ -26,6 +26,7 @@
 #include "Gameplay/Character/CharacterController.h"
 #include "Gameplay/Character/CharacterInputMapper.h"
 #include "Gameplay/Character/CharacterStatsSystem.h"
+#include "Gameplay/Crafting/CraftingSystem.h"
 #include "Gameplay/Interaction/InteractionSystem.h"
 #include "Gameplay/Inventory/InventorySystem.h"
 #include "Gameplay/Save/SaveGameSystem.h"
@@ -636,6 +637,9 @@ protected:
         SyncPlayerTransform();
 
         InitializeCharacterAnimationRig();
+        // M8-04: manor start is the scene's initial player position, captured
+        // before save restoration so death reset / new game always return here.
+        m_manorStartFeet = startFeet;
         InitializeTimeAndSave(startFeet);
         UpdateCharacterAnimationBridge(0.0f);
 
@@ -645,7 +649,10 @@ protected:
             AETHER_LOG_ERROR("Demo001", "Failed to initialize DemoUI");
             return false;
         }
-        m_ui.BindData(&m_world, m_player, &m_interactions, &m_inventory);
+        m_ui.BindData(&m_world, m_player, &m_interactions, &m_inventory, &m_crafting);
+        m_ui.GetDataBinding().SetDeathResetCallback([this]() { ResetAfterDeath(); });
+        m_ui.GetDataBinding().SetSaveCallback([this]() { SaveCurrentProgress(); });
+        m_ui.GetDataBinding().SetNewGameCallback([this]() { StartNewGame(); });
         RegisterUiOverlay();
 
         // Contract: DayNightController::BindRHI must be called once in OnInit.
@@ -671,6 +678,7 @@ protected:
         }
 
         UpdateStage8Systems(0.0f);
+        ApplySurvivalMovementModifiers();
         AETHER_LOG_INFO("Demo001", "AetherDemo001 started (",
             m_world.GetEntityCount(), " entities, ",
             m_sceneRenderer.GetUploadedMeshCount(), " GPU meshes, ",
@@ -679,7 +687,7 @@ protected:
             scenePath.generic_string(), ")");
         AETHER_LOG_INFO("Demo001",
             "Controls: WASD move, Shift sprint, Space jump, wheel camera distance, "
-            "E interact, Tab/I inventory, Esc pause, V character/free-fly");
+            "E interact, Tab/I inventory, Esc pause, V character/free-fly, F5 save, R death reset");
         return true;
     }
 
@@ -716,7 +724,20 @@ protected:
         }
 
         const bool paused = m_ui.IsPaused();
-        if (!paused)
+        const bool dead = m_ui.IsDead();
+        if (dead)
+        {
+            m_ui.GetDataBinding().SetInventoryOpen(false);
+            if (GetInput().WasKeyPressed('R'))
+            {
+                ResetAfterDeath();
+            }
+        }
+        else if (GetInput().WasKeyPressed(VK_F5))
+        {
+            m_ui.GetDataBinding().SaveProgress();
+        }
+        if (!paused && !dead)
         {
             if (const uint32_t interactKey = actions.KeyCode("Interact");
                 interactKey != 0 && GetInput().WasKeyPressed(interactKey))
@@ -744,10 +765,11 @@ protected:
             statsContext.Sprinting = statsContext.Moving &&
                 GetInput().IsKeyDown(actions.KeyCode("Sprint"));
             m_stats.Update(m_world, m_player, statsContext);
+            ApplySurvivalMovementModifiers();
             m_interactions.Update(m_world, m_camera, m_physics);
             m_interactions.Tick(m_world, deltaTime);
 
-            if (m_saveEnabled)
+            if (m_saveEnabled && !m_ui.IsDead())
             {
                 m_saveTimer += deltaTime;
                 if (m_saveTimer >= kAutoSaveIntervalSeconds)
@@ -775,7 +797,7 @@ protected:
             ? m_options.Project.Settings.Input : Game::InputActionMap{};
         const bool paused = m_ui.IsPaused();
         const bool uiOpen = m_ui.IsInventoryOpen();
-        if (!paused)
+        if (!paused && !m_ui.IsDead())
         {
             const int wheel = GetInput().GetMouseWheelDelta();
             if (!uiOpen && wheel != 0)
@@ -862,7 +884,7 @@ protected:
 
     void OnShutdown() override
     {
-        if (m_saveEnabled && m_player.IsValid())
+        if (m_saveEnabled && m_player.IsValid() && !m_ui.IsDead())
         {
             SaveCurrentProgress();
         }
@@ -1133,6 +1155,100 @@ private:
             Gameplay::SaveGameSystem::CaptureFromWorld(m_world, m_player);
         m_saves.Save(m_config.SaveSlot, data);
         m_saveTimer = 0.0f;
+    }
+
+    // M8-04: feeds authoritative stats into the character controller without
+    // duplicating any vital-stat values in the controller or UI.
+    void ApplySurvivalMovementModifiers()
+    {
+        const auto* stats = m_world.GetComponent<Scene::CharacterStatsComponent>(m_player);
+        if (!stats) return;
+        const auto* inv = m_world.GetComponent<Scene::InventoryComponent>(m_player);
+        const float maxCarry = inv ? inv->MaxCarryWeight : 60.0f;
+        m_character.SetMovementSpeedScale(
+            Gameplay::CharacterStatsSystem::CarrySpeedFactor(stats->CarryWeight, maxCarry));
+        m_character.SetSprintAllowed(
+            !stats->SprintExhausted && stats->Health > 0.0f);
+    }
+
+    // M8-04: death reset returns to the manor start with full vitals and an
+    // empty inventory; door / harvest / pickup states and game time are kept.
+    void ResetAfterDeath()
+    {
+        if (!m_world.IsAlive(m_player)) return;
+        Gameplay::CharacterStatsSystem::ResetForNewGame(m_world, m_player);
+        m_inventory.ClearInventory(m_world, m_player);
+        m_character.SetMovementSpeedScale(1.0f);
+        m_character.SetSprintAllowed(true);
+        m_character.SetFeetPosition(m_manorStartFeet);
+        m_character.SetControlMode(
+            Scene::CharacterComponent::ControlMode::Character, &m_camera);
+        m_character.SetLook(m_config.SpawnYaw, -0.14f);
+        m_character.Update(0.0f, Gameplay::CharacterInput{}, m_camera);
+        SyncPlayerTransform();
+        m_ui.GetDataBinding().SetInventoryOpen(false);
+        SaveCurrentProgress();
+        AETHER_LOG_INFO("Demo001",
+            "M8-04 death reset: manor start, full vitals, empty inventory");
+    }
+
+    // M8-04: new game deletes the save slot and resets stats, inventory, world
+    // interaction state, game clock and player position before saving fresh.
+    void StartNewGame()
+    {
+        if (!m_world.IsAlive(m_player)) return;
+        if (m_saveEnabled)
+        {
+            m_saves.Delete(m_config.SaveSlot);
+        }
+        Gameplay::CharacterStatsSystem::ResetForNewGame(m_world, m_player);
+        m_inventory.ClearInventory(m_world, m_player);
+        bool doorRotationChanged = false;
+        m_world.ForEachComponent<Scene::InteractionComponent>(
+            [&](Scene::EntityId id, Scene::InteractionComponent& interaction)
+        {
+            interaction.Consumed = false;
+            interaction.DoorOpen = false;
+            interaction.CooldownSeconds = 0.0f;
+            if (interaction.Kind == Scene::InteractionKind::ToggleDoor)
+            {
+                if (auto* transform =
+                        m_world.GetComponent<Scene::TransformComponent>(id))
+                {
+                    transform->Rotation.Y = 0.0f;
+                    transform->RefreshLocal();
+                    doorRotationChanged = true;
+                }
+            }
+        });
+        if (doorRotationChanged)
+        {
+            m_world.UpdateTransforms();
+        }
+        Gameplay::SystemLocalTime local =
+            Gameplay::GameTimeSystem::ReadWindowsLocalTime();
+        if (m_options.HourOverride >= 0)
+        {
+            local.Hour = m_options.HourOverride;
+            local.Minute = 0;
+            local.Second = 0;
+        }
+        m_gameTime.InitializeNewGame(m_world, m_player, local);
+        m_character.SetMovementSpeedScale(1.0f);
+        m_character.SetSprintAllowed(true);
+        m_character.SetFeetPosition(m_manorStartFeet);
+        m_character.SetControlMode(
+            Scene::CharacterComponent::ControlMode::Character, &m_camera);
+        m_character.SetLook(m_config.SpawnYaw, -0.14f);
+        m_character.Update(0.0f, Gameplay::CharacterInput{}, m_camera);
+        SyncPlayerTransform();
+        m_ui.GetDataBinding().SetInventoryOpen(false);
+        if (auto* time = m_world.GetComponent<Scene::GameTimeComponent>(m_player))
+        {
+            time->Paused = false;
+        }
+        SaveCurrentProgress();
+        AETHER_LOG_INFO("Demo001", "M8-04 new game: fresh save, vitals, inventory and world state");
     }
 
     void SyncPlayerTransform()
@@ -1541,6 +1657,7 @@ private:
     Resource::AssetManager m_assets;
     Scene::World m_world;
     Gameplay::InventorySystem m_inventory;
+    Gameplay::CraftingSystem m_crafting;
     Gameplay::CharacterStatsSystem m_stats;
     Gameplay::InteractionSystem m_interactions;
     Gameplay::GameTimeSystem m_gameTime;
@@ -1548,6 +1665,7 @@ private:
     DayNightController m_dayNight;
     Gameplay::SaveGameSystem m_saves;
     Scene::EntityId m_player = Scene::EntityId::Invalid();
+    Math::Vector3 m_manorStartFeet{ 0.0f, 0.0f, 0.0f };
     float m_saveTimer = 0.0f;
     bool m_saveEnabled = true;
     std::filesystem::path m_screenshotPath;

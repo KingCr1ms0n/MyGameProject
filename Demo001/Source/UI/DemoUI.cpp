@@ -237,9 +237,10 @@ void DemoUI::BindData(
     Scene::World* world,
     Scene::EntityId player,
     const Gameplay::InteractionSystem* interactions,
-    Gameplay::InventorySystem* inventory)
+    Gameplay::InventorySystem* inventory,
+    const Gameplay::CraftingSystem* crafting)
 {
-    m_data.BindData(world, player, interactions, inventory);
+    m_data.BindData(world, player, interactions, inventory, crafting);
 }
 
 bool DemoUI::IsInventoryOpen() const noexcept
@@ -250,6 +251,11 @@ bool DemoUI::IsInventoryOpen() const noexcept
 bool DemoUI::IsPaused() const noexcept
 {
     return m_data.IsPaused();
+}
+
+bool DemoUI::IsDead() const noexcept
+{
+    return m_data.IsDead();
 }
 
 void DemoUI::ToggleInventory()
@@ -267,6 +273,7 @@ void DemoUI::DrawPanels()
     m_hud.Draw(m_data);
     m_inventoryPanel.Draw(m_data);
     m_pauseMenu.Draw(m_data);
+    m_deathOverlay.Draw(m_data);
 }
 
 } // namespace Aether::Demo001

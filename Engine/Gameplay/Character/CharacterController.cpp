@@ -46,6 +46,8 @@ bool CharacterController::Initialize(
     Shutdown();
     m_config = config;
     m_cameraDistance = config.CameraDistance;
+    m_speedScale = 1.0f;
+    m_sprintAllowed = true;
     m_terrain = terrain;
     m_mode = config.Mode;
     m_snapshot.Yaw = 0.0f;
@@ -142,6 +144,11 @@ void CharacterController::SetFeetPosition(const Vector3& feetPosition)
 void CharacterController::SetCameraDistance(float distance) noexcept
 {
     m_cameraDistance = Clamp(distance, 1.2f, 8.0f);
+}
+
+void CharacterController::SetMovementSpeedScale(float scale) noexcept
+{
+    m_speedScale = Clamp(scale, 0.05f, 2.0f);
 }
 
 float CharacterController::WaterLevelAt(float x, float z) const noexcept
@@ -242,8 +249,11 @@ void CharacterController::Update(
     const float waterY = WaterLevelAt(previous.Position.X, previous.Position.Z);
     const bool swimming = previous.Position.Y < waterY - 0.30f;
 
+    const bool sprinting = input.Sprint && m_sprintAllowed;
+    const float effectiveWalkSpeed = m_config.WalkSpeed * m_speedScale;
+    const float effectiveRunSpeed = m_config.RunSpeed * m_speedScale;
     const float horizontalSpeed = swimming ? m_config.SwimSpeed
-        : (input.Sprint ? m_config.RunSpeed : m_config.WalkSpeed);
+        : (sprinting ? effectiveRunSpeed : effectiveWalkSpeed);
     Vector3 move = input.MoveDirection;
     move.Y = 0.0f;
     if (move.LengthSquared() > 1.0e-6f)
@@ -342,7 +352,7 @@ void CharacterController::Update(
             ? Scene::CharacterComponent::MovementState::Jump
             : Scene::CharacterComponent::MovementState::Fall;
     }
-    else if (planarSpeed > m_config.RunSpeed * 0.75f)
+    else if (planarSpeed > effectiveRunSpeed * 0.75f)
     {
         m_snapshot.State = Scene::CharacterComponent::MovementState::Run;
     }

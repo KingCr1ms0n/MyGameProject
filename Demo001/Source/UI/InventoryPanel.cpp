@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <string>
 
+#include "Gameplay/Crafting/CraftingSystem.h"
+#include "Gameplay/Inventory/InventorySystem.h"
 #include "imgui.h"
 
 namespace Aether::Demo001
@@ -75,7 +77,7 @@ void InventoryPanel::Draw(UiDataBinding& binding)
 
     const float scale = UiScale();
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const ImVec2 windowSize(650.0f * scale, 560.0f * scale);
+    const ImVec2 windowSize(650.0f * scale, 660.0f * scale);
     ImGui::SetNextWindowPos(
         ImVec2(std::max(0.0f, (display.x - windowSize.x) * 0.5f),
                std::max(0.0f, (display.y - windowSize.y) * 0.5f)),
@@ -169,6 +171,46 @@ void InventoryPanel::Draw(UiDataBinding& binding)
     else
     {
         ImGui::TextDisabled("\u70b9\u51fb\u7269\u54c1\u56fe\u6807\u67e5\u770b\u8be6\u7ec6\u63cf\u8ff0\u4e0e\u56fe\u6807\u8def\u5f84");
+    }
+    // M8-04: crafting panel consumes existing materials under the same 20-slot
+    // and carry-weight rules as the inventory.
+    ImGui::SeparatorText("\u5236\u4f5c\u914d\u65b9 (M8-04)");
+    if (const auto* crafting = binding.GetCraftingSystem())
+    {
+        const auto* items = binding.GetInventorySystem();
+        if (ImGui::BeginChild("##Demo001CraftList",
+                ImVec2(0.0f, 165.0f * scale), ImGuiChildFlags_Border))
+        {
+            for (const auto& recipe : crafting->GetRecipes())
+            {
+                ImGui::PushID(recipe.Id.c_str());
+                std::string ingredients;
+                for (std::size_t i = 0; i < recipe.Ingredients.size(); ++i)
+                {
+                    if (i > 0) ingredients += " + ";
+                    const auto& ing = recipe.Ingredients[i];
+                    const auto* def = items ? items->FindDef(ing.ItemId) : nullptr;
+                    ingredients += (def ? def->Name : ing.ItemId) + " x" +
+                        std::to_string(ing.Count);
+                }
+                const auto* output = items ? items->FindDef(recipe.OutputId) : nullptr;
+                ImGui::Text("%s: %s -> %s x%u",
+                    recipe.Name.c_str(), ingredients.c_str(),
+                    output ? output->Name.c_str() : recipe.OutputId.c_str(),
+                    recipe.OutputCount);
+                ImGui::SameLine();
+                if (ImGui::SmallButton("\u5236\u4f5c"))
+                {
+                    binding.CraftRecipe(recipe.Id);
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndChild();
+    }
+    else
+    {
+        ImGui::TextDisabled("\u672a\u7ed1\u5b9a\u5236\u4f5c\u7cfb\u7edf");
     }
     if (!binding.GetLastNotification().empty())
     {

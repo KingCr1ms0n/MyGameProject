@@ -82,14 +82,13 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 | M8-01 | 角色控制 11 项 | **已完成** | 8 项专项实测全部通过，覆盖地形坡度分布（max 30.12° < 48° 上限）、可通行坡贴地行走、60° 陡坡拒绝上坡/允许下坡、相机碰撞回缩与恢复、地形遮挡抬升、滚轮缩放边界、跳跃/重力与转向；全庄园 78.07m 行走 0 穿地/浮空/相机穿地。实测中发现并修复「地形仅由 `ITerrainQuery` 提供时跳跃失效」缺陷；详见 `M801ControlValidationReport.md` |
 | M8-02 | Idle / Walk / Run / Jump / Fall / Land / Turn / Stop / Swim / Interact / Hit | **已完成** | 11 状态 / 70 条转换、10 个 clip、上半身交互叠加层、步频自适应与中断冻结；受击触发源 `TriggerHit()` 已就绪，待伤害系统调用 |
 | M8-03 | 交互系统完善 | **已完成（主体）** | 房门开关、46 个可重复采集点（12–20 秒冷却）、2 处溪边饮水、3 处检视、消耗品使用、交互反馈与存档一致性全部落地（详见第五节）；仅独立的交互音效反馈未单独接入 |
-| M8-04 | 基础生存玩法 | **部分完成** | `CharacterStatsComponent` 与 `SaveGameSystem` 已覆盖四项状态与负重的存档恢复；`CharacterStatsSystem` 已实现奔跑耗体力、恢复、饥饿/口渴衰减；M8-03 已补齐消耗品恢复饥饿；缺体力耗尽强制步行、负重影响移速、低状态扣 Health、死亡重置与至少 2 条制作配方 |
-| M8-05 | HUD 反馈与调试可视化 | **部分完成** | `HudPanel` 已显示四项状态条与数值、负重/上限、移动速度及交互提示；M8-03 已补齐拾取/采集/饮水/开关门/食用通知；缺低状态警告、死亡重置提示与动画状态名/混合权重调试可视化 |
-| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **部分完成** | 当前 Debug 499/499、Release 499/499、冒烟 18/18 + 20/20、独立包 VERIFIED；M8-01 与 M8-03 专项实测/单测与对比截图齐备；仍缺 M8-04 生存闭环验收与 M8-05 动画状态调试可视化 |
+| M8-04 | 基础生存玩法 | **已完成** | 体力耗尽强制步行与 25 点恢复阈值、负重 >70% 线性降速至 0.55x、饥饿/口渴归零持续扣血、死亡弹窗与庄园起点重置（满状态、背包清空、门/采集点与时间保留）、3 条原子制作配方、手动存档（F5/暂停菜单）与新游戏、schema `1.2` 兼容 `1.0/1.1` 存档；7 项专项单测全过（详见第八节） |
+| M8-05 | HUD 反馈与调试可视化 | **部分完成** | `HudPanel` 已显示四项状态条与数值、负重/上限、移动速度、交互提示，以及 M8-04 的低状态/体力耗尽/负重警告；M8-03/04 已补齐拾取/采集/饮水/开关门/食用/制作/保存/死亡重置通知；仍缺动画状态名、当前 clip 与混合权重的调试可视化开关 |
+| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **部分完成** | Debug / Release CTest **506/506 PASS**、冒烟 18/18 + 20/20、独立包 VERIFIED；M8-01、M8-03、M8-04 专项实测/单测与对比截图齐备；仍缺 M8-05 动画状态调试可视化 |
 
 ### 优先补齐顺序
 
-1. M8-04 生存闭环（体力耗尽强制步行、负重降速、低状态扣血、死亡重置、制作配方）。
-2. M8-05 动画状态调试可视化与 M8 端到端验收。
+1. M8-05 动画状态调试可视化与 M8 端到端验收。
 
 ## 五、M8-03 房门 / 采集 / 饮水 / 消耗品实现与验收
 
@@ -130,7 +129,8 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 - `Demo001/Docs/V2TaskSpec.md`（新增：V2.0 原文逐字保留 + M8 补全续写）
 - M8-03：`Engine/Scene/Component/InteractionComponent.h`、`Engine/Gameplay/Interaction/InteractionSystem.h/.cpp`、`Engine/Gameplay/Inventory/InventorySystem.h/.cpp`、`Engine/Gameplay/Save/SaveGameSystem.h/.cpp`、`Engine/Scene/Serialization/SceneSerializer.cpp`、`Demo001/Source/UI/UiDataBinding.h/.cpp`、`Demo001/Source/UI/InventoryPanel.cpp`、`Demo001/Source/Main/main.cpp`、`Demo001/Tests/{Demo001InteractionTests,Demo001InventoryTests,Demo001UiTests}.cpp`、`Tools/GenerateDemo001Assets.py`、`Content/Demo001/Models/ManorDoor.gltf`（新增）、`Tools/Demo001SceneBuilder/main.cpp`、`Content/Demo001/Scenes/Demo001Manor.scene.json`
 - M8-01：`Engine/Gameplay/Character/CharacterController.cpp`（修复地形查询世界跳跃判定）、`Demo001/Tests/Demo001ControlValidationTests.cpp`（新增 8 项专项实测）、`CMakeLists.txt`（注入 `AETHER_DEMO001_SCENE_PATH`）
-- `Demo001/Docs/M8Report.md`、`Demo001/Docs/M801ControlValidationReport.md`（新增）、`Demo001/Docs/TestReport.md` 第 13–16 节、`Controls.md`、`AssetLicenses.md`
+- `Demo001/Docs/M8Report.md`、`Demo001/Docs/M801ControlValidationReport.md`（新增）、`Demo001/Docs/TestReport.md` 第 13–17 节、`Controls.md`、`AssetLicenses.md`
+- M8-04：`Engine/Scene/Component/CharacterStatsComponent.h`、`Engine/Gameplay/Character/CharacterStatsSystem.h/.cpp`、`Engine/Gameplay/Character/CharacterController.h/.cpp`、`Engine/Gameplay/Crafting/CraftingSystem.h/.cpp`（新增）、`Engine/Gameplay/Inventory/InventorySystem.h/.cpp`、`Engine/Gameplay/Save/SaveGameSystem.h/.cpp`、`Demo001/Source/UI/{UiDataBinding,DemoUI,HudPanel,InventoryPanel,PauseMenu}.h/.cpp`、`Demo001/Source/UI/DeathOverlay.h/.cpp`（新增）、`Demo001/Source/Main/main.cpp`、`Demo001/Tests/Demo001SurvivalTests.cpp`（新增）、`Demo001/Tests/Demo001StatsTests.cpp`、`CMakeLists.txt`
 
 ## 七、M8-01 坡度 / 相机碰撞专项实测摘要
 
@@ -145,3 +145,42 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 | 缩放 / 跳跃 / 转向 | 缩放 clamp `[1.2, 8.0]m`；跳跃峰值 `+0.933m` 并正常落地；`SetLook(+90°)` 相机跟随至角色后方 |
 | 缺陷修复 | 修复纯 `ITerrainQuery` 地形（无 Jolt 地面刚体）时 `Space` 跳跃失效：`wasGrounded = m_snapshot.Grounded || previous.Grounded` 且跳过起跳首帧的速度清零 |
 | 验证 | `Demo001ControlValidationTests` **8/8 PASS**；Debug / Release CTest **499/499 PASS**，冒烟 18/18 + 20/20，独立包 `VERIFIED`；实机四出生点截图 `Compare/M8/10_m801_*.png` 与独立包 `11_m801_packaged.png` |
+
+## 八、M8-04 基础生存玩法实现与验收
+
+### 8.1 权威状态与核心规则（复用 `CharacterStatsComponent` / `CharacterStatsSystem`）
+
+- `CharacterStatsComponent` 新增 `SprintExhausted`（体力耗尽闭锁标记），与 Health / Stamina / Hunger / Thirst / CarryWeight 同属 ECS 权威组件；UI 与 `CharacterController` 均不持有独立状态副本，只通过 `UiDataBinding::ReadHud()` 和 `SetMovementSpeedScale()` / `SetSprintAllowed()` 消费。
+- `CharacterStatsSystem::Update()`：
+  - **体力**：奔跑 `18/s`、非奔跑 `12/s`；`Stamina` 归零且仍在冲刺请求时置 `SprintExhausted=true`，立即强制步行；仅当 `Stamina >= 25` 才清除闭锁（`kSprintResumeThreshold`），按住 Shift 不会在阈值附近来回抖动。
+  - **负重**：超过 `MaxCarryWeight`（60 kg）的 70%（42 kg）起线性降速，到上限时 `MovementSpeed = 基础速度 × 0.55`；`CharacterStatsSystem::CarrySpeedFactor()` 为唯一速度系数来源，同步写入 `stats->MovementSpeed` 并驱动控制器移动速度。
+  - **饥饿 / 口渴**：`0.6/s` / `0.9/s` 随游戏时间衰减（可经 `ExternalDrainScale` 缩放）；任一归零后持续扣 Health（每项 `2.5/s`，两者同时归零 `5/s`），Health 不会自行恢复。
+  - `ResetForNewGame()` 统一恢复四项状态满值与清除闭锁；`InventorySystem::ClearInventory()` 清空 20 槽并同步 `CarryWeight=0`。
+- `CharacterController` 新增 `SetMovementSpeedScale()` / `SetSprintAllowed()`，仅作用于水平行走/奔跑速度与目标状态判定，不缓存任何 vital 数值。
+
+### 8.2 制作、消耗品与存档
+
+- 新增 `Engine/Gameplay/Crafting/CraftingSystem.h/.cpp`（无状态逻辑系统）：在 20 槽副本上按 `InventorySystem` 同款堆叠/移出规则模拟整笔交易，先原子校验材料、槽位与总负重，再执行扣料与产出，失败不产生部分变更。3 条配方：
+  1. `浆果 x2 + 药草 x1 → 行路口粮 x1`（Food，饥饿 +45，0.15 kg）
+  2. `木材 x2 + 石块 x1 → 简易工具 x1`（Tool，1.20 kg）
+  3. `药草 x2 + 浆果 x1 → 草药饮品 x1`（Food，口渴 +35、饥饿 +10，0.20 kg）
+- `InventorySystem` 新增 `CountItem()` / `ClearInventory()`；`UseConsumable()` 扩展为同时支持饥饿与口渴恢复（apple +18、bread +32、berry +12、trail_ration +45、herbal_tonic +10 饥饿/+35 口渴）；新增物品定义复用现有 Content 图标，无需新增贴图资产。
+- `SaveGameSystem` schema 升至 `1.2`（兼容 `1.0` / `1.1`），持久化 `SprintExhausted`，并完整覆盖 Health / Stamina / Hunger / Thirst / CarryWeight、20 槽背包以及门状态、采集冷却和已消耗拾取；新增 `Delete()` 供「开始新游戏」清槽。
+- 手动存档与新游戏：`F5` 或暂停菜单「保存进度 (F5)」立即写盘；暂停菜单「开始新游戏」删除存档槽并重置状态、背包、交互状态、门旋转与游戏时间，再写回全新存档。
+
+### 8.3 HUD 警告、死亡重置与流程
+
+- `HudSnapshot` 的 `SprintExhausted` / `CarryPenalty` / `Starving` / `Dehydrated` / `Dead` 全部由 ECS 组件实时派生；`HudPanel` 在左上角显示 `[警告]` 文案（体力耗尽、负重过高、饥饿归零、口渴归零）。
+- `InventoryPanel` 新增「制作配方」区，点击「制作」经 `UiDataBinding::CraftRecipe()` 委托到 `CraftingSystem` 并显示反馈 toast。
+- `Health <= 0` 时由 `DeathOverlay` 显示死亡提示与「回到庄园起点重置 (R)」；死亡期间冻结移动/交互/时间推进与自动保存，避免覆盖原存档。重置后：生命/体力/饥饿/口渴满值、`SprintExhausted` 清零、背包 20 槽清空且负重归零、角色回到庄园起点；门与采集点状态及游戏时间保留，并立即写入存档。
+
+### 8.4 验收
+
+| 项 | 结果 |
+|---|---|
+| 新增专项单测 | `Demo001SurvivalTests` **7/7 PASS**（体力耗尽强制步行与 25 点恢复、负重降速与 HUD 提示、低状态扣血与死亡重置、3 条配方与原子失败、制作消耗品恢复饥饿/口渴、schema `1.2` 存档往返与 `1.1` 兼容、UI 警告与流程回调） |
+| 既有统计单测 | `Demo001StatsTests` 6/6 PASS（`AllStatsClampToZeroAndMax` 按新低状态扣血规则更新期望） |
+| CTest | Debug **506/506 PASS**、Release **506/506 PASS**；Debug / Release `/W4` 零警告零错误 |
+| 冒烟 | `smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS** |
+| 实机与独立包 | Release 源运行与 `Build/Packages/Demo001-Release` **104 files / 62,385,333 bytes `VERIFIED`** 均 `138 entities, 30 GPU meshes`，0 `[ERROR]` / 0 `[WARNING]`；场景 JSON 哈希同源一致 |
+| 对比截图 | `Compare/M8/12_m804_overview.png`、`13_m804_packaged.png`（与 M8-01/M8-03 基线一致） |

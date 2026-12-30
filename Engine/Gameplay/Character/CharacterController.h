@@ -38,6 +38,14 @@ public:
     void SetWaterLevel(float level) noexcept;
     void SetWaterLevelProvider(WaterLevelProvider provider);
 
+    // M8-04: runtime movement modifiers driven by CharacterStatsComponent.
+    // The controller holds no copy of vital stats; it only scales walk/run
+    // speed (carry weight) and gates sprinting (stamina exhaustion / death).
+    void SetMovementSpeedScale(float scale) noexcept;
+    void SetSprintAllowed(bool allowed) noexcept { m_sprintAllowed = allowed; }
+    float GetMovementSpeedScale() const noexcept { return m_speedScale; }
+    bool IsSprintAllowed() const noexcept { return m_sprintAllowed; }
+
     void SetControlMode(ControlMode mode, Renderer::Camera* camera = nullptr);
     ControlMode GetControlMode() const noexcept { return m_mode; }
     void SetLook(float yaw, float pitch) noexcept;
@@ -71,6 +79,8 @@ private:
     CharacterSnapshot m_snapshot;
     float m_verticalVelocity = 0.0f;
     float m_cameraDistance = 4.2f;
+    float m_speedScale = 1.0f;
+    bool m_sprintAllowed = true;
     ControlMode m_mode = ControlMode::FreeFly;
 };
 

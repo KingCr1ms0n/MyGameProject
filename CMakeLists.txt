@@ -651,6 +651,7 @@ add_library(AetherGameplay STATIC
     Engine/Gameplay/AI/NpcScheduler.cpp
     Engine/Gameplay/AI/NpcSystem.cpp
     Engine/Gameplay/Inventory/InventorySystem.cpp
+    Engine/Gameplay/Crafting/CraftingSystem.cpp
     Engine/Gameplay/Character/CharacterStatsSystem.cpp
     Engine/Gameplay/Interaction/InteractionSystem.cpp
     Engine/Gameplay/Time/GameTimeSystem.cpp
@@ -877,6 +878,7 @@ target_link_libraries(AetherDemo001SceneBuilder
 # Demo001 UI (M4): data-bound ImGui HUD / Inventory / PauseMenu panels.
 add_library(AetherDemo001UI STATIC
     Demo001/Source/UI/DemoUI.cpp
+    Demo001/Source/UI/DeathOverlay.cpp
     Demo001/Source/UI/HudPanel.cpp
     Demo001/Source/UI/InventoryPanel.cpp
     Demo001/Source/UI/PauseMenu.cpp
@@ -994,6 +996,7 @@ if(AETHER_BUILD_TESTS)
         Demo001/Tests/Demo001ControlValidationTests.cpp
         Demo001/Tests/Demo001InventoryTests.cpp
         Demo001/Tests/Demo001StatsTests.cpp
+        Demo001/Tests/Demo001SurvivalTests.cpp
         Demo001/Tests/Demo001InteractionTests.cpp
         Demo001/Tests/Demo001TimeTests.cpp
         Demo001/Tests/Demo001UiTests.cpp

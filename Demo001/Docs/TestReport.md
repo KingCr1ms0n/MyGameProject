@@ -180,3 +180,12 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 专项实测发现并修复真实缺陷：Demo001 地形仅由 `ITerrainQuery` 提供、无 Jolt 静态地形刚体时，跳跃判定依赖 Jolt `previous.Grounded` 导致 `Space` 无法起跳；改为 `wasGrounded = m_snapshot.Grounded || previous.Grounded` 并跳过起跳首帧速度清零，复验跳跃峰值 `+0.933m`、正常落地。
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **499/499 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
 * Release 四出生点实机截图 `Compare/M8/10_m801_{road,creek,courtyard,hillside}.png` 与独立包 `11_m801_packaged.png` 均 0 `[ERROR]` / 0 `[WARNING]`；`Build/Packages/Demo001-Release` 重打包 **104 files / 62,335,157 bytes `VERIFIED`**；数据与方法详见 `M801ControlValidationReport.md`。
+
+## 17. M8-04 基础生存玩法闭环回归（2026-12-30）
+
+* `CharacterStatsComponent` 新增 `SprintExhausted`（ECS 权威闭锁标记），`CharacterStatsSystem` 实现体力耗尽强制步行与 25 点恢复阈值、负重 >70% 线性降速至 0.55x、饥饿/口渴归零持续扣 Health、`ResetForNewGame()`；`CharacterController` 新增 `SetMovementSpeedScale()` / `SetSprintAllowed()` 作为执行器，不缓存 vital 数值。
+* 新增 `Engine/Gameplay/Crafting/CraftingSystem.h/.cpp` 与 3 条配方（`berry×2+herb×1→trail_ration`、`wood×2+stone×1→improvised_tool`、`herb×2+berry×1→herbal_tonic`），在 20 槽副本上原子校验材料/槽位/负重后提交；`InventorySystem` 新增 `CountItem()` / `ClearInventory()` 与 `herbal_tonic`/`trail_ration` 饥饿/口渴恢复。
+* `UiDataBinding` / `HudPanel` / `InventoryPanel` / `PauseMenu` / 新增 `DeathOverlay` 接入低状态与负重警告、制作面板、死亡弹窗与「回到庄园起点重置 (R)」、手动保存 (`F5`) 与「开始新游戏」；`main.cpp` 串联生存修正、死亡冻结与重置/新游戏流程。
+* `SaveGameSystem` schema 升至 `1.2`（继续兼容 `1.0` / `1.1`），持久化 `SprintExhausted` 与完整状态/背包/交互状态，新增 `Delete()`。
+* 新增 `Demo001SurvivalTests` **7/7 PASS**；`Demo001StatsTests.AllStatsClampToZeroAndMax` 同步新低状态扣血规则后 6/6 PASS。Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **506/506 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
+* Release 源运行与独立包 `Build/Packages/Demo001-Release` **104 files / 62,385,333 bytes `VERIFIED`** 均 `138 entities, 30 GPU meshes`、0 `[ERROR]` / 0 `[WARNING]`，场景 JSON 哈希同源一致；截图 `Compare/M8/12_m804_overview.png`、`13_m804_packaged.png`；详见 `M8Report.md` 第八节与 `Controls.md`。

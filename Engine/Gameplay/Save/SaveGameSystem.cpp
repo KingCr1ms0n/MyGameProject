@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "Core/FileSystem/FileSystem.h"
@@ -22,7 +23,8 @@ namespace
 
 using Json = Scene::Serialization::JsonValue;
 
-constexpr float kCurrentVersion = 1.1f;
+constexpr float kCurrentVersion = 1.2f;
+constexpr float kMinSupportedVersion = 1.0f;
 
 Json TimeToJson(const Scene::GameTimeComponent& time)
 {
@@ -88,6 +90,7 @@ Json StatsToJson(const Scene::CharacterStatsComponent& stats)
     value["maxThirst"] = Json(static_cast<double>(stats.MaxThirst));
     value["movementSpeed"] = Json(static_cast<double>(stats.MovementSpeed));
     value["carryWeight"] = Json(static_cast<double>(stats.CarryWeight));
+    value["sprintExhausted"] = Json(stats.SprintExhausted);
     value["enabled"] = Json(stats.Enabled);
     return value;
 }
@@ -108,6 +111,7 @@ void StatsFromJson(const Json& value, Scene::CharacterStatsComponent& out)
     if (const Json* p = value.Find("maxThirst")) out.MaxThirst = p->AsFloat(out.MaxThirst);
     if (const Json* p = value.Find("movementSpeed")) out.MovementSpeed = p->AsFloat(out.MovementSpeed);
     if (const Json* p = value.Find("carryWeight")) out.CarryWeight = p->AsFloat(out.CarryWeight);
+    if (const Json* p = value.Find("sprintExhausted")) out.SprintExhausted = p->AsBool(out.SprintExhausted);
     if (const Json* p = value.Find("enabled")) out.Enabled = p->AsBool(out.Enabled);
 }
 
@@ -307,7 +311,9 @@ bool SaveGameSystem::Load(const std::string& slotName, SaveGameData& out) const
     }
     const Json* version = root.Find("version");
     const float versionValue = version ? version->AsFloat(0.0f) : 0.0f;
-    if (versionValue < kCurrentVersion || versionValue >= 2.0f)
+    // Schema 1.1 added interactions; 1.2 added sprintExhausted. Older 1.0/1.1
+    // saves remain readable with their default false exhaustion latch.
+    if (versionValue < kMinSupportedVersion || versionValue >= 2.0f)
     {
         AETHER_LOG_WARNING("SaveGameSystem", "Unsupported save version ",
             versionValue, " in slot '", slotName, "'");
@@ -363,6 +369,18 @@ bool SaveGameSystem::Exists(const std::string& slotName) const
 {
     const std::filesystem::path path = SlotPath(slotName);
     return !path.empty() && FileSystem::IsRegularFile(path);
+}
+
+bool SaveGameSystem::Delete(const std::string& slotName) const
+{
+    const std::filesystem::path path = SlotPath(slotName);
+    if (path.empty() || !FileSystem::IsRegularFile(path))
+    {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+    return !ec;
 }
 
 void SaveGameSystem::ApplyToWorld(Scene::World& world, Scene::EntityId player,

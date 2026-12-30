@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "Core/Math/Vector3.h"
@@ -16,6 +18,11 @@
 namespace Aether::Scene
 {
 class World;
+}
+
+namespace Aether::Gameplay
+{
+class CraftingSystem;
 }
 
 namespace Aether::Demo001
@@ -33,6 +40,8 @@ namespace Aether::Demo001
 //     field. Time advancement is exclusively owned by GameTimeSystem.
 //   - Inventory open/close is the only pure UI state; notifications are UI-only
 //     feedback strings and never hold gameplay values.
+//   - M8-04: death / exhaustion / overweight / starvation flags are derived from
+//     CharacterStatsComponent & InventoryComponent; the UI never caches them.
 class UiDataBinding
 {
 public:
@@ -60,6 +69,11 @@ public:
         bool  Paused = false;
         bool  HasStats = false;
         bool  HasTime = false;
+        bool  SprintExhausted = false;
+        bool  CarryPenalty = false;
+        bool  Starving = false;
+        bool  Dehydrated = false;
+        bool  Dead = false;
     };
 
     struct SlotView
@@ -85,18 +99,21 @@ public:
 
     void BindData(Scene::World* world, Scene::EntityId player,
                   const Gameplay::InteractionSystem* interactions,
-                  Gameplay::InventorySystem* inventory) noexcept;
+                  Gameplay::InventorySystem* inventory,
+                  const Gameplay::CraftingSystem* crafting = nullptr) noexcept;
 
     Scene::World* GetWorld() const noexcept { return m_world; }
     Scene::EntityId GetPlayer() const noexcept { return m_player; }
     const Gameplay::InteractionSystem* GetInteractionSystem() const noexcept { return m_interactions; }
     Gameplay::InventorySystem* GetInventorySystem() const noexcept { return m_inventory; }
+    const Gameplay::CraftingSystem* GetCraftingSystem() const noexcept { return m_crafting; }
 
     // Fresh reads on every call; no cached gameplay state inside the UI.
     HudSnapshot ReadHud() const noexcept;
     std::array<SlotView, Scene::InventoryComponent::kSlotCount> ReadSlots() const;
     InteractionPromptView ReadInteractionPrompt() const;
     static std::string FormatGameTime(const HudSnapshot& hud);
+    bool IsDead() const noexcept { return ReadHud().Dead; }
 
     bool IsInventoryOpen() const noexcept { return m_inventoryOpen; }
     void ToggleInventory() noexcept { m_inventoryOpen = !m_inventoryOpen; }
@@ -105,11 +122,21 @@ public:
     bool IsPaused() const noexcept;
     void TogglePause() noexcept;
 
-    // Delegates to InventorySystem::DropItem; updates only the UI toast string.
+    // Delegates to InventorySystem::DropItem / UseConsumable / CraftingSystem::Craft;
+    // updates only the UI toast string.
     bool DropSlot(uint32_t slotIndex, const Math::Vector3& worldPosition);
-    // M8-03: delegates to InventorySystem::UseConsumable; updates only the toast.
     bool UseSlot(uint32_t slotIndex);
+    bool CraftRecipe(std::string_view recipeId);
     Math::Vector3 GetDropPosition() const noexcept;
+
+    // M8-04: gameplay-flow delegates wired by the application; the binding holds
+    // no gameplay state and only invokes the caller-supplied operations.
+    void SetDeathResetCallback(std::function<void()> callback);
+    void ResetAfterDeath();
+    void SetSaveCallback(std::function<void()> callback);
+    bool SaveProgress();
+    void SetNewGameCallback(std::function<void()> callback);
+    void StartNewGame();
 
     const std::string& GetLastNotification() const noexcept { return m_notification; }
     void SetNotification(std::string message) { m_notification = std::move(message); }
@@ -120,8 +147,12 @@ private:
     Scene::EntityId m_player = Scene::EntityId::Invalid();
     const Gameplay::InteractionSystem* m_interactions = nullptr;
     Gameplay::InventorySystem* m_inventory = nullptr;
+    const Gameplay::CraftingSystem* m_crafting = nullptr;
     bool m_inventoryOpen = false;
     std::string m_notification;
+    std::function<void()> m_deathResetCallback;
+    std::function<void()> m_saveCallback;
+    std::function<void()> m_newGameCallback;
 };
 
 } // namespace Aether::Demo001
