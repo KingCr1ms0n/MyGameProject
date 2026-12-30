@@ -610,7 +610,13 @@ bool BuildDemo001Scene(World& world)
         "demo001/models/character.gltf#clip.0", // Idle
         "demo001/models/character.gltf#clip.1", // Walk
         "demo001/models/character.gltf#clip.2", // Run
-        "demo001/models/character.gltf#clip.3"  // Jump
+        "demo001/models/character.gltf#clip.3", // Jump
+        "demo001/models/character.gltf#clip.4", // TurnLeft
+        "demo001/models/character.gltf#clip.5", // TurnRight
+        "demo001/models/character.gltf#clip.6", // Stop
+        "demo001/models/character.gltf#clip.7", // Swim
+        "demo001/models/character.gltf#clip.8", // Interact (upper-body overlay)
+        "demo001/models/character.gltf#clip.9"  // Hit
     };
     animation.InitialClip = 0;
     animation.Speed = 1.0f;

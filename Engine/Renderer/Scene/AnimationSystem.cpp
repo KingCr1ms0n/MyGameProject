@@ -1145,4 +1145,11 @@ std::shared_ptr<Animation::AnimationController> AnimationSystem::GetController(
     return it == m_states.end() ? nullptr : it->second.Controller;
 }
 
+std::shared_ptr<const Animation::Skeleton> AnimationSystem::GetSkeleton(
+    Scene::EntityId id) const noexcept
+{
+    const auto it = m_states.find(id.GetIndex());
+    return it == m_states.end() ? nullptr : it->second.Skeleton;
+}
+
 } // namespace Aether::Renderer

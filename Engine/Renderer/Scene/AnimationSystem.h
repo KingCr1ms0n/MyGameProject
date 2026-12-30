@@ -114,6 +114,8 @@ public:
     std::size_t GetSkinnedMeshCount() const noexcept;
     std::shared_ptr<Animation::AnimationController> GetController(
         Scene::EntityId id) const noexcept;
+    std::shared_ptr<const Animation::Skeleton> GetSkeleton(
+        Scene::EntityId id) const noexcept;
 
 private:
     struct SkinBinding

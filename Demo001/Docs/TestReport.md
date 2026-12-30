@@ -154,7 +154,15 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 ## 13. M8-02 角色动画状态机回归（2026-12-30）
 
 * 按 V2.0 任务书截断处 `M8-02 角色动画：完善：Idle / Walk -` 补齐角色动画主体：新增 `CharacterAnimationRig`（Idle / Walk / Run / Jump / Fall / Land 共 6 状态、20 条参数驱动转换、交叉淡化与速度自适应步频），装配到 `AnimationSystem` 的 `AnimationStateMachine`；引擎侧新增 `SetStateSpeed()` / `SetStateLoop()`，ExitTime 改为真实秒数基准，节点轨道动画改用状态机当前 clip。
-* 新增 `Demo001AnimationTests` **5/5 PASS**；既有 `Stage8AnimationTests` 5/5、`Stage12AnimationTests` 19/19 PASS。
+* 新增 `Demo001AnimationTests` 基础 5 项；既有 `Stage8AnimationTests` 5/5、`Stage12AnimationTests` 19/19 PASS。
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **478/478 PASS**。
 * Demo001 Debug / Release 实机运行日志出现 `M8-02 character animation rig ready: Idle/Walk/Run/Jump/Fall/Land`，0 `[ERROR]` / 0 `[WARNING]`；截图 `Compare/M8/01_m802_idle.png`、`02_m802_release_idle.png` 视觉一致；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
-* M8-01 专项验收与 M8-02 后续细项（截断后的转身/急停/交互/生存玩法）待完整任务书送达后实施；详见 `M8Report.md`。
+
+## 14. M8-02 截断后常见动作补齐回归（2026-12-30）
+
+* `Character.gltf` 追加 `TurnLeft` / `TurnRight` / `Stop` / `Swim` / `Interact` / `Hit` 六个程序化 clip（前 4 个 clip 关键帧与轨道字节级不变，`--only-character` 仅重建角色资产）；`CharacterAnimationRig` 扩展为 **11 状态 / 70 条转换**，按 `Hit(220) > Swim(200) > Airborne(150/145) > Stop(115) > Turn(105) > Locomotion(62..44)` 优先级驱动；`Interact` 通过 `AnimationLayerStack` 上半身 `Override` 掩码层叠加，`m_interactions.Execute()` 成功时触发，可边走边拾取。
+* `Demo001SceneBuilder` 同步把 `PlayerCharacter.animation.clips` 扩展为 `clip.0..9`；场景 JSON 重建前后仅该数组由 4 项变 10 项，137 实体与地形数据不变；`AnimationSystem::GetSkeleton()` 暴露绑定骨架供掩码构建。
+* `Demo001AnimationTests` 扩至 **11/11 PASS**（含转身、急停、游泳、上半身交互层权重、受击打断与恢复）；Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **484/484 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
+* Demo001 与独立包实机日志均出现 `M8-02 source clips=10, imported=10, skeleton=13` 与 `M8-02 character animation rig ready: 11-state locomotion + upper-body interact layer`，0 `[ERROR]` / 0 `[WARNING]`；截图 `Compare/M8/03_m802_extended_idle.png`、`04_m802_packaged_idle.png` 与 M7 基线一致。
+* `Build/Packages/Demo001-Release` 重打包 **103 files / 62,152,834 bytes，`VERIFIED`**；包内 `Character.gltf`（149,270 bytes）与 `Demo001Manor.scene.json`（252,148 bytes）哈希与源一致。
+* M8-01 专项验收与 M8-03+ 玩法细项待完整任务书送达后实施；详见 `M8Report.md`。

@@ -18,6 +18,7 @@ import json
 import math
 import random
 import struct
+import sys
 import zlib
 from pathlib import Path
 
@@ -1977,7 +1978,8 @@ def build_tableware_set(atlas: bytes) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Skinned Character.gltf with Idle / Walk / Run / Jump animation clips
+# Skinned Character.gltf with Idle / Walk / Run / Jump and M8-02 locomotion /
+# action clips (TurnLeft / TurnRight / Stop / Swim / Interact / Hit)
 # ---------------------------------------------------------------------------
 
 # (name, parent index, rest translation relative to parent)
@@ -2206,11 +2208,147 @@ def build_character(atlas: bytes) -> dict:
             return quat_euler(rx=c * 0.30 - air * 0.12)
         return quat_euler()
 
+    # M8-02 follow-up clips: in-place turns, hard stop, swimming, upper-body
+    # interaction reach and hit recoil. The first four clips stay byte-aligned
+    # with earlier baselines (same times, tracks and root motion).
+    turn_t = [i * 0.075 for i in range(7)]  # 0.00 .. 0.45 s
+
+    def make_turn_rot(direction: float):
+        def turn_rot(bone, t):
+            phase = t / 0.45
+            envelope = math.sin(math.pi * phase)
+            yaw = direction * 0.42 * envelope
+            step = math.sin(2.0 * math.pi * phase) * envelope
+            if bone == "Hips":
+                return quat_euler(ry=yaw * 0.55)
+            if bone == "Spine":
+                return quat_euler(ry=yaw * 0.30)
+            if bone == "Chest":
+                return quat_euler(ry=yaw * 0.28, rx=0.04 * envelope)
+            if bone == "Head":
+                return quat_euler(ry=yaw * 0.20)
+            if bone == "LeftUpperArm":
+                return quat_euler(rz=0.18 * envelope, rx=-0.22 * step)
+            if bone == "RightUpperArm":
+                return quat_euler(rz=-0.18 * envelope, rx=0.22 * step)
+            if bone == "LeftThigh":
+                return quat_euler(rx=0.26 * step, ry=yaw * 0.15)
+            if bone == "RightThigh":
+                return quat_euler(rx=-0.26 * step, ry=yaw * 0.15)
+            if bone == "LeftShin":
+                return quat_euler(rx=-0.28 * max(0.0, step))
+            if bone == "RightShin":
+                return quat_euler(rx=-0.28 * max(0.0, -step))
+            return quat_euler()
+        return turn_rot
+
+    stop_t = [0.0, 0.08, 0.18, 0.30]
+
+    def stop_rot(bone, t):
+        k = 1.0 - smoothstep(0.06, 0.30, t)
+        if bone == "Spine":
+            return quat_euler(rx=0.16 * k)
+        if bone == "Chest":
+            return quat_euler(rx=0.28 * k)
+        if bone == "Head":
+            return quat_euler(rx=-0.08 * k)
+        if bone == "LeftThigh":
+            return quat_euler(rx=-0.42 * k)
+        if bone == "LeftShin":
+            return quat_euler(rx=0.55 * k)
+        if bone == "RightThigh":
+            return quat_euler(rx=0.34 * k)
+        if bone == "RightShin":
+            return quat_euler(rx=-0.22 * k)
+        if bone == "LeftUpperArm":
+            return quat_euler(rz=0.38 * k, rx=-0.22 * k)
+        if bone == "RightUpperArm":
+            return quat_euler(rz=-0.38 * k, rx=0.22 * k)
+        return quat_euler()
+
+    swim_t = [i * 0.1375 for i in range(9)]  # 0.00 .. 1.10 s
+
+    def swim_rot(bone, t):
+        p = t * 2.0 * math.pi / 1.10
+        s = math.sin(p)
+        s2 = math.sin(2.0 * p)
+        if bone in ("Spine", "Chest"):
+            return quat_euler(rx=0.55 + 0.06 * s)
+        if bone == "Head":
+            return quat_euler(rx=-0.28)
+        if bone == "LeftUpperArm":
+            return quat_euler(rx=-1.15 * s - 0.25, rz=0.20)
+        if bone == "RightUpperArm":
+            return quat_euler(rx=1.15 * s - 0.25, rz=-0.20)
+        if bone == "LeftForearm":
+            return quat_euler(rx=-0.55 - 0.25 * s)
+        if bone == "RightForearm":
+            return quat_euler(rx=-0.55 + 0.25 * s)
+        if bone == "LeftThigh":
+            return quat_euler(rx=0.30 + 0.32 * s2)
+        if bone == "RightThigh":
+            return quat_euler(rx=0.30 - 0.32 * s2)
+        if bone == "LeftShin":
+            return quat_euler(rx=-0.45 - 0.28 * max(0.0, s2))
+        if bone == "RightShin":
+            return quat_euler(rx=-0.45 + 0.28 * max(0.0, -s2))
+        return quat_euler()
+
+    interact_t = [0.0, 0.12, 0.22, 0.34, 0.55]
+
+    def interact_rot(bone, t):
+        reach = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.34, 0.55, t))
+        if bone == "Spine":
+            return quat_euler(rx=0.14 * reach, ry=-0.10 * reach)
+        if bone == "Chest":
+            return quat_euler(rx=0.24 * reach, ry=-0.14 * reach)
+        if bone == "Head":
+            return quat_euler(rx=0.20 * reach, ry=-0.10 * reach)
+        if bone == "RightUpperArm":
+            return quat_euler(rx=-1.10 * reach, rz=-0.24 * reach)
+        if bone == "RightForearm":
+            return quat_euler(rx=-0.45 * reach)
+        if bone == "LeftUpperArm":
+            return quat_euler(rx=0.18 * reach, rz=0.18 * reach)
+        if bone == "LeftForearm":
+            return quat_euler(rx=-0.25 * reach)
+        return quat_euler()
+
+    hit_t = [0.0, 0.08, 0.18, 0.35]
+
+    def hit_rot(bone, t):
+        shock = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.16, 0.35, t))
+        if bone == "Spine":
+            return quat_euler(rx=-0.20 * shock)
+        if bone == "Chest":
+            return quat_euler(rx=-0.38 * shock)
+        if bone == "Head":
+            return quat_euler(rx=-0.25 * shock)
+        if bone == "LeftUpperArm":
+            return quat_euler(rz=0.55 * shock, rx=-0.25 * shock)
+        if bone == "RightUpperArm":
+            return quat_euler(rz=-0.55 * shock, rx=-0.25 * shock)
+        if bone == "LeftThigh":
+            return quat_euler(rx=0.26 * shock)
+        if bone == "RightThigh":
+            return quat_euler(rx=0.26 * shock)
+        if bone in ("LeftShin", "RightShin"):
+            return quat_euler(rx=-0.42 * shock)
+        return quat_euler()
+
     animations = [
         make_clip("Idle", idle_t, idle_rot, lambda t: 0.005 * math.sin(t * math.pi)),
         make_clip("Walk", walk_t, walk_rot, lambda t: 0.032 * abs(math.sin(t * 2.0 * math.pi))),
         make_clip("Run", run_t, run_rot, lambda t: 0.075 * abs(math.sin(t * 2.0 * math.pi / 0.64))),
         make_clip("Jump", jump_t, jump_rot, lambda t: lin(t, jump_y_keys)),
+        make_clip("TurnLeft", turn_t, make_turn_rot(-1.0), lambda t: -0.015 * math.sin(math.pi * t / 0.45)),
+        make_clip("TurnRight", turn_t, make_turn_rot(1.0), lambda t: -0.015 * math.sin(math.pi * t / 0.45)),
+        make_clip("Stop", stop_t, stop_rot, lambda t: -0.05 * (1.0 - smoothstep(0.06, 0.30, t))),
+        make_clip("Swim", swim_t, swim_rot, lambda t: -0.28 + 0.045 * math.sin(t * 2.0 * math.pi / 1.10)),
+        make_clip("Interact", interact_t, interact_rot,
+                  lambda t: -0.06 * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.34, 0.55, t))),
+        make_clip("Hit", hit_t, hit_rot,
+                  lambda t: -0.04 * smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.16, 0.35, t))),
     ]
     return build_gltf("Character", m, pbr("CharacterAtlasMaterial",
                                            [1.0, 1.0, 1.0, 1.0], 0.0, 0.80, False),
@@ -2279,6 +2417,17 @@ def validate_gltf(path: Path, gltf: dict) -> None:
 def main() -> None:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     TEXTURES_DIR.mkdir(parents=True, exist_ok=True)
+    if "--only-character" in sys.argv:
+        fn, size = ATLASES["CharacterAtlas"]
+        atlas = png_bytes(make_pixels(fn, size), size, size)
+        gltf = build_character(atlas)
+        path = MODELS_DIR / "Character.gltf"
+        path.write_text(json.dumps(gltf, separators=(",", ":")), encoding="utf-8")
+        validate_gltf(path, gltf)
+        print(f"Rebuilt {path.relative_to(ROOT).as_posix()} ({path.stat().st_size} bytes)")
+        print("Character.gltf clips:", [a["name"] for a in gltf["animations"]],
+              "bones:", len(BONES))
+        return
     produced: list[Path] = []
 
     for name, (fn, size) in STANDALONE_TEXTURES.items():

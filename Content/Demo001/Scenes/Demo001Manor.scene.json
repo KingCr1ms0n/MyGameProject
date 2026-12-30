@@ -5231,7 +5231,13 @@
           "demo001/models/character.gltf#clip.0",
           "demo001/models/character.gltf#clip.1",
           "demo001/models/character.gltf#clip.2",
-          "demo001/models/character.gltf#clip.3"
+          "demo001/models/character.gltf#clip.3",
+          "demo001/models/character.gltf#clip.4",
+          "demo001/models/character.gltf#clip.5",
+          "demo001/models/character.gltf#clip.6",
+          "demo001/models/character.gltf#clip.7",
+          "demo001/models/character.gltf#clip.8",
+          "demo001/models/character.gltf#clip.9"
         ],
         "enabled": true,
         "initialClip": 0,

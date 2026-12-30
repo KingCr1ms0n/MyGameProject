@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Animation/AnimationClip.h"
+#include "Animation/AnimationLayer.h"
 #include "Animation/AnimationStateMachine.h"
 #include "Animation/Skeleton.h"
 #include "Demo001/Source/Game/CharacterAnimationRig.h"
@@ -26,14 +27,18 @@ std::shared_ptr<const Animation::AnimationClip> MakeClip(
     clip->Name = name;
     clip->Duration = duration;
     clip->Loop = true;
-    Animation::AnimationTrack track;
-    track.BoneName = "Hips";
     const float angle = name == "Jump" ? 0.5f : 0.15f;
-    track.Rotations.push_back({ 0.0f, { 0.0f, 0.0f, 0.0f, 1.0f } });
-    track.Rotations.push_back({ duration * 0.5f, { 0.0f, angle, 0.0f,
-        std::sqrt(1.0f - angle * angle) } });
-    track.Rotations.push_back({ duration, { 0.0f, 0.0f, 0.0f, 1.0f } });
-    clip->Tracks.push_back(std::move(track));
+    for (const char* boneName : { "Hips", "Spine", "Chest", "Head",
+                                  "RightUpperArm", "LeftUpperArm" })
+    {
+        Animation::AnimationTrack track;
+        track.BoneName = boneName;
+        track.Rotations.push_back({ 0.0f, { 0.0f, 0.0f, 0.0f, 1.0f } });
+        track.Rotations.push_back({ duration * 0.5f, { 0.0f, angle, 0.0f,
+            std::sqrt(1.0f - angle * angle) } });
+        track.Rotations.push_back({ duration, { 0.0f, 0.0f, 0.0f, 1.0f } });
+        clip->Tracks.push_back(std::move(track));
+    }
     return clip;
 }
 
@@ -47,12 +52,38 @@ std::vector<std::shared_ptr<const Animation::AnimationClip>> MakeCharacterClips(
     };
 }
 
+std::vector<std::shared_ptr<const Animation::AnimationClip>> MakeExtendedClips()
+{
+    auto clips = MakeCharacterClips();
+    clips.push_back(MakeClip("TurnLeft", 0.45f));
+    clips.push_back(MakeClip("TurnRight", 0.45f));
+    clips.push_back(MakeClip("Stop", 0.30f));
+    clips.push_back(MakeClip("Swim", 1.10f));
+    clips.push_back(MakeClip("Interact", 0.55f));
+    clips.push_back(MakeClip("Hit", 0.35f));
+    return clips;
+}
+
 Animation::Skeleton MakeSkeleton()
 {
-    Animation::Bone bone;
-    bone.Name = "Hips";
+    struct BoneSpec { const char* Name; int32_t Parent; };
+    constexpr BoneSpec specs[] = {
+        { "Root", -1 }, { "Hips", 0 }, { "Spine", 1 }, { "Chest", 2 },
+        { "Head", 3 }, { "LeftUpperArm", 3 }, { "LeftForearm", 5 },
+        { "RightUpperArm", 3 }, { "RightForearm", 7 },
+        { "LeftThigh", 1 }, { "LeftShin", 9 },
+        { "RightThigh", 1 }, { "RightShin", 11 }
+    };
+    std::vector<Animation::Bone> bones;
+    for (const auto& spec : specs)
+    {
+        Animation::Bone bone;
+        bone.Name = spec.Name;
+        bone.ParentIndex = spec.Parent;
+        bones.push_back(std::move(bone));
+    }
     Animation::Skeleton skeleton;
-    EXPECT_TRUE(skeleton.Initialize({ bone }));
+    EXPECT_TRUE(skeleton.Initialize(std::move(bones)));
     return skeleton;
 }
 
@@ -84,6 +115,7 @@ TEST(Demo001AnimationTests, RigBuildsSixStatesAndStartsInIdle)
 {
     CharacterAnimationRig rig(MakeCharacterClips());
     ASSERT_TRUE(rig.IsValid());
+    EXPECT_FALSE(rig.HasExtendedActions());
     const auto machine = rig.GetStateMachine();
     ASSERT_NE(machine, nullptr);
     EXPECT_EQ(machine->GetStateCount(), 6u);
@@ -182,6 +214,149 @@ TEST(Demo001AnimationTests, RejectsMissingOrInvalidClips)
     clips[2] = nullptr;
     CharacterAnimationRig broken(std::move(clips));
     EXPECT_FALSE(broken.IsValid());
+}
+
+TEST(Demo001AnimationTests, ExtendedRigBuildsElevenStatesAndUpperBodyLayer)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.IsValid());
+    EXPECT_TRUE(rig.HasExtendedActions());
+    EXPECT_EQ(rig.GetStateMachine()->GetStateCount(), 11u);
+    EXPECT_GT(rig.GetStateMachine()->GetTransitionCount(), 40u);
+
+    const auto layers = rig.GetLayerStack();
+    ASSERT_NE(layers, nullptr);
+    EXPECT_EQ(layers->GetLayerCount(), 1u);
+    const auto* overlay = layers->FindLayer("Interact");
+    ASSERT_NE(overlay, nullptr);
+    EXPECT_EQ(overlay->BlendMode, Animation::LayerBlendMode::Override);
+    EXPECT_FLOAT_EQ(overlay->Weight, 0.0f);
+    EXPECT_FLOAT_EQ(overlay->Mask.GetWeight(skeleton.GetBoneIndex("RightUpperArm")), 1.0f);
+    EXPECT_FLOAT_EQ(overlay->Mask.GetWeight(skeleton.GetBoneIndex("LeftThigh")), 0.0f);
+}
+
+TEST(Demo001AnimationTests, InPlaceTurnsTriggerOnYawRateAndReturnToIdle)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.HasExtendedActions());
+
+    constexpr float dt = 1.0f / 60.0f;
+    Gameplay::CharacterSnapshot snapshot = MakeSnapshot(0.0f);
+    for (int i = 0; i < 25; ++i)
+    {
+        snapshot.Yaw += 1.4f * dt;
+        rig.Update(dt, snapshot);
+        Animation::AnimationPose pose;
+        ASSERT_TRUE(rig.Tick(dt, skeleton, pose));
+    }
+    EXPECT_EQ(rig.GetState(), State::TurnRight);
+    EXPECT_GT(rig.GetTurnRate(), CharacterAnimationRig::kTurnRateThreshold);
+
+    for (int i = 0; i < 40; ++i)
+    {
+        rig.Update(dt, snapshot);
+        Animation::AnimationPose pose;
+        ASSERT_TRUE(rig.Tick(dt, skeleton, pose));
+    }
+    EXPECT_EQ(rig.GetState(), State::Idle);
+
+    for (int i = 0; i < 25; ++i)
+    {
+        snapshot.Yaw -= 1.4f * dt;
+        rig.Update(dt, snapshot);
+        Animation::AnimationPose pose;
+        ASSERT_TRUE(rig.Tick(dt, skeleton, pose));
+    }
+    EXPECT_EQ(rig.GetState(), State::TurnLeft);
+}
+
+TEST(Demo001AnimationTests, HardStopPlaysAfterSuddenDeceleration)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.HasExtendedActions());
+
+    Advance(rig, skeleton, MakeSnapshot(2.5f), 0.45f);
+    EXPECT_EQ(rig.GetState(), State::Walk);
+    Advance(rig, skeleton, MakeSnapshot(0.0f), 0.05f);
+    EXPECT_EQ(rig.GetState(), State::Stop);
+    EXPECT_STREQ(rig.GetStateName(), "Stop");
+    EXPECT_FALSE(rig.GetStateMachine()->GetState(
+        static_cast<uint32_t>(State::Stop))->Loop);
+
+    Advance(rig, skeleton, MakeSnapshot(0.0f), 0.45f);
+    EXPECT_EQ(rig.GetState(), State::Idle);
+}
+
+TEST(Demo001AnimationTests, SwimmingUsesSwimClipAndReturnsToGround)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.HasExtendedActions());
+
+    Gameplay::CharacterSnapshot swimming = MakeSnapshot(1.5f, 0.0f, false);
+    swimming.Swimming = true;
+    swimming.State = Gameplay::MovementState::Swim;
+    Advance(rig, skeleton, swimming, 0.30f);
+    EXPECT_EQ(rig.GetState(), State::Swim);
+    EXPECT_NEAR(rig.GetPlaybackRate(),
+        1.5f / CharacterAnimationRig::kSwimNominalSpeed, 1.0e-5f);
+    EXPECT_TRUE(rig.GetStateMachine()->GetState(
+        static_cast<uint32_t>(State::Swim))->Loop);
+
+    Advance(rig, skeleton, MakeSnapshot(0.0f), 0.40f);
+    EXPECT_EQ(rig.GetState(), State::Idle);
+}
+
+TEST(Demo001AnimationTests, InteractOverlayBlendsUpperBodyWithoutChangingLocomotion)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.HasExtendedActions());
+
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.30f);
+    EXPECT_EQ(rig.GetState(), State::Walk);
+    rig.TriggerInteract();
+    EXPECT_TRUE(rig.IsInteracting());
+
+    constexpr float dt = 1.0f / 60.0f;
+    float peakWeight = 0.0f;
+    for (int i = 0; i < 36; ++i)
+    {
+        rig.Update(dt, MakeSnapshot(2.0f));
+        Animation::AnimationPose pose;
+        ASSERT_TRUE(rig.Tick(dt, skeleton, pose));
+        peakWeight = std::max(peakWeight, rig.GetInteractLayerWeight());
+        EXPECT_EQ(rig.GetState(), State::Walk);
+    }
+    EXPECT_GT(peakWeight, 0.8f);
+
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.35f);
+    EXPECT_FALSE(rig.IsInteracting());
+    EXPECT_FLOAT_EQ(rig.GetInteractLayerWeight(), 0.0f);
+}
+
+TEST(Demo001AnimationTests, HitInterruptsAndRecoversToLocomotion)
+{
+    const Animation::Skeleton skeleton = MakeSkeleton();
+    CharacterAnimationRig rig(MakeExtendedClips(), &skeleton);
+    ASSERT_TRUE(rig.HasExtendedActions());
+
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.30f);
+    EXPECT_EQ(rig.GetState(), State::Walk);
+    rig.TriggerInteract();
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.10f);
+    EXPECT_TRUE(rig.IsInteracting());
+
+    rig.TriggerHit();
+    EXPECT_FALSE(rig.IsInteracting());
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.05f);
+    EXPECT_EQ(rig.GetState(), State::Hit);
+
+    Advance(rig, skeleton, MakeSnapshot(2.0f), 0.55f);
+    EXPECT_EQ(rig.GetState(), State::Walk);
 }
 
 } // namespace

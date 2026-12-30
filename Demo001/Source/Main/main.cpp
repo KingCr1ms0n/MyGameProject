@@ -721,7 +721,11 @@ protected:
             if (const uint32_t interactKey = actions.KeyCode("Interact");
                 interactKey != 0 && GetInput().WasKeyPressed(interactKey))
             {
-                m_interactions.Execute(m_world, m_player, m_inventory, m_physics);
+                if (m_interactions.Execute(m_world, m_player, m_inventory, m_physics) &&
+                    m_animRig)
+                {
+                    m_animRig->TriggerInteract();
+                }
             }
             m_gameTime.Update(m_world, m_player, deltaTime);
 
@@ -1148,12 +1152,20 @@ private:
             return;
         }
         std::vector<std::shared_ptr<const Animation::AnimationClip>> clips;
-        clips.reserve(4u);
-        for (uint32_t i = 0u; i < 4u; ++i)
+        clips.reserve(controller->GetClipCount());
+        for (uint32_t i = 0u; i < controller->GetClipCount(); ++i)
         {
             clips.push_back(controller->GetClip(i));
         }
-        m_animRig = std::make_unique<CharacterAnimationRig>(std::move(clips));
+        const auto skeleton = m_animations.GetSkeleton(m_player);
+        const auto imported = m_assets.Load<Resource::ImportedSceneData>(
+            Resource::AssetType::Mesh, std::string(kCharacterAssetPath));
+        AETHER_LOG_INFO("Demo001", "M8-02 source clips=", controller->GetClipCount(),
+            ", imported=", imported ? imported->Animations.size() : 0u,
+            ", skeleton=", skeleton ? skeleton->GetBoneCount() : 0u,
+            ", root=", m_contentRoot.string());
+        m_animRig = std::make_unique<CharacterAnimationRig>(
+            std::move(clips), skeleton.get());
         if (!m_animRig->IsValid())
         {
             AETHER_LOG_WARNING("Demo001",
@@ -1162,8 +1174,20 @@ private:
             return;
         }
         m_animations.SetStateMachine(m_player, m_animRig->GetStateMachine());
-        AETHER_LOG_INFO("Demo001",
-            "M8-02 character animation rig ready: Idle/Walk/Run/Jump/Fall/Land");
+        if (m_animRig->GetLayerStack())
+        {
+            m_animations.SetLayerStack(m_player, m_animRig->GetLayerStack());
+        }
+        if (m_animRig->HasExtendedActions())
+        {
+            AETHER_LOG_INFO("Demo001",
+                "M8-02 character animation rig ready: 11-state locomotion + upper-body interact layer");
+        }
+        else
+        {
+            AETHER_LOG_INFO("Demo001",
+                "M8-02 character animation rig ready: Idle/Walk/Run/Jump/Fall/Land");
+        }
     }
 
     void UpdateCharacterAnimationBridge(float deltaTime)
