@@ -1277,15 +1277,21 @@ private:
                 if (std::hypot(x - 11.0f, z - 10.0f) < 3.4f) density = 0.0f;
                 if (std::hypot(x - 6.0f, z - 18.0f) < 1.8f) density = 0.0f;
                 // M7-05: keep meadow grass out of estate detail props.
-                static const std::array<std::pair<float, float>, 6> propClear = {{
+                static const std::array<std::pair<float, float>, 10> propClear = {{
                     { -11.5f,  4.5f }, { 11.5f,  4.5f }, { 14.0f, 38.5f },
-                    {  -4.8f, 14.2f }, {  8.8f, 14.2f }, { -7.6f, -15.2f }
+                    {  -4.8f, 14.2f }, {  8.8f, 14.2f }, { -7.6f, -15.2f },
+                    {  -9.8f,  2.6f }, {  4.8f, -6.0f }, { -2.8f, -6.2f },
+                    {   2.8f, -6.2f }
                 }};
                 for (const auto& prop : propClear)
                 {
                     if (std::hypot(x - prop.first, z - prop.second) < 1.6f)
                         density = 0.0f;
                 }
+                // M7-05 garden beds are 2.6 x 1.2 m; clear their full footprint.
+                if (std::abs(z + 5.2f) < 1.15f &&
+                    (std::abs(x + 8.5f) < 1.85f || std::abs(x - 8.5f) < 1.85f))
+                    density = 0.0f;
                 for (uint32_t s = 0; s + 1u < road.size(); ++s)
                 {
                     const float ax = road[s].first, az = road[s].second;

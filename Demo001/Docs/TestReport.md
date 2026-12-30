@@ -142,3 +142,11 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 修复 `GLTFImporter` V 轴翻转导致的四象限错位（石井误用暖灯象限、栅栏误用铁象限），6 个道具材质在 Debug Layer + GPU-Based Validation 下 `[ERROR]` 为 0。
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
 * `Build/Packages/Demo001-Release` 重打包 **99 files / 61,354,962 bytes，`VERIFIED`**（含 `manifest.json` 共 100 files / 61,366,878 bytes），6 个新 glTF 全部入包；独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`；对比图 `Compare/M7/17_estate_details_overview.png`、`18_courtyard_closeup.png`、`19_well_lantern_closeup.png`；详见 `M7Report.md` 第六节。
+
+## 12. M7-05 细项补全回归（2026-12-30）
+
+* 新增 `GardenAtlas` / `FeastAtlas` 与 `WoodenBarrel` / `FlowerPot` / `GardenBed` / `TablewareSet` 四个程序化 glTF，场景布置 2 木桶、2 花盆、2 花圃、2 套桌面食物与餐具及 6 个静态碰撞体；`addDetail` 增加 `yOffset` 使餐具贴合 `0.768 m` 桌面；密度场道具排斥区扩至 10 处并加花圃足迹矩形排斥。
+* `SceneBuilder` 验证断言上限由 `meshes <= 96` 调整为 `<= 97` 并注明口径：96 可见 `RenderItem` + 1 个隐藏 `CreekWaterSurface` 锚点，仍满足普通 `RenderItem ≤ 96` 与 `kMaxRenderItems = 128`；场景 **137 entities / 97 MeshRenderer**，高度场镜像偏差 `0.00008 m`。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）**473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；全景/正门/餐桌实机截图 0 `[ERROR]`。
+* `Build/Packages/Demo001-Release` 重打包 **103 files / 62,041,447 bytes，`VERIFIED`**（含 `manifest.json` 共 104 files / 62,053,866 bytes），`WoodenBarrel` / `FlowerPot` / `GardenBed` / `TablewareSet` 全部入包；独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`。
+* 对比图 `Compare/M7/20_m705_completion_overview.png`、`21_garden_barrels_closeup.png`、`22_tableware_closeup.png`；`Demo001Final.png` 已同步为补全最终全景；详见 `M7Report.md` 第六节。

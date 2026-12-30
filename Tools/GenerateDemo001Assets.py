@@ -210,6 +210,72 @@ def tex_manor_detail_atlas(x: int, y: int, s: int) -> tuple[float, float, float,
            clamp(glow * 0.22 * (1.0 - frame) + 0.18 * frame), 1.0
 
 
+def tex_garden_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """M7-05补全: terracotta / potting soil / foliage / petals for pots and garden beds."""
+    u, v = x / s, 1.0 - y / s
+    lx, ly = (x % (s // 2)) / (s // 2), (y % (s // 2)) / (s // 2)
+    qx, qy = int(u * 2.0), int(v * 2.0)
+    grain = (hash2(x, y, 311) - 0.5) * 0.06
+    if qx == 0 and qy == 0:  # warm red terracotta with faint wheel bands
+        band = 0.06 * math.sin(ly * 42.0 + hash2(x // 8, 0, 313) * 2.0)
+        speckle = hash2(x // 5, y // 5, 317) * 0.08
+        tone = 0.62 + band + speckle + grain
+        return clamp(tone * 1.05), clamp(tone * 0.52), clamp(tone * 0.32), 1.0
+    if qx == 1 and qy == 0:  # rich dark potting soil with grit
+        clod = hash2(x // 7, y // 7, 331) * 0.16
+        grit = 0.10 if hash2(x // 3, y // 3, 337) > 0.86 else 0.0
+        tone = 0.22 + clod + grit + grain
+        return clamp(tone * 1.15), clamp(tone * 0.84), clamp(tone * 0.58), 1.0
+    if qx == 0 and qy == 1:  # layered garden foliage with midrib veins
+        vein = 0.14 * math.exp(-((lx - 0.5) ** 2) / 0.0025)
+        shade = 0.40 + 0.18 * hash2(x // 9, y // 9, 347) + vein + grain
+        return clamp(shade * 0.52), clamp(shade * 1.15), clamp(shade * 0.42), 1.0
+    # Garden blossoms: warm rose, butter yellow, lavender and white by patch.
+    hue = hash2(int(lx * 4.0), int(ly * 4.0), 353)
+    center = math.exp(-((lx - 0.5) ** 2 + (ly - 0.5) ** 2) / 0.012)
+    if hue < 0.32:
+        petal = (0.88, 0.32, 0.38)
+    elif hue < 0.62:
+        petal = (0.95, 0.78, 0.24)
+    elif hue < 0.84:
+        petal = (0.64, 0.42, 0.82)
+    else:
+        petal = (0.94, 0.90, 0.82)
+    tone = 0.90 + grain * 1.5
+    return clamp(petal[0] * tone * (1.0 - center * 0.45) + center * 0.55), \
+           clamp(petal[1] * tone * (1.0 - center * 0.45) + center * 0.42), \
+           clamp(petal[2] * tone * (1.0 - center * 0.45) + center * 0.10), 1.0
+
+
+def tex_feast_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """M7-05补全: bread / roast / porcelain & cutlery / wine for dining tables."""
+    u, v = x / s, 1.0 - y / s
+    lx, ly = (x % (s // 2)) / (s // 2), (y % (s // 2)) / (s // 2)
+    qx, qy = int(u * 2.0), int(v * 2.0)
+    grain = (hash2(x, y, 401) - 0.5) * 0.05
+    if qx == 0 and qy == 0:  # crusty golden bread with toasted blisters
+        blister = hash2(x // 9, y // 9, 409)
+        crust = 0.70 + 0.14 * math.sin(ly * 22.0) + blister * 0.16 + grain
+        return clamp(crust * 1.02), clamp(crust * 0.68), clamp(crust * 0.33), 1.0
+    if qx == 1 and qy == 0:  # glazed roast meat / orchard apple
+        sear = 0.52 + 0.20 * hash2(x // 11, y // 11, 419) + \
+            0.10 * math.sin(lx * 18.0 + ly * 9.0) + grain
+        return clamp(sear * 1.18), clamp(sear * 0.48), clamp(sear * 0.28), 1.0
+    if qx == 0 and qy == 1:  # ivory porcelain with cobalt rim, or steel cutlery
+        if lx > 0.82:
+            steel = 0.68 + 0.10 * math.sin(ly * 26.0) + grain
+            return clamp(steel * 0.98), clamp(steel * 1.00), clamp(steel * 1.04), 1.0
+        rim = 0.18 if (lx < 0.07 or lx > 0.78 or ly < 0.07 or ly > 0.93) else 0.0
+        tone = 0.88 + grain - rim * 0.55
+        return clamp(tone), clamp(tone * (0.98 - rim * 0.35)), \
+               clamp(tone * (0.92 + rim * 0.30)), 1.0
+    # Deep red wine and amber ale with glass highlights.
+    meniscus = 0.14 if ly < 0.10 else 0.0
+    swirl = 0.06 * math.sin(lx * 14.0 + ly * 8.0)
+    tone = 0.42 + swirl + meniscus + grain
+    return clamp(tone * 1.25), clamp(tone * 0.42), clamp(tone * 0.36), 1.0
+
+
 def tex_water(x: int, y: int, s: int) -> tuple[float, float, float, float]:
     """Clear shallow creek: layered flow ripples, caustics, pebbles and bank foam."""
     u, v = x / s, y / s
@@ -473,6 +539,8 @@ ATLASES = {
     "GrassAtlas": (tex_grass_atlas, 256),
     "RockAtlas": (tex_rock_atlas, 128),
     "ManorDetailAtlas": (tex_manor_detail_atlas, 256),
+    "GardenAtlas": (tex_garden_atlas, 256),
+    "FeastAtlas": (tex_feast_atlas, 256),
 }
 
 # ---------------------------------------------------------------------------
@@ -737,6 +805,25 @@ class MeshBuilder:
         for face in faces:
             self.add_quad(*(pts[k] for k in face), rect=rect,
                           bones=bones, weights=weights)
+
+    def add_disc(self, center, radius: float, segments: int,
+                 rect=(0, 0, 1, 1), up: bool = True) -> None:
+        """Flat horizontal disc cap with +Y (or -Y) winding."""
+        c = list(center)
+        n = [0.0, 1.0 if up else -1.0, 0.0]
+        hub = self.vertex(c, n, self.uv_in(rect, 0.5, 0.5))
+        ring = []
+        for k in range(segments):
+            a = 2.0 * math.pi * k / segments
+            p = [c[0] + radius * math.cos(a), c[1], c[2] + radius * math.sin(a)]
+            uv = self.uv_in(rect, 0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a))
+            ring.append(self.vertex(p, n, uv))
+        for k in range(segments):
+            k1 = (k + 1) % segments
+            if up:
+                self.indices.extend([hub, ring[k1], ring[k]])
+            else:
+                self.indices.extend([hub, ring[k], ring[k1]])
 
     def add_tube(self, base, top, r0: float, r1: float, segments: int,
                  rect=(0, 0, 1, 1), rings: int = 1, bulge: float = 0.0,
@@ -1744,6 +1831,152 @@ def build_stone_planter(atlas: bytes) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# M7-05 completion: barrels, potted flowers, garden beds and dining tableware
+# ---------------------------------------------------------------------------
+
+# GLTFImporter flips V on import; rect v=[0.5,1] samples tex qy=0 and v=[0,0.5] qy=1.
+GARDEN_TERRACOTTA = (0.0, 0.5, 0.5, 1.0)
+GARDEN_SOIL = (0.5, 0.5, 1.0, 1.0)
+GARDEN_LEAF = (0.0, 0.0, 0.5, 0.5)
+GARDEN_PETAL = (0.5, 0.0, 1.0, 0.5)
+FEAST_BREAD = (0.0, 0.5, 0.5, 1.0)
+FEAST_ROAST = (0.5, 0.5, 1.0, 1.0)
+FEAST_PORCELAIN = (0.0, 0.0, 0.41, 0.5)
+FEAST_STEEL = (0.41, 0.0, 0.5, 0.5)
+FEAST_WINE = (0.5, 0.0, 1.0, 0.5)
+
+
+def garden_material() -> dict:
+    return pbr("ManorGardenProps", [1.0, 1.0, 1.0, 1.0], 0.0, 0.82, True)
+
+
+def feast_material() -> dict:
+    return pbr("ManorFeastTableware", [1.0, 1.0, 1.0, 1.0], 0.0, 0.52, False)
+
+
+def add_blossom(m: MeshBuilder, x: float, y: float, z: float,
+                scale: float, seed: int, rect=GARDEN_PETAL) -> None:
+    """Four crossed upright petals plus a small blossom center."""
+    for k in range(4):
+        a = k * math.pi * 0.5 + seed * 0.37
+        dx, dz = math.cos(a) * scale, math.sin(a) * scale
+        nx, nz = -dz * 0.48, dx * 0.48
+        m.add_quad([x - dx, y, z - dz],
+                   [x - nx, y + scale * 0.85, z - nz],
+                   [x + dx, y, z + dz],
+                   [x + nx, y + scale * 0.85, z + nz], rect)
+    m.add_box([x, y + scale * 0.35, z], [scale * 0.28, scale * 0.28, scale * 0.28],
+              GARDEN_SOIL)
+
+
+def add_leaf_spray(m: MeshBuilder, x: float, y: float, z: float,
+                   yaw: float, height: float) -> None:
+    """Two crossed, tapered foliage blades for pots and garden beds."""
+    dx, dz = math.cos(yaw) * 0.11, math.sin(yaw) * 0.11
+    for k in range(2):
+        a = yaw + k * math.pi * 0.5
+        rx, rz = math.cos(a) * 0.045, math.sin(a) * 0.045
+        m.add_quad([x - rx, y, z - rz],
+                   [x + rx, y, z + rz],
+                   [x + dx * 0.45, y + height, z + dz * 0.45],
+                   [x - dx * 0.45, y + height * 0.85, z - dz * 0.45],
+                   GARDEN_LEAF)
+
+
+def build_wooden_barrel(atlas: bytes) -> dict:
+    """0.96 m bulged oak wine barrel with three forged iron hoops."""
+    m = MeshBuilder()
+    m.add_tube([0.0, 0.02, 0.0], [0.0, 0.28, 0.0], 0.30, 0.36, 12, DETAIL_WOOD)
+    m.add_tube([0.0, 0.28, 0.0], [0.0, 0.68, 0.0], 0.36, 0.36, 12, DETAIL_WOOD)
+    m.add_tube([0.0, 0.68, 0.0], [0.0, 0.96, 0.0], 0.36, 0.30, 12, DETAIL_WOOD)
+    m.add_disc([0.0, 0.02, 0.0], 0.30, 12, DETAIL_WOOD, up=False)
+    m.add_disc([0.0, 0.96, 0.0], 0.30, 12, DETAIL_WOOD, up=True)
+    for y, r in ((0.10, 0.326), (0.48, 0.368), (0.86, 0.326)):
+        m.add_tube([0.0, y - 0.025, 0.0], [0.0, y + 0.025, 0.0],
+                   r, r, 12, DETAIL_IRON)
+    m.add_disc([0.10, 0.965, 0.07], 0.032, 8, DETAIL_IRON, up=True)
+    return build_gltf("WoodenBarrel", m, detail_material(), atlas)
+
+
+def build_flower_pot(atlas: bytes) -> dict:
+    """Terracotta flower pot with soil, leafy spray and mixed blossoms."""
+    m = MeshBuilder()
+    m.add_tube([0.0, 0.0, 0.0], [0.0, 0.28, 0.0], 0.14, 0.21, 12,
+               GARDEN_TERRACOTTA)
+    m.add_tube([0.0, 0.26, 0.0], [0.0, 0.30, 0.0], 0.225, 0.225, 12,
+               GARDEN_TERRACOTTA)
+    m.add_disc([0.0, 0.0, 0.0], 0.14, 12, GARDEN_TERRACOTTA, up=False)
+    m.add_disc([0.0, 0.30, 0.0], 0.195, 12, GARDEN_SOIL, up=True)
+    for i in range(8):
+        a = i * math.pi * 0.25
+        rad = 0.05 + 0.05 * hash2(i, 0, 421)
+        add_leaf_spray(m, math.cos(a) * rad, 0.30, math.sin(a) * rad,
+                       a, 0.16 + 0.10 * hash2(i, 1, 421))
+    for i in range(6):
+        a = i * math.pi / 3.0 + 0.22
+        rad = 0.06 + 0.07 * hash2(i, 2, 431)
+        add_blossom(m, math.cos(a) * rad, 0.38 + 0.08 * hash2(i, 3, 431),
+                    math.sin(a) * rad, 0.055 + 0.015 * hash2(i, 4, 431), i)
+    return build_gltf("FlowerPot", m, garden_material(), atlas)
+
+
+def build_garden_bed(atlas: bytes) -> dict:
+    """2.6 x 1.2 m bordered cottage flower bed with dense foliage and blooms."""
+    m = MeshBuilder()
+    m.add_quad([-1.22, 0.13, -0.52], [-1.22, 0.13, 0.52],
+               [1.22, 0.13, 0.52], [1.22, 0.13, -0.52], GARDEN_SOIL)
+    for i in range(13):
+        px = -1.20 + i * 0.20
+        m.add_box([px, 0.09, -0.56], [0.19, 0.18, 0.11], GARDEN_TERRACOTTA)
+        m.add_box([px, 0.09, 0.56], [0.19, 0.18, 0.11], GARDEN_TERRACOTTA)
+    for i in range(5):
+        pz = -0.44 + i * 0.22
+        m.add_box([-1.25, 0.09, pz], [0.11, 0.18, 0.21], GARDEN_TERRACOTTA)
+        m.add_box([1.25, 0.09, pz], [0.11, 0.18, 0.21], GARDEN_TERRACOTTA)
+    for ix in range(9):
+        for iz in range(4):
+            px = -1.03 + ix * 0.255 + (hash2(ix, iz, 443) - 0.5) * 0.08
+            pz = -0.36 + iz * 0.24 + (hash2(ix, iz, 449) - 0.5) * 0.06
+            add_leaf_spray(m, px, 0.13, pz, hash2(ix, iz, 457) * math.pi * 2.0,
+                           0.18 + 0.12 * hash2(ix, iz, 461))
+    for i in range(18):
+        px = -1.06 + (i % 9) * 0.265 + (hash2(i, 7, 467) - 0.5) * 0.10
+        pz = -0.34 + (i // 9) * 0.48 + (hash2(i, 8, 467) - 0.5) * 0.12
+        add_blossom(m, px, 0.28 + 0.12 * hash2(i, 9, 467), pz,
+                    0.065 + 0.020 * hash2(i, 10, 467), i)
+    return build_gltf("GardenBed", m, garden_material(), atlas)
+
+
+def build_tableware_set(atlas: bytes) -> dict:
+    """Dining table setting: plates, bread, roast, fruit bowl, wine and cutlery."""
+    m = MeshBuilder()
+    for px, pz, food in ((-0.46, 0.04, FEAST_ROAST), (0.46, -0.04, FEAST_BREAD)):
+        m.add_tube([px, 0.0, pz], [px, 0.018, pz], 0.14, 0.15, 12,
+                   FEAST_PORCELAIN)
+        m.add_disc([px, 0.018, pz], 0.15, 12, FEAST_PORCELAIN, up=True)
+        m.add_box([px, 0.048, pz], [0.16, 0.055, 0.11], food, yaw=0.15)
+    m.add_tube([0.0, 0.0, 0.0], [0.0, 0.035, 0.0], 0.15, 0.18, 12,
+               FEAST_PORCELAIN)
+    m.add_disc([0.0, 0.035, 0.0], 0.18, 12, FEAST_PORCELAIN, up=True)
+    for ax, az in ((-0.07, 0.02), (0.06, -0.05), (0.01, 0.08)):
+        m.add_box([ax, 0.082, az], [0.072, 0.072, 0.072], FEAST_ROAST, yaw=ax * 4.0)
+    for gx, gz in ((-0.28, -0.24), (0.28, 0.24)):
+        m.add_tube([gx, 0.0, gz], [gx, 0.09, gz], 0.010, 0.010, 8, FEAST_STEEL)
+        m.add_tube([gx, 0.09, gz], [gx, 0.175, gz], 0.032, 0.040, 10,
+                   FEAST_WINE)
+        m.add_disc([gx, 0.175, gz], 0.040, 10, FEAST_WINE, up=True)
+    m.add_tube([0.20, 0.0, -0.26], [0.20, 0.15, -0.26], 0.048, 0.048, 10,
+               FEAST_WINE)
+    m.add_tube([0.20, 0.15, -0.26], [0.20, 0.27, -0.26], 0.048, 0.018, 10,
+               FEAST_WINE)
+    m.add_disc([0.20, 0.27, -0.26], 0.018, 8, FEAST_WINE, up=True)
+    for cx, cz in ((-0.46, 0.20), (0.46, -0.20)):
+        m.add_box([cx, 0.006, cz], [0.17, 0.008, 0.018], FEAST_STEEL)
+        m.add_box([cx, 0.006, cz + 0.032], [0.17, 0.008, 0.018], FEAST_STEEL)
+    return build_gltf("TablewareSet", m, feast_material(), atlas)
+
+
+# ---------------------------------------------------------------------------
 # Skinned Character.gltf with Idle / Walk / Run / Jump animation clips
 # ---------------------------------------------------------------------------
 
@@ -2105,6 +2338,10 @@ def main() -> None:
         "WoodenBench": build_wooden_bench(atlases["ManorDetailAtlas"]),
         "FirewoodStack": build_firewood_stack(atlases["ManorDetailAtlas"]),
         "StonePlanter": build_stone_planter(atlases["ManorDetailAtlas"]),
+        "WoodenBarrel": build_wooden_barrel(atlases["ManorDetailAtlas"]),
+        "FlowerPot": build_flower_pot(atlases["GardenAtlas"]),
+        "GardenBed": build_garden_bed(atlases["GardenAtlas"]),
+        "TablewareSet": build_tableware_set(atlases["FeastAtlas"]),
     }
     for name, gltf in models.items():
         path = MODELS_DIR / (name + ".gltf")

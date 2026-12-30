@@ -779,6 +779,126 @@
       "origin": "Source",
       "path": "demo001/models/stoneplanter.gltf#0.0",
       "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://woodenbarrel/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "woodenbarrelPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/woodenbarrel_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/woodenbarrel.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://flowerpot/0",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "flowerpotPBR",
+        "normalTexture": "",
+        "roughness": 0.82
+      },
+      "origin": "Runtime",
+      "path": "materials/flowerpot_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/flowerpot.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://gardenbed/0",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "gardenbedPBR",
+        "normalTexture": "",
+        "roughness": 0.82
+      },
+      "origin": "Runtime",
+      "path": "materials/gardenbed_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/gardenbed.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://tablewareset/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "tablewaresetPBR",
+        "normalTexture": "",
+        "roughness": 0.52
+      },
+      "origin": "Runtime",
+      "path": "materials/tablewareset_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/tablewareset.gltf#0.0",
+      "type": "Mesh"
     }
   ],
   "entities": [
@@ -4603,6 +4723,508 @@
       }
     },
     {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/woodenbarrel_0.json",
+        "mesh": "demo001/models/woodenbarrel.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "WoodenBarrel_Well",
+      "slotIndex": 115,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -9.80000019,
+          0.313463986,
+          2.5999999
+        ],
+        "rotation": [
+          0,
+          0.200000003,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "WoodenBarrel_WellCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.360000014,
+          0.479999989,
+          0.360000014
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 116,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -9.80000019,
+          0.793463945,
+          2.5999999
+        ],
+        "rotation": [
+          0,
+          0.200000003,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/woodenbarrel_0.json",
+        "mesh": "demo001/models/woodenbarrel.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "WoodenBarrel_Porch",
+      "slotIndex": 117,
+      "transform": {
+        "parent": 0,
+        "position": [
+          4.80000019,
+          0.776637733,
+          -6
+        ],
+        "rotation": [
+          0,
+          -0.300000012,
+          0
+        ],
+        "scale": [
+          0.949999988,
+          0.949999988,
+          0.949999988
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "WoodenBarrel_PorchCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.340000004,
+          0.460000008,
+          0.340000004
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 118,
+      "transform": {
+        "parent": 0,
+        "position": [
+          4.80000019,
+          1.23663771,
+          -6
+        ],
+        "rotation": [
+          0,
+          -0.300000012,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/flowerpot_0.json",
+        "mesh": "demo001/models/flowerpot.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "FlowerPot_Left",
+      "slotIndex": 119,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -2.79999995,
+          0.730368435,
+          -6.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "FlowerPot_LeftCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.219999999,
+          0.300000012,
+          0.219999999
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 120,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -2.79999995,
+          1.03036845,
+          -6.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/flowerpot_0.json",
+        "mesh": "demo001/models/flowerpot.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "FlowerPot_Right",
+      "slotIndex": 121,
+      "transform": {
+        "parent": 0,
+        "position": [
+          2.79999995,
+          0.765511155,
+          -6.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "FlowerPot_RightCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.219999999,
+          0.300000012,
+          0.219999999
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 122,
+      "transform": {
+        "parent": 0,
+        "position": [
+          2.79999995,
+          1.06551123,
+          -6.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/gardenbed_0.json",
+        "mesh": "demo001/models/gardenbed.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "GardenBed_Left",
+      "slotIndex": 123,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -8.5,
+          0.688651741,
+          -5.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "GardenBed_LeftCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          1.29999995,
+          0.180000007,
+          0.600000024
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 124,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -8.5,
+          0.868651748,
+          -5.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/gardenbed_0.json",
+        "mesh": "demo001/models/gardenbed.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "GardenBed_Right",
+      "slotIndex": 125,
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.5,
+          0.795971215,
+          -5.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "GardenBed_RightCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          1.29999995,
+          0.180000007,
+          0.600000024
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 126,
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.5,
+          0.975971222,
+          -5.19999981
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/tablewareset_0.json",
+        "mesh": "demo001/models/tablewareset.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "TablewareSet_DiningTable",
+      "slotIndex": 127,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -9,
+          0.780342817,
+          7
+        ],
+        "rotation": [
+          0,
+          0.180000007,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/tablewareset_0.json",
+        "mesh": "demo001/models/tablewareset.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "TablewareSet_Outdoor",
+      "slotIndex": 128,
+      "transform": {
+        "parent": 0,
+        "position": [
+          11,
+          1.79791653,
+          10
+        ],
+        "rotation": [
+          0,
+          -0.349999994,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
       "animation": {
         "autoPlay": true,
         "clips": [
@@ -4646,7 +5268,7 @@
         "visible": true
       },
       "name": "PlayerCharacter",
-      "slotIndex": 115,
+      "slotIndex": 129,
       "transform": {
         "parent": 0,
         "position": [
@@ -4683,7 +5305,7 @@
         "type": "Directional"
       },
       "name": "SunLight",
-      "slotIndex": 116,
+      "slotIndex": 130,
       "transform": {
         "parent": 0,
         "position": [
@@ -4720,7 +5342,7 @@
         "type": "Directional"
       },
       "name": "SkyAmbientFill",
-      "slotIndex": 117,
+      "slotIndex": 131,
       "transform": {
         "parent": 0,
         "position": [
@@ -4756,7 +5378,7 @@
       },
       "generation": 1,
       "name": "MainCamera",
-      "slotIndex": 118,
+      "slotIndex": 132,
       "transform": {
         "parent": 0,
         "position": [
@@ -4804,7 +5426,7 @@
       },
       "generation": 1,
       "name": "AmbientWind",
-      "slotIndex": 119,
+      "slotIndex": 133,
       "transform": {
         "parent": 0,
         "position": [
@@ -4852,7 +5474,7 @@
       },
       "generation": 1,
       "name": "MeadowBirds",
-      "slotIndex": 120,
+      "slotIndex": 134,
       "transform": {
         "parent": 0,
         "position": [
@@ -4900,7 +5522,7 @@
       },
       "generation": 1,
       "name": "CreekWater",
-      "slotIndex": 121,
+      "slotIndex": 135,
       "transform": {
         "parent": 0,
         "position": [
@@ -4948,7 +5570,7 @@
       },
       "generation": 1,
       "name": "CreekWaterEast",
-      "slotIndex": 122,
+      "slotIndex": 136,
       "transform": {
         "parent": 0,
         "position": [

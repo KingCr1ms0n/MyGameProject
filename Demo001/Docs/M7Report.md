@@ -15,7 +15,7 @@
 | M7-02 | 草丛、高草、野花、灌木 GPU 实例化 | 已完成 | `GrassTuft.gltf`、`TallGrass.gltf`、`GBufferInstanced.hlsl`、`SceneRenderer::UploadInstancedAsset` |
 | M7-03 | 小溪升级为动态水面 + 河床/河岸石块 + 溪流环境音 | 已完成 | `WaterSystem` + `WaterRenderer` + `Water.hlsl` creekFlow、`CreekRock.gltf`、`ManorCreek.wav` |
 | M7-04 | 土路边缘自然化、车辙/碎石与地形 splat 对齐 | 已完成 | 世界对齐 `DirtRoadRibbon_BaseColor`、`road_edge_noise` 双侧镜像、路缘草过渡 |
-| M7-05 | 庄园环境细节：栅栏、灯柱、石井、长椅、柴堆、石花坛 | 已完成 | `ManorDetailAtlas` + 6 个程序化 glTF，123 entities / 89 meshes |
+| M7-05 | 庄园环境细节：栅栏、灯柱、石井、长椅、柴堆、石花坛、木桶、花盆花园、餐桌食物与餐具 | 已完成 | `ManorDetailAtlas` / `GardenAtlas` / `FeastAtlas` + 10 个程序化 glTF，137 entities / 97 meshes（96 可见 RenderItem） |
 
 ---
 
@@ -121,6 +121,19 @@ Debug Layer + GPU-Based Validation 下 `[ERROR]` 数量为 0。
 
 `GLTFImporter` 导入时翻转 glTF 的 V 坐标，导致首版四个象限两两对调：石井采到暖灯象限呈金黄色、栅栏采到铁象限呈黑色。将 `DETAIL_WOOD` / `DETAIL_STONE` 的 rect v 区间改为 `[0.5, 1.0]`，`DETAIL_IRON` / `DETAIL_LAMP` 改为 `[0.0, 0.5]` 后，石井恢复与房屋一致的灰白石砌、栅栏呈暖橡木、灯柱呈深铁 + 琥珀玻璃。
 
+### 任务书细项补全：木桶、花盆花园、餐桌食物与餐具
+
+按 V2.0 任务书 M7-05 逐项核对后补全四类资产与两张新图集（复用同一套四象限 UV 约定与 `MeshBuilder`，不新增渲染管线）：
+
+| 资产 | 图集 | 内容 |
+|---|---|---|
+| `WoodenBarrel` | `ManorDetailAtlas` | 0.96 m 鼓腹橡木桶 + 3 道锻铁箍 + 桶塞 |
+| `FlowerPot` | `GardenAtlas`（陶土 / 沃土 / 绿叶 / 花瓣） | 赤陶花盆 + 沃土 + 8 组叶簇 + 6 朵花 |
+| `GardenBed` | `GardenAtlas` | 2.6 × 1.2 m 陶土砖围边花圃 + 36 组叶簇 + 18 朵花 |
+| `TablewareSet` | `FeastAtlas`（面包 / 烤肉 / 白瓷与钢餐具 / 酒液） | 2 套餐盘与食物、中央果盘与苹果、2 只高脚杯、1 只酒瓶、2 套餐刀叉 |
+
+场景布置：2 个木桶（石井旁、正门廊侧）、2 个花盆（正门两侧）、2 座对称花圃（正门左右）、2 套餐桌食物与餐具（庭院独立餐桌与户外餐组，抬高 `0.768 m` 贴合桌面），并配 6 个静态碰撞体；`Demo001/Source/Main/main.cpp` 密度场将道具排斥区扩至 10 处，并增加花圃全足迹矩形排斥。场景为 **137 entities / 97 MeshRenderer**（96 可见 `RenderItem` + 1 个隐藏 `CreekWaterSurface` 锚点，仍满足普通 `RenderItem ≤ 96` 与 `kMaxRenderItems = 128` 约束），高度场镜像偏差仍为 `0.00008 m`。
+
 ---
 
 ## 七、验证与截图
@@ -136,18 +149,25 @@ Debug Layer + GPU-Based Validation 下 `[ERROR]` 数量为 0。
 | `14_creek_closeup_final.png` | M7-03 近景：水面波纹、浅深水色差、岸边泡沫、草丛与石块 |
 | `15_dirtroad_overview.png` | M7-04 全景：无缝土路路肩、车辙与碎石、草丛与溪流 |
 | `16_dirtroad_closeup.png` | M7-04 土路近景：跨溪堤道、双车辙、碎石颗粒与路缘草过渡 |
-| `17_estate_details_overview.png` | **M7-05 最终全景**：庄园栅栏、灯柱、溪边长椅、土路与动态溪流 |
-| `18_courtyard_closeup.png` | **M7-05 前院近景**：橡木围栏、铁艺暖灯柱、石花坛与正门 |
-| `19_well_lantern_closeup.png` | **M7-05 细节近景**：灰白石井、木架屋顶、灯柱、餐桌椅与柴堆 |
+| `17_estate_details_overview.png` | M7-05 初版全景：庄园栅栏、灯柱、溪边长椅、土路与动态溪流 |
+| `18_courtyard_closeup.png` | M7-05 前院近景：橡木围栏、铁艺暖灯柱、石花坛与正门 |
+| `19_well_lantern_closeup.png` | M7-05 细节近景：灰白石井、木架屋顶、灯柱、餐桌椅与柴堆 |
+| `20_m705_completion_overview.png` | **M7-05 补全最终全景**：木桶、花盆花园、餐桌食物与餐具齐备 |
+| `21_garden_barrels_closeup.png` | **M7-05 补全正门近景**：橡木桶、陶土花盆、对称花圃与灯柱 |
+| `22_tableware_closeup.png` | **M7-05 补全餐桌近景**：白瓷盘、烤肉/面包、果盘苹果、酒瓶与高脚杯 |
 
 复现命令（固定白天、禁用存档以避免游戏时间推进到夜晚）：
 
 ```bash
 AetherDemo001.exe --no-save --hour=14 --spawn=12,0,60 \
-  --screenshot=Demo001/Docs/Compare/M7/17_estate_details_overview.png
+  --screenshot=Demo001/Docs/Compare/M7/20_m705_completion_overview.png
+AetherDemo001.exe --no-save --hour=14 --spawn=0,0,4 \
+  --screenshot=Demo001/Docs/Compare/M7/21_garden_barrels_closeup.png
+AetherDemo001.exe --no-save --hour=14 --spawn=11,0,12.5 \
+  --screenshot=Demo001/Docs/Compare/M7/22_tableware_closeup.png
 ```
 
-M7-04 / M7-05 验收结果：Debug / Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` **99 files / 61,354,962 bytes `VERIFIED`**，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
+M7-04 / M7-05 验收结果：Debug / Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` **103 files / 62,041,447 bytes `VERIFIED`**（含 `manifest.json` 共 104 files / 62,053,866 bytes），4 个新 glTF 全部入包，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
 
 ---
 
@@ -159,7 +179,7 @@ M7-04 / M7-05 验收结果：Debug / Release `/W4` 零警告零错误；CTest De
 - `Engine/Renderer/PostProcess/ModernPipeline.h/.cpp`：`Stage7Config::WaterFlowEnabled`、`SetWaterTimeSeconds()`、`SubmitInstancedFoliage()`、`DrawInstancedFoliage()`、Water Pass 深度状态过渡。
 - `Engine/Renderer/Scene/SceneRenderer.h/.cpp`：新增 `UploadInstancedAsset()`。
 - `Engine/Renderer/Water/WaterRenderer.h/.cpp`：`Initialize()` 可选 `depthTestEnabled` 参数（默认 `true`）。
-- `Demo001/Source/Main/main.cpp`：接入 WaterSystem、VegetationSystem、密度场坐标修正、物种参数、动态水面配置、M7-04 路缘植被排斥半径、M7-05 庄园道具排斥区。
-- `Tools/Demo001SceneBuilder/main.cpp`：地形起伏/层混合、隐藏静态 ribbon、溪流音频、M7-04 道路边缘噪声、M7-05 庄园细节布置与资产材质注册。
-- `Tools/GenerateDemo001Assets.py`：同步地形算法、草叶/河石图集、草丛/高草/河石模型、溪流环境音、M7-04 世界对齐土路贴图与 160 站 9 列 ribbon、M7-05 `ManorDetailAtlas` 与 6 个程序化道具。
-- 新增资产：`Content/Demo001/Models/{GrassTuft,TallGrass,CreekRock}.gltf`、`Content/Audio/ManorCreek.wav`。
+- `Demo001/Source/Main/main.cpp`：接入 WaterSystem、VegetationSystem、密度场坐标修正、物种参数、动态水面配置、M7-04 路缘植被排斥半径、M7-05 庄园道具排斥区（10 处 + 花圃足迹）。
+- `Tools/Demo001SceneBuilder/main.cpp`：地形起伏/层混合、隐藏静态 ribbon、溪流音频、M7-04 道路边缘噪声、M7-05 庄园细节布置与资产材质注册（含 `addDetail` 的 `yOffset` 桌面贴合参数与可见 RenderItem 上限断言口径）。
+- `Tools/GenerateDemo001Assets.py`：同步地形算法、草叶/河石图集、草丛/高草/河石模型、溪流环境音、M7-04 世界对齐土路贴图与 160 站 9 列 ribbon、M7-05 `ManorDetailAtlas` 与 10 个程序化道具（含 `MeshBuilder::add_disc`）。
+- 新增资产：`Content/Demo001/Models/{GrassTuft,TallGrass,CreekRock,ManorFence,LanternPost,StoneWell,WoodenBench,FirewoodStack,StonePlanter,WoodenBarrel,FlowerPot,GardenBed,TablewareSet}.gltf`、`Content/Audio/ManorCreek.wav`。

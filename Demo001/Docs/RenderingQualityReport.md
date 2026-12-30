@@ -403,4 +403,8 @@ Debug/Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/
 
 **关键修复**：`GLTFImporter` 导入时翻转 glTF 的 V 坐标，首版四象限两两错位（石井采到暖灯象限呈金黄、栅栏采到铁象限呈黑色）。将木/石 rect 的 v 区间改为 `[0.5, 1.0]`、铁/灯改为 `[0.0, 0.5]` 后，石井恢复与房屋一致的灰白石砌、栅栏呈暖橡木、灯柱为深铁配琥珀玻璃。
 
-同机位对比：`Compare/M7/17_estate_details_overview.png`（全景）、`18_courtyard_closeup.png`（前院）、`19_well_lantern_closeup.png`（石井与灯柱细节）；`Demo001Final.png` 已同步为 M7-05 最终全景。Debug/Release `/W4` 零警告零错误，CTest Debug 473/473、OW-026 18/18、Demo001 20/20 全部通过；`Build/Packages/Demo001-Release` 99 files / 61,354,962 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
+同机位对比：`Compare/M7/17_estate_details_overview.png`（初版全景）、`18_courtyard_closeup.png`（前院）、`19_well_lantern_closeup.png`（石井与灯柱细节）。
+
+**M7-05 任务书细项补全**：新增 `GardenAtlas`（陶土/沃土/绿叶/花瓣）与 `FeastAtlas`（面包/烤肉/白瓷与钢餐具/酒液）两张 256×256 四象限图集，以及 `WoodenBarrel`、`FlowerPot`、`GardenBed`、`TablewareSet` 四个程序化 glTF（复用 `MeshBuilder::add_disc` 端盖与既有 V 轴翻转约定）。场景新增 2 木桶、2 花盆、2 座 2.6 × 1.2 m 花圃、2 套桌面食物与餐具（抬高 `0.768 m` 贴合桌面）及 6 个静态碰撞体，密度场道具排斥区扩至 10 处并加花圃全足迹矩形排斥。场景 **137 entities / 97 MeshRenderer**（96 可见 `RenderItem` + 1 隐藏水面锚点，仍满足普通 `RenderItem ≤ 96` 与 `kMaxRenderItems = 128`），高度场镜像偏差仍 `0.00008 m`。同机位对比：`Compare/M7/20_m705_completion_overview.png`（补全最终全景）、`21_garden_barrels_closeup.png`（木桶与花园）、`22_tableware_closeup.png`（餐桌食物与餐具）；`Demo001Final.png` 已同步为 `20_m705_completion_overview.png`。
+
+Debug/Release `/W4` 零警告零错误，CTest Debug 473/473、OW-026 18/18、Demo001 20/20 全部通过；`Build/Packages/Demo001-Release` 103 files / 62,041,447 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
