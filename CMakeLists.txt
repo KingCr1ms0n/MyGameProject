@@ -991,6 +991,7 @@ if(AETHER_BUILD_TESTS)
         Demo001/Source/Game/Demo001Config.cpp
         Demo001/Tests/Demo001AnimationTests.cpp
         Demo001/Tests/Demo001CharacterTests.cpp
+        Demo001/Tests/Demo001ControlValidationTests.cpp
         Demo001/Tests/Demo001InventoryTests.cpp
         Demo001/Tests/Demo001StatsTests.cpp
         Demo001/Tests/Demo001InteractionTests.cpp
@@ -1013,6 +1014,7 @@ if(AETHER_BUILD_TESTS)
     target_compile_definitions(AetherUnitTests
         PRIVATE
             AETHER_TEST_TEMP_DIR="${CMAKE_BINARY_DIR}/Temp"
+            AETHER_DEMO001_SCENE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/Content/Demo001/Scenes/Demo001Manor.scene.json"
     )
 
     target_link_libraries(AetherUnitTests

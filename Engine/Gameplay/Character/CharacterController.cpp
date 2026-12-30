@@ -234,6 +234,10 @@ void CharacterController::Update(
     deltaTime = std::min(deltaTime, 0.05f);
 
     const Physics::CharacterState previous = m_physics.GetCharacterState(m_handle);
+    // Terrain-only worlds (Demo001) have no Jolt ground body, so Jolt's
+    // ground state alone cannot detect standing on the surface. Combine it
+    // with the last terrain-snapped grounded state.
+    const bool wasGrounded = m_snapshot.Grounded || previous.Grounded;
     const Vector3 startXZ{ previous.Position.X, 0.0f, previous.Position.Z };
     const float waterY = WaterLevelAt(previous.Position.X, previous.Position.Z);
     const bool swimming = previous.Position.Y < waterY - 0.30f;
@@ -247,6 +251,7 @@ void CharacterController::Update(
         move = move.Normalize();
     }
     const Vector3 horizontalVelocity = move * horizontalSpeed;
+    bool jumpedThisFrame = false;
 
     if (swimming)
     {
@@ -257,11 +262,12 @@ void CharacterController::Update(
     }
     else
     {
-        if (previous.Grounded && input.JumpPressed)
+        if (wasGrounded && input.JumpPressed)
         {
             m_verticalVelocity = m_config.JumpSpeed;
+            jumpedThisFrame = true;
         }
-        else if (previous.Grounded && m_verticalVelocity < 0.0f)
+        else if (wasGrounded && m_verticalVelocity < 0.0f)
         {
             m_verticalVelocity = std::max(m_verticalVelocity + m_config.Gravity * deltaTime, -1.0f);
         }
@@ -301,7 +307,7 @@ void CharacterController::Update(
         }
     }
 
-    if (grounded)
+    if (grounded && !jumpedThisFrame)
     {
         m_verticalVelocity = 0.0f;
         m_physics.SetCharacterVelocity(m_handle,

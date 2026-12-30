@@ -173,3 +173,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 新增程序化 `ManorDoor.gltf` 与 `ManorFrontDoor` 交互实体；场景序列化 52 个交互节点（1 门 / 46 采集 / 2 饮水 / 3 检视），138 entities / 98 MeshRenderer（97 可见 + 1 隐藏锚点）；调试中修复 `kDemoStems` 资产别名遗漏与采集点初始冷却误设，门板完整可见。
 * 新增 `Demo001InteractionTests` +5、`Demo001InventoryTests` +2、`Demo001UiTests` +1；Debug / Release `/W4` 零警告零错误，CTest Debug（`-j 4`）与 Release（`-j 4`）均 **491/491 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
 * Demo001 与独立包实机均 `138 entities, 30 GPU meshes`，0 `[ERROR]` / 0 `[WARNING]`；`Build/Packages/Demo001-Release` **104 files / 62,335,157 bytes `VERIFIED`**，包内新资产哈希同源一致；对比图 `Compare/M8/05_m803_overview.png`、`06_m803_door_closeup.png`、`07_m803_packaged_overview.png`；详见 `M8Report.md` 第五节。
+
+## 16. M8-01 坡度 / 相机碰撞专项实测（2026-12-30）
+
+* 新增 `Demo001ControlValidationTests` **8/8 PASS**（CMake 注入 `AETHER_DEMO001_SCENE_PATH` 加载真实场景地形与静态碰撞体）：地形坡度分布（4096 采样 max `30.1194°`、p99 `22.2613°`，角色上限 `48°`）、可通行坡贴地行走（31.45m，贴地误差 `0m`）、60° 陡坡拒绝上坡/允许滑落、相机碰撞回缩 `4.20743m → 1.49308m` 并恢复、484 组相机地形遮挡采样与 45° 坡抬升 clamp（离地 `0.25m`）、缩放 `[1.2, 8.0]m`、跳跃/重力/落地与转向跟随、全庄园 78.07m 行走 0 穿地/浮空/相机穿地。
+* 专项实测发现并修复真实缺陷：Demo001 地形仅由 `ITerrainQuery` 提供、无 Jolt 静态地形刚体时，跳跃判定依赖 Jolt `previous.Grounded` 导致 `Space` 无法起跳；改为 `wasGrounded = m_snapshot.Grounded || previous.Grounded` 并跳过起跳首帧速度清零，复验跳跃峰值 `+0.933m`、正常落地。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **499/499 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
+* Release 四出生点实机截图 `Compare/M8/10_m801_{road,creek,courtyard,hillside}.png` 与独立包 `11_m801_packaged.png` 均 0 `[ERROR]` / 0 `[WARNING]`；`Build/Packages/Demo001-Release` 重打包 **104 files / 62,335,157 bytes `VERIFIED`**；数据与方法详见 `M801ControlValidationReport.md`。

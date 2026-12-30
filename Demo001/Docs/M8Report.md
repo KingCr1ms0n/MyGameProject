@@ -8,7 +8,7 @@
 
 V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断。已按常见做法将 M8 原文补全并落盘为 `V2TaskSpec.md`（原文逐字保留，补全部分以分隔线标明）：
 
-- `M8-01 角色控制完善` —— 引擎与 Demo001 已有实现，但尚无 M8 专项验收记录。
+- `M8-01 角色控制完善` —— 引擎与 Demo001 已有实现，并完成 8 项专项实测（详见 [`M801ControlValidationReport.md`](M801ControlValidationReport.md)）。
 - `M8-02 角色动画` —— 已补齐，并按第三人称开放世界常见做法补足截断后的转身/急停/游泳/交互/受击动作。
 - `M8-03 交互系统完善`、`M8-04 基础生存玩法`、`M8-05 HUD 反馈与调试可视化`、`M8 验收` —— 按 V2.0 总目标与既有模块接口补全原文，作为后续实施依据。
 
@@ -79,18 +79,17 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 
 | 任务号 | 细项 | 状态 | 说明 / 缺口 |
 |---|---|---|---|
-| M8-01 | 角色控制 11 项 | **代码具备，缺专项验收** | WASD/Shift/Space/鼠标相机/滚轮缩放/重力/地面检测/碰撞/斜坡限制/相机碰撞/转向均已接入；`CharacterComponent::MaxSlopeDegrees` 默认 `48°`，Demo001 实际设为 `32°`（`main.cpp:1388`）。缺起伏地形坡度行走、相机碰撞与全庄园无穿模实测记录 |
+| M8-01 | 角色控制 11 项 | **已完成** | 8 项专项实测全部通过，覆盖地形坡度分布（max 30.12° < 48° 上限）、可通行坡贴地行走、60° 陡坡拒绝上坡/允许下坡、相机碰撞回缩与恢复、地形遮挡抬升、滚轮缩放边界、跳跃/重力与转向；全庄园 78.07m 行走 0 穿地/浮空/相机穿地。实测中发现并修复「地形仅由 `ITerrainQuery` 提供时跳跃失效」缺陷；详见 `M801ControlValidationReport.md` |
 | M8-02 | Idle / Walk / Run / Jump / Fall / Land / Turn / Stop / Swim / Interact / Hit | **已完成** | 11 状态 / 70 条转换、10 个 clip、上半身交互叠加层、步频自适应与中断冻结；受击触发源 `TriggerHit()` 已就绪，待伤害系统调用 |
 | M8-03 | 交互系统完善 | **已完成（主体）** | 房门开关、46 个可重复采集点（12–20 秒冷却）、2 处溪边饮水、3 处检视、消耗品使用、交互反馈与存档一致性全部落地（详见第五节）；仅独立的交互音效反馈未单独接入 |
 | M8-04 | 基础生存玩法 | **部分完成** | `CharacterStatsComponent` 与 `SaveGameSystem` 已覆盖四项状态与负重的存档恢复；`CharacterStatsSystem` 已实现奔跑耗体力、恢复、饥饿/口渴衰减；M8-03 已补齐消耗品恢复饥饿；缺体力耗尽强制步行、负重影响移速、低状态扣 Health、死亡重置与至少 2 条制作配方 |
 | M8-05 | HUD 反馈与调试可视化 | **部分完成** | `HudPanel` 已显示四项状态条与数值、负重/上限、移动速度及交互提示；M8-03 已补齐拾取/采集/饮水/开关门/食用通知；缺低状态警告、死亡重置提示与动画状态名/混合权重调试可视化 |
-| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **部分完成** | Debug 491/491、Release 491/491、冒烟 18/18 + 20/20、独立包 VERIFIED；M8-03 专项单测与前后截图齐备；仍缺 M8-01 坡度/相机碰撞实测与 M8-04 生存闭环验收 |
+| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **部分完成** | 当前 Debug 499/499、Release 499/499、冒烟 18/18 + 20/20、独立包 VERIFIED；M8-01 与 M8-03 专项实测/单测与对比截图齐备；仍缺 M8-04 生存闭环验收与 M8-05 动画状态调试可视化 |
 
 ### 优先补齐顺序
 
-1. M8-01 与 M7 验收共用的坡度 / 相机碰撞 / 全庄园行走专项实测。
-2. M8-04 生存闭环（体力耗尽强制步行、负重降速、低状态扣血、死亡重置、制作配方）。
-3. M8-05 动画状态调试可视化与 M8 端到端验收。
+1. M8-04 生存闭环（体力耗尽强制步行、负重降速、低状态扣血、死亡重置、制作配方）。
+2. M8-05 动画状态调试可视化与 M8 端到端验收。
 
 ## 五、M8-03 房门 / 采集 / 饮水 / 消耗品实现与验收
 
@@ -130,4 +129,19 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 - `CMakeLists.txt`
 - `Demo001/Docs/V2TaskSpec.md`（新增：V2.0 原文逐字保留 + M8 补全续写）
 - M8-03：`Engine/Scene/Component/InteractionComponent.h`、`Engine/Gameplay/Interaction/InteractionSystem.h/.cpp`、`Engine/Gameplay/Inventory/InventorySystem.h/.cpp`、`Engine/Gameplay/Save/SaveGameSystem.h/.cpp`、`Engine/Scene/Serialization/SceneSerializer.cpp`、`Demo001/Source/UI/UiDataBinding.h/.cpp`、`Demo001/Source/UI/InventoryPanel.cpp`、`Demo001/Source/Main/main.cpp`、`Demo001/Tests/{Demo001InteractionTests,Demo001InventoryTests,Demo001UiTests}.cpp`、`Tools/GenerateDemo001Assets.py`、`Content/Demo001/Models/ManorDoor.gltf`（新增）、`Tools/Demo001SceneBuilder/main.cpp`、`Content/Demo001/Scenes/Demo001Manor.scene.json`
-- `Demo001/Docs/M8Report.md`、`Demo001/Docs/TestReport.md` 第 13–15 节、`Controls.md`、`AssetLicenses.md`
+- M8-01：`Engine/Gameplay/Character/CharacterController.cpp`（修复地形查询世界跳跃判定）、`Demo001/Tests/Demo001ControlValidationTests.cpp`（新增 8 项专项实测）、`CMakeLists.txt`（注入 `AETHER_DEMO001_SCENE_PATH`）
+- `Demo001/Docs/M8Report.md`、`Demo001/Docs/M801ControlValidationReport.md`（新增）、`Demo001/Docs/TestReport.md` 第 13–16 节、`Controls.md`、`AssetLicenses.md`
+
+## 七、M8-01 坡度 / 相机碰撞专项实测摘要
+
+完整数据与方法见 [`M801ControlValidationReport.md`](M801ControlValidationReport.md)。
+
+| 实测维度 | 关键数据 |
+|---|---|
+| 地形坡度分布 | 4096 采样 max `30.1194°`、p99 `22.2613°`，>48° 为 0；角色上限 **48°**（场景配置，`32°` 是植被散布上限） |
+| 可通行坡与全庄园行走 | 道路 31.45m + 全庄园 78.07m；最大贴地误差 `0m`、最大坡度 `10.8902°`，穿地/浮空/超坡/相机穿地均 0 |
+| 陡坡拒绝 | 60° 合成坡上坡被拒（`x=0`、`grounded=0`），下坡可滑落（`x=-5.57m`） |
+| 相机碰撞 | 静态墙遮挡 `4.20743m → 1.49308m`（留白 0.25m、射线无遮挡），移除后恢复；45° 坡地形遮挡抬升至离地 `0.25m` |
+| 缩放 / 跳跃 / 转向 | 缩放 clamp `[1.2, 8.0]m`；跳跃峰值 `+0.933m` 并正常落地；`SetLook(+90°)` 相机跟随至角色后方 |
+| 缺陷修复 | 修复纯 `ITerrainQuery` 地形（无 Jolt 地面刚体）时 `Space` 跳跃失效：`wasGrounded = m_snapshot.Grounded || previous.Grounded` 且跳过起跳首帧的速度清零 |
+| 验证 | `Demo001ControlValidationTests` **8/8 PASS**；Debug / Release CTest **499/499 PASS**，冒烟 18/18 + 20/20，独立包 `VERIFIED`；实机四出生点截图 `Compare/M8/10_m801_*.png` 与独立包 `11_m801_packaged.png` |
