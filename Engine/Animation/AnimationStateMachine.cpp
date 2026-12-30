@@ -61,6 +61,7 @@ bool AnimationStateMachine::SetInitialState(uint32_t stateId) noexcept
     m_currentState = stateId;
     m_previousState = kInvalidState;
     m_stateTime = 0.0f;
+    m_realStateTime = 0.0f;
     m_previousStateTime = 0.0f;
     m_fadeDuration = 0.0f;
     m_fadeElapsed = 0.0f;
@@ -89,6 +90,27 @@ bool AnimationStateMachine::SetState(uint32_t stateId, float fadeDuration)
     transition.ToState = stateId;
     transition.FadeDuration = fadeDuration;
     PerformTransition(transition);
+    return true;
+}
+
+bool AnimationStateMachine::SetStateSpeed(uint32_t stateId, float speed) noexcept
+{
+    if (stateId >= m_states.size() || !m_states[stateId].Clip ||
+        !std::isfinite(speed) || speed < 0.0f)
+    {
+        return false;
+    }
+    m_states[stateId].Speed = speed;
+    return true;
+}
+
+bool AnimationStateMachine::SetStateLoop(uint32_t stateId, bool loop) noexcept
+{
+    if (stateId >= m_states.size() || !m_states[stateId].Clip)
+    {
+        return false;
+    }
+    m_states[stateId].Loop = loop;
     return true;
 }
 
@@ -129,6 +151,7 @@ void AnimationStateMachine::PerformTransition(const StateTransition& transition)
     {
         m_currentState = transition.ToState;
         m_stateTime = 0.0f;
+        m_realStateTime = 0.0f;
         m_fadeDuration = 0.0f;
         m_blendAlpha = 1.0f;
         if (m_onStateEnter)
@@ -142,6 +165,7 @@ void AnimationStateMachine::PerformTransition(const StateTransition& transition)
     m_previousStateTime = m_stateTime;
     m_currentState = transition.ToState;
     m_stateTime = 0.0f;
+    m_realStateTime = 0.0f;
     m_fadeDuration = std::max(0.0f, transition.FadeDuration);
     m_fadeElapsed = 0.0f;
     m_blendAlpha = m_fadeDuration > 0.0f ? 0.0f : 1.0f;
@@ -168,8 +192,9 @@ bool AnimationStateMachine::Tick(
         return false;
     }
 
-    const float step = std::max(0.0f, deltaTime) * m_states[m_currentState].Speed;
-    const float elapsedInState = m_stateTime + step;
+    const float realStep = std::max(0.0f, deltaTime);
+    const float step = realStep * m_states[m_currentState].Speed;
+    const float elapsedInState = m_realStateTime + realStep;
 
     // Evaluate transitions by priority (stable order on ties) against the
     // elapsed time in the current state.
@@ -213,6 +238,7 @@ bool AnimationStateMachine::Tick(
     const AnimationState& state = m_states[m_currentState];
     const float duration = state.Clip->GetDuration();
     m_stateTime += step;
+    m_realStateTime += realStep;
     if (state.Loop && duration > 0.0f)
     {
         m_stateTime = std::fmod(m_stateTime, duration);

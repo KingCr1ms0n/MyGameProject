@@ -55,6 +55,10 @@ public:
     bool SetState(uint32_t stateId, float fadeDuration = 0.0f);
     void Reset(bool clearParameters = true);
 
+    // Runtime playback tuning (e.g. locomotion speed-matched cadence).
+    bool SetStateSpeed(uint32_t stateId, float speed) noexcept;
+    bool SetStateLoop(uint32_t stateId, bool loop) noexcept;
+
     bool SetParameter(const std::string& name, float value) { return m_parameters.Set(name, value); }
     float GetParameter(const std::string& name, float fallback = 0.0f) const noexcept
     {
@@ -101,6 +105,7 @@ private:
     uint32_t m_currentState = kInvalidState;
     uint32_t m_previousState = kInvalidState;
     float m_stateTime = 0.0f;
+    float m_realStateTime = 0.0f; // Wall-clock seconds in state (ExitTime basis)
     float m_previousStateTime = 0.0f;
     float m_fadeDuration = 0.0f;
     float m_fadeElapsed = 0.0f;

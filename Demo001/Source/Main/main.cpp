@@ -17,6 +17,7 @@
 #include "Core/Application/Application.h"
 #include "Core/Logging/Log.h"
 #include "Core/Profiling/PerformanceStats.h"
+#include "Demo001/Source/Game/CharacterAnimationRig.h"
 #include "Demo001/Source/Game/DayNightController.h"
 #include "Demo001/Source/Game/Demo001Config.h"
 #include "Demo001/Source/UI/DemoUI.h"
@@ -634,8 +635,9 @@ protected:
         m_character.Update(0.0f, Gameplay::CharacterInput{}, m_camera);
         SyncPlayerTransform();
 
+        InitializeCharacterAnimationRig();
         InitializeTimeAndSave(startFeet);
-        UpdateCharacterAnimationBridge();
+        UpdateCharacterAnimationBridge(0.0f);
 
         if (!m_ui.Initialize(GetDevice(), *GetRHI().GetQueue(), GetWindow(),
                 GetRHI().GetSwapChain()->GetFormat(), RHI::RHIFormat::D32_FLOAT))
@@ -795,7 +797,7 @@ protected:
             UpdateStage8Systems(deltaTime);
         }
         SyncPlayerTransform();
-        UpdateCharacterAnimationBridge();
+        UpdateCharacterAnimationBridge(deltaTime);
 
         Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
@@ -1136,15 +1138,49 @@ private:
         m_world.UpdateTransforms();
     }
 
-    void UpdateCharacterAnimationBridge()
+    // M8-02: attach the parameter-driven locomotion state machine to the
+    // player entity so AnimationSystem::Tick evaluates cross-faded poses.
+    void InitializeCharacterAnimationRig()
     {
         const auto controller = m_animations.GetController(m_player);
         if (!controller || controller->GetClipCount() < 4u)
         {
             return;
         }
+        std::vector<std::shared_ptr<const Animation::AnimationClip>> clips;
+        clips.reserve(4u);
+        for (uint32_t i = 0u; i < 4u; ++i)
+        {
+            clips.push_back(controller->GetClip(i));
+        }
+        m_animRig = std::make_unique<CharacterAnimationRig>(std::move(clips));
+        if (!m_animRig->IsValid())
+        {
+            AETHER_LOG_WARNING("Demo001",
+                "M8-02 character animation rig invalid; using legacy clip bridge");
+            m_animRig.reset();
+            return;
+        }
+        m_animations.SetStateMachine(m_player, m_animRig->GetStateMachine());
+        AETHER_LOG_INFO("Demo001",
+            "M8-02 character animation rig ready: Idle/Walk/Run/Jump/Fall/Land");
+    }
+
+    void UpdateCharacterAnimationBridge(float deltaTime)
+    {
+        const Gameplay::CharacterSnapshot snapshot = m_character.GetSnapshot();
+        if (m_animRig && m_animRig->IsValid())
+        {
+            m_animRig->Update(deltaTime, snapshot);
+            return;
+        }
+        const auto controller = m_animations.GetController(m_player);
+        if (!controller || controller->GetClipCount() < 4u)
+        {
+            return;
+        }
         uint32_t clipIndex = 0u; // Idle
-        switch (m_character.GetSnapshot().State)
+        switch (snapshot.State)
         {
         case Gameplay::MovementState::Walk: clipIndex = 1u; break;
         case Gameplay::MovementState::Run: clipIndex = 2u; break;
@@ -1458,6 +1494,7 @@ private:
     Renderer::EnvironmentMap m_environmentMap;
     Renderer::SceneRenderer m_sceneRenderer;
     Renderer::AnimationSystem m_animations;
+    std::unique_ptr<CharacterAnimationRig> m_animRig;
     Audio::AudioSystem m_audio;
     Physics::PhysicsWorld m_physics;
     Gameplay::CharacterController m_character{ m_physics };

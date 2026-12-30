@@ -150,3 +150,11 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）**473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；全景/正门/餐桌实机截图 0 `[ERROR]`。
 * `Build/Packages/Demo001-Release` 重打包 **103 files / 62,041,447 bytes，`VERIFIED`**（含 `manifest.json` 共 104 files / 62,053,866 bytes），`WoodenBarrel` / `FlowerPot` / `GardenBed` / `TablewareSet` 全部入包；独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`。
 * 对比图 `Compare/M7/20_m705_completion_overview.png`、`21_garden_barrels_closeup.png`、`22_tableware_closeup.png`；`Demo001Final.png` 已同步为补全最终全景；详见 `M7Report.md` 第六节。
+
+## 13. M8-02 角色动画状态机回归（2026-12-30）
+
+* 按 V2.0 任务书截断处 `M8-02 角色动画：完善：Idle / Walk -` 补齐角色动画主体：新增 `CharacterAnimationRig`（Idle / Walk / Run / Jump / Fall / Land 共 6 状态、20 条参数驱动转换、交叉淡化与速度自适应步频），装配到 `AnimationSystem` 的 `AnimationStateMachine`；引擎侧新增 `SetStateSpeed()` / `SetStateLoop()`，ExitTime 改为真实秒数基准，节点轨道动画改用状态机当前 clip。
+* 新增 `Demo001AnimationTests` **5/5 PASS**；既有 `Stage8AnimationTests` 5/5、`Stage12AnimationTests` 19/19 PASS。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **478/478 PASS**。
+* Demo001 Debug / Release 实机运行日志出现 `M8-02 character animation rig ready: Idle/Walk/Run/Jump/Fall/Land`，0 `[ERROR]` / 0 `[WARNING]`；截图 `Compare/M8/01_m802_idle.png`、`02_m802_release_idle.png` 视觉一致；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
+* M8-01 专项验收与 M8-02 后续细项（截断后的转身/急停/交互/生存玩法）待完整任务书送达后实施；详见 `M8Report.md`。

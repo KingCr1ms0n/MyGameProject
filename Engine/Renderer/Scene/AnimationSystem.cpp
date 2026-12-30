@@ -1048,9 +1048,19 @@ void AnimationSystem::Tick(float deltaTime, Scene::World& world)
                 }
             }
         }
-        const auto activeClip = state.Controller
-            ? state.Controller->GetClip(state.Controller->GetActiveClipIndex())
-            : nullptr;
+        // A state machine replaces the controller's playback; node tracks must
+        // follow the state machine's active clip rather than a stale controller.
+        std::shared_ptr<const Animation::AnimationClip> activeClip;
+        if (state.StateMachine)
+        {
+            const Animation::AnimationState* activeState = state.StateMachine->GetState(
+                state.StateMachine->GetCurrentStateId());
+            activeClip = activeState ? activeState->Clip : nullptr;
+        }
+        else if (state.Controller)
+        {
+            activeClip = state.Controller->GetClip(state.Controller->GetActiveClipIndex());
+        }
         if (!activeClip) continue;
         for (const auto& track : activeClip->Tracks)
         {

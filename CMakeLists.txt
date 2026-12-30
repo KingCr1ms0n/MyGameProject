@@ -898,6 +898,7 @@ target_link_libraries(AetherDemo001UI
 # Demo001 (Countryside Manor): standalone runnable game executable (M5).
 add_executable(AetherDemo001
     Demo001/Source/Main/main.cpp
+    Demo001/Source/Game/CharacterAnimationRig.cpp
     Demo001/Source/Game/Demo001Config.cpp
     Demo001/Source/Game/DayNightController.cpp
 )
@@ -986,7 +987,9 @@ if(AETHER_BUILD_TESTS)
         Tests/UnitTests/Stage12VirtualTextureTests.cpp
         Tests/UnitTests/Stage12BakingTests.cpp
         Tests/UnitTests/Stage12PerformanceBudgetTests.cpp
+        Demo001/Source/Game/CharacterAnimationRig.cpp
         Demo001/Source/Game/Demo001Config.cpp
+        Demo001/Tests/Demo001AnimationTests.cpp
         Demo001/Tests/Demo001CharacterTests.cpp
         Demo001/Tests/Demo001InventoryTests.cpp
         Demo001/Tests/Demo001StatsTests.cpp
