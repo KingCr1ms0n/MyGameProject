@@ -55,14 +55,19 @@ SamplerComparisonState g_ShadowComparisonSampler : register(s1);
 static const float PI = 3.14159265359f;
 static const float RAYLEIGH_H = 8.0f;   // km
 static const float MIE_H = 1.2f;        // km
-static const float3 BETA_R = float3(0.0058f, 0.0135f, 0.0331f); // 1/km
+// Rayleigh coefficients follow the visible-spectrum 1/lambda^4 ratios while
+// keeping blue as the reference channel so daytime sky stays natural blue
+// rather than a desaturated slate grey.
+static const float3 BETA_R = float3(0.0058f, 0.0120f, 0.0331f); // 1/km
 static const float BETA_M = 0.021f;     // 1/km
 
 // Chapman-style air mass for a viewing/elevation sine mu in [0, 1].
+// The horizon term is bounded so low-elevation rays do not diverge to a
+// washed-out white band at midday.
 float AirMass(float mu)
 {
     const float m = saturate(mu);
-    return 1.0f / (m + 0.15f * exp(-11.0f * m) + 0.002f);
+    return 1.0f / (m + 0.35f * exp(-11.0f * m) + 0.002f);
 }
 
 float HenyeyGreenstein(float cosTheta, float g)
@@ -96,13 +101,13 @@ float3 ComputeSkyRadiance(float3 dir, float3 sunDir, float3 extinctionR,
         max(extinctionR.b + extinctionM, 1e-4f);
 
     float3 sky = sunColor * sunIntensity * scatterColor * transSun *
-                 scatterWeight * 1.35f * PI * skyScale;
+                 scatterWeight * 3.0f * PI * skyScale;
     // Warm, broad Mie horizon glow on the sun-facing side plus a deeper zenith.
     const float horizon = pow(1.0f - muView, 4.0f);
     const float sunSide = pow(saturate(cosTheta * 0.5f + 0.5f), 2.0f);
     sky += sunColor * transSun * horizon * sunSide *
            sunIntensity * 0.075f * skyScale;
-    sky *= lerp(1.0f, 0.78f, muView);
+    sky *= lerp(1.05f, 0.68f, muView);
 
     // Ground-facing rays pick up a subtle warm horizon glow instead of going black.
     const float belowHorizon = saturate(-dir.y * 4.0f);

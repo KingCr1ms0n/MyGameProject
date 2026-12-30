@@ -2429,9 +2429,94 @@ def validate_gltf(path: Path, gltf: dict) -> None:
     assert path.stat().st_size > 1024
 
 
+def lab_sphere_atlas(x: int, y: int, size: int):
+    """Neutral checker + subtle latitude gradient for sRGB/Gamma calibration."""
+    u, v = x / size, y / size
+    tile = ((int(u * 8) + int(v * 8)) % 2) == 0
+    shade = 0.74 + 0.16 * (1.0 - v)
+    base = (0.86, 0.80, 0.70) if tile else (0.32, 0.36, 0.42)
+    return (base[0] * shade, base[1] * shade, base[2] * shade, 1.0)
+
+
+def lab_stone_wall_atlas(x: int, y: int, size: int):
+    """Procedural coursed stone wall with visible mortar lines."""
+    u, v = x / size, y / size
+    row = int(v * 8)
+    offset = 0.5 if row % 2 else 0.0
+    col = int((u + offset) * 4)
+    local_u = (u + offset) * 4 - col
+    local_v = v * 8 - row
+    mortar = local_u < 0.045 or local_u > 0.955 or local_v < 0.05 or local_v > 0.95
+    if mortar:
+        return (0.30, 0.29, 0.27, 1.0)
+    h = ((row * 37 + col * 17) % 11) / 11.0
+    grain = 0.04 * math.sin(x * 0.7) * math.cos(y * 0.6)
+    tone = 0.52 + 0.18 * h + grain
+    return (tone * 1.02, tone * 0.98, tone * 0.90, 1.0)
+
+
+def build_lab_sphere(atlas: bytes) -> dict:
+    """Unit UV sphere with smooth analytic normals for PBR calibration."""
+    m = MeshBuilder()
+    rings, segs, radius = 24, 32, 1.0
+    for iy in range(rings + 1):
+        phi = math.pi * iy / rings
+        for ix in range(segs + 1):
+            theta = 2.0 * math.pi * ix / segs
+            nx = math.sin(phi) * math.cos(theta)
+            ny = math.cos(phi)
+            nz = math.sin(phi) * math.sin(theta)
+            m.vertex([radius * nx, radius * ny, radius * nz],
+                     [nx, ny, nz], [ix / segs, iy / rings])
+    for iy in range(rings):
+        for ix in range(segs):
+            a = iy * (segs + 1) + ix
+            b = a + 1
+            c = a + (segs + 1)
+            d = c + 1
+            m.indices.extend([a, b, c, b, d, c])
+    return build_gltf("PBRCalibrationSphere", m,
+                      pbr("LabSphere", [1, 1, 1, 1], 0.0, 0.5), atlas)
+
+
+def build_lab_stone_wall(atlas: bytes) -> dict:
+    """4m x 2.5m x 0.4m coursed stone wall calibration panel."""
+    m = MeshBuilder()
+    m.add_box([0.0, 1.25, 0.0], [4.0, 2.5, 0.4])
+    return build_gltf("LabStoneWall", m,
+                      pbr("LabStoneWall", [1, 1, 1, 1], 0.0, 0.85), atlas)
+
+
+def lab_ground_atlas(x: int, y: int, size: int):
+    u, v = x / size, y / size
+    n = 0.5 + 0.5 * math.sin(x * 0.19) * math.cos(y * 0.17)
+    return (0.26 + 0.05 * n, 0.38 + 0.07 * n, 0.22 + 0.04 * n, 1.0)
+
+
+def build_lab_ground(atlas: bytes) -> dict:
+    m = MeshBuilder()
+    m.add_box([0.0, -0.1, 0.0], [80.0, 0.2, 80.0])
+    return build_gltf("LabGroundPlane", m,
+                      pbr("LabGround", [1, 1, 1, 1], 0.0, 0.95), atlas)
+
+
 def main() -> None:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     TEXTURES_DIR.mkdir(parents=True, exist_ok=True)
+    if "--only-lab" in sys.argv:
+        sphere_atlas = png_bytes(make_pixels(lab_sphere_atlas, 256), 256, 256)
+        wall_atlas = png_bytes(make_pixels(lab_stone_wall_atlas, 256), 256, 256)
+        ground_atlas = png_bytes(make_pixels(lab_ground_atlas, 256), 256, 256)
+        for name, fn, gltf in (
+            ("PBRCalibrationSphere", lab_sphere_atlas, build_lab_sphere(sphere_atlas)),
+            ("LabStoneWall", lab_stone_wall_atlas, build_lab_stone_wall(wall_atlas)),
+            ("LabGroundPlane", lab_ground_atlas, build_lab_ground(ground_atlas)),
+        ):
+            path = MODELS_DIR / (name + ".gltf")
+            path.write_text(json.dumps(gltf, separators=(",", ":")), encoding="utf-8")
+            validate_gltf(path, gltf)
+            print(f"Rebuilt {path.relative_to(ROOT).as_posix()} ({path.stat().st_size} bytes)")
+        return
     if "--only-character" in sys.argv:
         fn, size = ATLASES["CharacterAtlas"]
         atlas = png_bytes(make_pixels(fn, size), size, size)

@@ -1,0 +1,1309 @@
+{
+  "name": "RenderQualityLab",
+  "version": 1,
+  "assets": [
+    {
+      "origin": "Source",
+      "path": "demo001/models/tree_oak.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          0.92,
+          0.98,
+          0.88,
+          1
+        ],
+        "baseColorTexture": "embedded://treeoak/0",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "tree_oakPBR",
+        "normalTexture": "",
+        "roughness": 0.88
+      },
+      "origin": "Runtime",
+      "path": "materials/tree_oak_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/tree_pine.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          0.78,
+          0.96,
+          0.82,
+          1
+        ],
+        "baseColorTexture": "embedded://treepine/0",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "tree_pinePBR",
+        "normalTexture": "",
+        "roughness": 0.9
+      },
+      "origin": "Runtime",
+      "path": "materials/tree_pine_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/shrub_round.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          0.86,
+          0.98,
+          0.82,
+          1
+        ],
+        "baseColorTexture": "embedded://shrubround/0",
+        "doubleSided": true,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0,
+        "metallicRoughnessTexture": "",
+        "name": "shrub_roundPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/shrub_round_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/grasstuft.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/woodenbarrel.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://woodenbarrel/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "woodenbarrelPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/woodenbarrel_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/firewoodstack.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://firewoodstack/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "firewoodstackPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/firewoodstack_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_ground.json",
+      "type": "Material",
+      "material": {
+        "name": "LabGround",
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 0.95,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://labgroundplane/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_stonewall.json",
+      "type": "Material",
+      "material": {
+        "name": "LabStoneWall",
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 0.85,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://labstonewall/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_grass.json",
+      "type": "Material",
+      "material": {
+        "name": "LabGrass",
+        "baseColor": [
+          0.92,
+          0.98,
+          0.88,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 0.88,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": true,
+        "baseColorTexture": "embedded://grasstuft/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_sphere_0.json",
+      "type": "Material",
+      "material": {
+        "name": "LabSphere_Dielectric",
+        "baseColor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.9,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://pbrcalibrationsphere/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_sphere_1.json",
+      "type": "Material",
+      "material": {
+        "name": "LabSphere_Smooth",
+        "baseColor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.15,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://pbrcalibrationsphere/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_sphere_2.json",
+      "type": "Material",
+      "material": {
+        "name": "LabSphere_Metal",
+        "baseColor": [
+          0.92,
+          0.82,
+          0.62,
+          1.0
+        ],
+        "metallic": 1.0,
+        "roughness": 0.25,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://pbrcalibrationsphere/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_sphere_3.json",
+      "type": "Material",
+      "material": {
+        "name": "LabSphere_RoughMetal",
+        "baseColor": [
+          0.72,
+          0.76,
+          0.82,
+          1.0
+        ],
+        "metallic": 1.0,
+        "roughness": 0.65,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://pbrcalibrationsphere/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Runtime",
+      "path": "materials/lab_sphere_4.json",
+      "type": "Material",
+      "material": {
+        "name": "LabSphere_Tinted",
+        "baseColor": [
+          0.78,
+          0.36,
+          0.24,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.45,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "doubleSided": false,
+        "baseColorTexture": "embedded://pbrcalibrationsphere/0",
+        "normalTexture": "",
+        "metallicRoughnessTexture": ""
+      }
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/labgroundplane.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_ground.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/labstonewall.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_stonewall.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_sphere_0.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_sphere_1.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_sphere_2.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_sphere_3.json"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+      "type": "Mesh",
+      "material": "materials/lab_sphere_4.json"
+    }
+  ],
+  "entities": [
+    {
+      "generation": 1,
+      "slotIndex": 0,
+      "name": "RenderQualityLabRoot",
+      "transform": {
+        "parent": -1,
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "light": {
+        "castShadow": true,
+        "color": [
+          2,
+          1.75,
+          1.39999998
+        ],
+        "innerConeAngle": 0.436332315,
+        "intensity": 1,
+        "outerConeAngle": 0.69813168,
+        "range": 25,
+        "type": "Directional"
+      },
+      "name": "SunLight",
+      "slotIndex": 1,
+      "transform": {
+        "parent": 0,
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.725372016,
+          -0.73181802,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 2,
+      "name": "LabGround",
+      "transform": {
+        "parent": 0,
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/labgroundplane.gltf#0.0",
+        "material": "materials/lab_ground.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 3,
+      "name": "LabSphere_Dielectric",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -8.0,
+          1.05,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+        "material": "materials/lab_sphere_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 4,
+      "name": "LabSphere_Smooth",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -4.0,
+          1.05,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+        "material": "materials/lab_sphere_1.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 5,
+      "name": "LabSphere_Metal",
+      "transform": {
+        "parent": 0,
+        "position": [
+          0.0,
+          1.05,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+        "material": "materials/lab_sphere_2.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 6,
+      "name": "LabSphere_RoughMetal",
+      "transform": {
+        "parent": 0,
+        "position": [
+          4.0,
+          1.05,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+        "material": "materials/lab_sphere_3.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 7,
+      "name": "LabSphere_Tinted",
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.0,
+          1.05,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.05,
+          1.05,
+          1.05
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/pbrcalibrationsphere.gltf#0.0",
+        "material": "materials/lab_sphere_4.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 8,
+      "name": "LabStoneWall",
+      "transform": {
+        "parent": 0,
+        "position": [
+          0,
+          0,
+          -7.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/labstonewall.gltf#0.0",
+        "material": "materials/lab_stonewall.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 9,
+      "name": "LabWoodBarrel",
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.0,
+          0,
+          -5.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/woodenbarrel.gltf#0.0",
+        "material": "materials/woodenbarrel_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 10,
+      "name": "LabFirewood",
+      "transform": {
+        "parent": 0,
+        "position": [
+          9.8,
+          0,
+          -5.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/firewoodstack.gltf#0.0",
+        "material": "materials/firewoodstack_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 11,
+      "name": "LabGrass_0",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -6,
+          0,
+          2.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 12,
+      "name": "LabGrass_1",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -3,
+          0,
+          3.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 13,
+      "name": "LabGrass_2",
+      "transform": {
+        "parent": 0,
+        "position": [
+          0,
+          0,
+          2.2
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 14,
+      "name": "LabGrass_3",
+      "transform": {
+        "parent": 0,
+        "position": [
+          3,
+          0,
+          3.1
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 15,
+      "name": "LabGrass_4",
+      "transform": {
+        "parent": 0,
+        "position": [
+          6,
+          0,
+          2.6
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 16,
+      "name": "LabGrass_5",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -7,
+          0,
+          5.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 17,
+      "name": "LabGrass_6",
+      "transform": {
+        "parent": 0,
+        "position": [
+          7,
+          0,
+          5.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 18,
+      "name": "LabGrass_7",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -2,
+          0,
+          5.5
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 19,
+      "name": "LabGrass_8",
+      "transform": {
+        "parent": 0,
+        "position": [
+          2,
+          0,
+          5.2
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 20,
+      "name": "LabGrass_9",
+      "transform": {
+        "parent": 0,
+        "position": [
+          0,
+          0,
+          6.4
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/grasstuft.gltf#0.0",
+        "material": "materials/lab_grass.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 21,
+      "name": "LabTreeOak_L",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -13.0,
+          0,
+          -9.0
+        ],
+        "rotation": [
+          0.0,
+          0.3,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/tree_oak.gltf#0.0",
+        "material": "materials/tree_oak_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 22,
+      "name": "LabTreeOak_R",
+      "transform": {
+        "parent": 0,
+        "position": [
+          13.0,
+          0,
+          -9.0
+        ],
+        "rotation": [
+          0.0,
+          1.7,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/tree_oak.gltf#0.0",
+        "material": "materials/tree_oak_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 23,
+      "name": "LabTreePine_L",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -17.0,
+          0,
+          -12.0
+        ],
+        "rotation": [
+          0.0,
+          0.8,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/tree_pine.gltf#0.0",
+        "material": "materials/tree_pine_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 24,
+      "name": "LabTreePine_R",
+      "transform": {
+        "parent": 0,
+        "position": [
+          17.0,
+          0,
+          -12.0
+        ],
+        "rotation": [
+          0.0,
+          2.2,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/tree_pine.gltf#0.0",
+        "material": "materials/tree_pine_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 25,
+      "name": "LabShrub_L",
+      "transform": {
+        "parent": 0,
+        "position": [
+          -10.0,
+          0,
+          -3.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/shrub_round.gltf#0.0",
+        "material": "materials/shrub_round_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "generation": 1,
+      "slotIndex": 26,
+      "name": "LabShrub_R",
+      "transform": {
+        "parent": 0,
+        "position": [
+          10.0,
+          0,
+          -3.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      },
+      "meshRenderer": {
+        "mesh": "demo001/models/shrub_round.gltf#0.0",
+        "material": "materials/shrub_round_0.json",
+        "submeshIndex": -1,
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    }
+  ],
+  "environment": {
+    "ambientColor": [
+      0.42,
+      0.52,
+      0.66
+    ],
+    "exposure": 1.0,
+    "fogColor": [
+      0.72,
+      0.78,
+      0.82
+    ],
+    "fogDensity": 0.0,
+    "skyIntensity": 1.0,
+    "splatLayers": [],
+    "sunColor": [
+      2.0,
+      1.75,
+      1.4
+    ],
+    "sunDirection": [
+      0.5,
+      0.6634,
+      -0.5567
+    ],
+    "sunHour": 14,
+    "waterLevel": -100.0,
+    "worldSize": 80
+  },
+  "roadConfig": {
+    "applyEarthworksToSurface": true,
+    "blendWidth": 2,
+    "cellSize": 64,
+    "conformOffset": 0.04,
+    "crownHeight": 0.08,
+    "maxCullDistance": 256,
+    "maxGrade": 0.22,
+    "smoothingRadius": 5,
+    "stationSpacing": 2,
+    "textureTileMeters": 4
+  },
+  "roads": [],
+  "waters": []
+}

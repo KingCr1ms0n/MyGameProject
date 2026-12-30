@@ -226,6 +226,8 @@ struct LaunchOptions
     Game::GameProject Project;
     bool HasProject = false;
     bool HasSpawnOverride = false;
+    bool HasFixedCamera = false;
+    float FixedCamera[5]{}; // px, py, pz, yaw(rad), pitch(rad)
     std::filesystem::path ProjectFile;
     std::filesystem::path ContentOverride;
     std::filesystem::path ShaderOverride;
@@ -352,6 +354,39 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& options, std::stri
         {
             options.HasSpawnOverride = true;
         }
+        else if (arg.starts_with("--fixedCamera="))
+        {
+            // RenderQualityLab: px,py,pz,yaw,pitch (yaw/pitch in radians).
+            const std::string values(arg.substr(14));
+            float parsed[5]{};
+            std::size_t start = 0;
+            bool ok = true;
+            for (uint32_t k = 0; k < 5 && ok; ++k)
+            {
+                const std::size_t comma = values.find(',', start);
+                const std::string token = values.substr(
+                    start, comma == std::string::npos ? std::string::npos : comma - start);
+                try
+                {
+                    parsed[k] = std::stof(token);
+                }
+                catch (...)
+                {
+                    ok = false;
+                }
+                if (comma == std::string::npos)
+                {
+                    if (k != 4) ok = false;
+                    break;
+                }
+                start = comma + 1;
+            }
+            if (ok)
+            {
+                options.HasFixedCamera = true;
+                std::memcpy(options.FixedCamera, parsed, sizeof(parsed));
+            }
+        }
     }
 
     if (options.ProjectFile.empty())
@@ -371,6 +406,17 @@ bool ParseLaunchOptions(int argc, char** argv, LaunchOptions& options, std::stri
         }
         options.HasProject = true;
         options.Project.Settings.ApplyCommandLineOverrides(options.CommandLine);
+        // An explicit --scene= takes precedence; otherwise honor the project's
+        // declared scene (e.g. RenderQualityLab.json) before the Demo001 default.
+        if (options.Config.ScenePath == kContractDefaultScene)
+        {
+            const auto projectScene = options.Project.ResolveSceneFile();
+            if (std::filesystem::is_regular_file(projectScene))
+            {
+                options.Config.ScenePath =
+                    std::filesystem::absolute(projectScene).lexically_normal().generic_string();
+            }
+        }
         AETHER_LOG_INFO("Demo001", "Loaded game project '", options.Project.Name,
             "' (v", options.Project.Version, ") from ",
             options.ProjectFile.generic_string());
@@ -634,6 +680,7 @@ protected:
         m_character.SetCameraDistance(characterConfig.CameraDistance);
         m_character.SetLook(m_config.SpawnYaw, -0.14f);
         m_character.Update(0.0f, Gameplay::CharacterInput{}, m_camera);
+        ApplyFixedCamera();
         SyncPlayerTransform();
 
         InitializeCharacterAnimationRig();
@@ -828,6 +875,7 @@ protected:
             }
             UpdateStage8Systems(deltaTime);
         }
+        ApplyFixedCamera();
         SyncPlayerTransform();
         UpdateCharacterAnimationBridge(deltaTime);
 
@@ -1249,6 +1297,18 @@ private:
         }
         SaveCurrentProgress();
         AETHER_LOG_INFO("Demo001", "M8-04 new game: fresh save, vitals, inventory and world state");
+    }
+
+    void ApplyFixedCamera()
+    {
+        if (!m_options.HasFixedCamera) return;
+        m_camera.Position = {
+            m_options.FixedCamera[0],
+            m_options.FixedCamera[1],
+            m_options.FixedCamera[2]
+        };
+        m_camera.Yaw = m_options.FixedCamera[3];
+        m_camera.Pitch = m_options.FixedCamera[4];
     }
 
     void SyncPlayerTransform()

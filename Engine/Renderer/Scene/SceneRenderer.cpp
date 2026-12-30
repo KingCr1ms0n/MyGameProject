@@ -326,7 +326,10 @@ std::shared_ptr<Resource::ImportedTextureData> SceneRenderer::ResolveEmbeddedTex
 const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id, bool srgb)
 {
     if (!id.IsValid() || !m_device || !m_queue || !m_fence || !m_assets) return nullptr;
-    const auto it = m_textures.find(id);
+    // sRGB and linear views of the same asset require different GPU formats
+    // (R8G8B8A8_UNORM_SRGB vs R8G8B8A8_UNORM), so the cache key includes srgb.
+    const uint64_t cacheKey = (id.GetHash() << 1) | (srgb ? 1ull : 0ull);
+    const auto it = m_textures.find(cacheKey);
     if (it != m_textures.end())
     {
         return it->second->IsInitialized() ? it->second.get() : nullptr;
@@ -355,7 +358,7 @@ const Texture2D* SceneRenderer::ResolveTexture(Resource::AssetId id, bool srgb)
         return nullptr;
     }
     const Texture2D* result = texture.get();
-    m_textures.emplace(id, std::move(texture));
+    m_textures.emplace(cacheKey, std::move(texture));
     return result;
 }
 

@@ -108,7 +108,9 @@ private:
 
     std::unordered_map<Resource::AssetId, std::unique_ptr<Mesh>> m_importedMeshes;
     std::unordered_map<Resource::AssetId, std::unique_ptr<PBRMaterial>> m_materials;
-    std::unordered_map<Resource::AssetId, std::unique_ptr<Texture2D>> m_textures;
+    // Keyed by (AssetId::GetHash(), srgb) so a BaseColor sRGB view and a
+    // Normal/data linear view of the same asset never alias each other.
+    std::unordered_map<uint64_t, std::unique_ptr<Texture2D>> m_textures;
     std::unordered_set<Resource::AssetId> m_failedMeshes;
 };
 
