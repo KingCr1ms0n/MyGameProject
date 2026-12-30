@@ -1,7 +1,9 @@
 #include "Gameplay/Inventory/InventorySystem.h"
 
 #include <algorithm>
+#include <string>
 
+#include "Core/Math/MathUtils.h"
 #include "Scene/Component/CharacterStatsComponent.h"
 #include "Scene/Component/InteractionComponent.h"
 #include "Scene/Component/TransformComponent.h"
@@ -317,6 +319,63 @@ bool InventorySystem::DropItem(Scene::World& world, Scene::EntityId owner,
     interaction.Consumed = false;
     interaction.DoorOpen = false;
 
+    return true;
+}
+
+namespace
+{
+
+float ConsumableHungerRestore(std::string_view itemId) noexcept
+{
+    if (itemId == "apple") return 18.0f;
+    if (itemId == "bread") return 32.0f;
+    if (itemId == "berry") return 12.0f;
+    return 0.0f;
+}
+
+} // namespace
+
+bool InventorySystem::UseConsumable(Scene::World& world, Scene::EntityId owner,
+                                    uint32_t slotIndex, std::string* feedback)
+{
+    auto* inventory = world.GetComponent<Scene::InventoryComponent>(owner);
+    auto* stats = world.GetComponent<Scene::CharacterStatsComponent>(owner);
+    if (!world.IsAlive(owner) || inventory == nullptr || !inventory->Enabled ||
+        stats == nullptr || slotIndex >= Scene::InventoryComponent::kSlotCount)
+    {
+        return false;
+    }
+    auto& slot = inventory->Slots[slotIndex];
+    if (slot.Count == 0)
+    {
+        return false;
+    }
+    const InventoryItemDef* def = FindDef(slot.Id);
+    if (def == nullptr || def->Category != "Food")
+    {
+        if (feedback) *feedback = "\u8be5\u7269\u54c1\u4e0d\u53ef\u4f7f\u7528";
+        return false;
+    }
+    const float restore = ConsumableHungerRestore(def->Id);
+    if (restore <= 0.0f || stats->Hunger >= stats->MaxHunger)
+    {
+        if (feedback) *feedback = "\u9965\u997f\u5ea6\u5df2\u6ee1";
+        return false;
+    }
+
+    --slot.Count;
+    if (slot.Count == 0)
+    {
+        ClearSlot(slot);
+    }
+    WriteCarryWeight(world, owner, *inventory);
+    const float applied = Math::Clamp(restore, 0.0f, stats->MaxHunger - stats->Hunger);
+    stats->Hunger = Math::Clamp(stats->Hunger + applied, 0.0f, stats->MaxHunger);
+    if (feedback)
+    {
+        *feedback = "\u98df\u7528 " + def->Name + "\uff0c\u9965\u997f\u5ea6 +" +
+            std::to_string(static_cast<int>(applied));
+    }
     return true;
 }
 

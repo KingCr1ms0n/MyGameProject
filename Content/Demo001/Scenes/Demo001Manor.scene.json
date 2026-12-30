@@ -608,6 +608,36 @@
           1,
           1
         ],
+        "baseColorTexture": "embedded://manordoor/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "manordoorPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/manordoor_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/manordoor.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
         "baseColorTexture": "embedded://manorfence/0",
         "doubleSided": false,
         "emissive": [
@@ -1540,6 +1570,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1604,6 +1645,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1636,6 +1688,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1764,6 +1827,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1828,6 +1902,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1892,6 +1977,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -1988,6 +2084,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 20,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "apple",
+        "prompt": "E: 采摘苹果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/tree_oak_0.json",
@@ -2052,6 +2159,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2084,6 +2202,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2116,6 +2245,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2148,6 +2288,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2180,6 +2331,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2212,6 +2374,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2244,6 +2417,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2276,6 +2460,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2308,6 +2503,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2340,6 +2546,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2372,6 +2589,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2404,6 +2632,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "berry",
+        "prompt": "E: 采摘浆果"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/shrub_round_0.json",
@@ -2436,6 +2675,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2468,6 +2718,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2500,6 +2761,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2532,6 +2804,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2564,6 +2847,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2596,6 +2890,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2628,6 +2933,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2660,6 +2976,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2692,6 +3019,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2724,6 +3062,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2756,6 +3105,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2788,6 +3148,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2820,6 +3191,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2852,6 +3234,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2884,6 +3277,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2916,6 +3320,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2948,6 +3363,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -2980,6 +3406,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3012,6 +3449,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3044,6 +3492,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3076,6 +3535,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3108,6 +3578,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3140,6 +3621,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3172,6 +3664,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 12,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 2.79999995,
+        "payload": "herb",
+        "prompt": "E: 采摘药草"
+      },
       "meshRenderer": {
         "castShadow": false,
         "material": "materials/flower_cluster_0.json",
@@ -3204,6 +3707,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "InspectDiningTable",
+        "maxDistance": 4,
+        "payload": "",
+        "prompt": "E: 查看餐桌"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/diningtable_0.json",
@@ -3569,6 +4083,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "InspectDiningTable",
+        "maxDistance": 4,
+        "payload": "",
+        "prompt": "E: 查看庭院餐桌"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/diningset_0.json",
@@ -3994,6 +4519,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "InspectDiningTable",
+        "maxDistance": 3.79999995,
+        "payload": "",
+        "prompt": "E: 查看石井"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/stonewell_0.json",
@@ -4067,6 +4603,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 15,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3.20000005,
+        "payload": "wood",
+        "prompt": "E: 取用木柴"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/firewoodstack_0.json",
@@ -4286,6 +4833,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 18,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3,
+        "payload": "stone",
+        "prompt": "E: 拾取石块"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/stoneplanter_0.json",
@@ -4359,6 +4917,17 @@
     },
     {
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 18,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "Harvest",
+        "maxDistance": 3,
+        "payload": "stone",
+        "prompt": "E: 拾取石块"
+      },
       "meshRenderer": {
         "castShadow": true,
         "material": "materials/stoneplanter_0.json",
@@ -5527,6 +6096,17 @@
         "volume": 0.360000014
       },
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "DrinkWater",
+        "maxDistance": 4,
+        "payload": "",
+        "prompt": "E: 溪边饮水"
+      },
       "name": "CreekWater",
       "slotIndex": 135,
       "transform": {
@@ -5575,6 +6155,17 @@
         "volume": 0.319999993
       },
       "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "DrinkWater",
+        "maxDistance": 4,
+        "payload": "",
+        "prompt": "E: 溪边饮水"
+      },
       "name": "CreekWaterEast",
       "slotIndex": 136,
       "transform": {
@@ -5583,6 +6174,49 @@
           24,
           -0.649999976,
           45.2983932
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "interaction": {
+        "consumed": false,
+        "cooldownDuration": 0,
+        "cooldownSeconds": 0,
+        "doorOpen": false,
+        "enabled": true,
+        "kind": "ToggleDoor",
+        "maxDistance": 3.79999995,
+        "payload": "ManorFrontDoor",
+        "prompt": "E: 开关庄园正门"
+      },
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manordoor_0.json",
+        "mesh": "demo001/models/manordoor.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFrontDoor",
+      "slotIndex": 137,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -0.800000012,
+          0.761335373,
+          -8.18000031
         ],
         "rotation": [
           0,

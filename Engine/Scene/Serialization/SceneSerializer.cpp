@@ -419,6 +419,8 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             case InteractionKind::PickupItem:        kind = "PickupItem"; break;
             case InteractionKind::ToggleDoor:        kind = "ToggleDoor"; break;
             case InteractionKind::InspectDiningTable: kind = "InspectDiningTable"; break;
+            case InteractionKind::Harvest:            kind = "Harvest"; break;
+            case InteractionKind::DrinkWater:         kind = "DrinkWater"; break;
             case InteractionKind::Custom:            kind = "Custom"; break;
             default: break;
             }
@@ -429,6 +431,8 @@ bool SceneSerializer::SaveToString(const World& world, const Resource::AssetMana
             i["enabled"] = Json(interaction->Enabled);
             i["consumed"] = Json(interaction->Consumed);
             i["doorOpen"] = Json(interaction->DoorOpen);
+            i["cooldownSeconds"] = Json(static_cast<double>(interaction->CooldownSeconds));
+            i["cooldownDuration"] = Json(static_cast<double>(interaction->CooldownDuration));
             entry["interaction"] = std::move(i);
         }
         if (const auto* time = world.GetComponent<GameTimeComponent>(id))
@@ -775,7 +779,9 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
             interaction.Kind = kind == "PickupItem" ? InteractionKind::PickupItem
                 : (kind == "ToggleDoor" ? InteractionKind::ToggleDoor
                 : (kind == "InspectDiningTable" ? InteractionKind::InspectDiningTable
-                : (kind == "Custom" ? InteractionKind::Custom : InteractionKind::None)));
+                : (kind == "Harvest" ? InteractionKind::Harvest
+                : (kind == "DrinkWater" ? InteractionKind::DrinkWater
+                : (kind == "Custom" ? InteractionKind::Custom : InteractionKind::None)))));
             interaction.MaxDistance = node->Find("maxDistance")
                 ? node->Find("maxDistance")->AsFloat() : interaction.MaxDistance;
             interaction.Prompt = node->Find("prompt") ? node->Find("prompt")->AsString() : "";
@@ -783,6 +789,10 @@ bool SceneSerializer::LoadFromString(World& world, Resource::AssetManager* asset
             interaction.Enabled = node->Find("enabled") ? node->Find("enabled")->AsBool() : interaction.Enabled;
             interaction.Consumed = node->Find("consumed") ? node->Find("consumed")->AsBool() : interaction.Consumed;
             interaction.DoorOpen = node->Find("doorOpen") ? node->Find("doorOpen")->AsBool() : interaction.DoorOpen;
+            interaction.CooldownSeconds = node->Find("cooldownSeconds")
+                ? node->Find("cooldownSeconds")->AsFloat() : interaction.CooldownSeconds;
+            interaction.CooldownDuration = node->Find("cooldownDuration")
+                ? node->Find("cooldownDuration")->AsFloat() : interaction.CooldownDuration;
         }
         if (const Json* node = item.Find("gameTime"))
         {

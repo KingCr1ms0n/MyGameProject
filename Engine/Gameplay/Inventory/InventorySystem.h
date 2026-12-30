@@ -50,6 +50,11 @@ public:
     bool DropItem(Scene::World& world, Scene::EntityId owner, uint32_t slotIndex,
                   const Math::Vector3& worldPosition);
 
+    // M8-03: consumes one Food item in slotIndex and restores hunger via
+    // CharacterStatsComponent (the authoritative stats component).
+    bool UseConsumable(Scene::World& world, Scene::EntityId owner, uint32_t slotIndex,
+                       std::string* feedback = nullptr);
+
     float ComputeCarryWeight(const Scene::InventoryComponent& inventory) const;
     float SyncCarryWeight(Scene::World& world, Scene::EntityId owner) const;
     const InventoryItemDef* FindDef(std::string_view itemId) const;

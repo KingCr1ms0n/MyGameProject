@@ -160,6 +160,20 @@ bool UiDataBinding::DropSlot(uint32_t slotIndex, const Math::Vector3& worldPosit
     return true;
 }
 
+bool UiDataBinding::UseSlot(uint32_t slotIndex)
+{
+    if (!m_world || !m_player.IsValid() || !m_inventory)
+    {
+        m_notification = "无法使用：背包系统未绑定";
+        return false;
+    }
+    std::string feedback;
+    const bool ok = m_inventory->UseConsumable(
+        *m_world, m_player, slotIndex, &feedback);
+    m_notification = feedback.empty() ? "无法使用该物品" : std::move(feedback);
+    return ok;
+}
+
 Math::Vector3 UiDataBinding::GetDropPosition() const noexcept
 {
     const auto* transform = (m_world && m_player.IsValid())

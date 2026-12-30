@@ -82,6 +82,7 @@
 | `Demo001/Models/TablewareSet.gltf` | 本地程序化生成（`build_tableware_set`，M7-05 补全） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 | `Demo001/Textures/GardenAtlas`（内嵌于 FlowerPot / GardenBed 的 baseColorTexture） | 本地程序化生成（`tex_garden_atlas`，M7-05 补全） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 | `Demo001/Textures/FeastAtlas`（内嵌于 TablewareSet 的 baseColorTexture） | 本地程序化生成（`tex_feast_atlas`，M7-05 补全） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/ManorDoor.gltf` | 本地程序化生成（`build_manor_door`，M8-03 可开关正门，铰链位于局部 x=0） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 
 > CJK 字体由 Agent 06 按其文件所有权单独登记；若仅运行时读取系统字体且不随包分发，须注明系统字体许可限制。
 

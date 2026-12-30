@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "Core/Math/Vector3.h"
 #include "Scene/Component/CharacterStatsComponent.h"
@@ -20,6 +21,14 @@ namespace Aether::Gameplay
 // Demo001 contract section 2.5: JSON-persisted gameplay snapshot.
 // GameTimeComponent is the authoritative clock; loading a save never reads
 // Windows local time (GameplayContracts.md section 2.5).
+struct InteractionState
+{
+    std::string EntityName;
+    bool  Consumed = false;
+    bool  DoorOpen = false;
+    float CooldownSeconds = 0.0f;
+};
+
 struct SaveGameData
 {
     float Version = 1.0f;
@@ -28,6 +37,8 @@ struct SaveGameData
     Scene::InventoryComponent Inventory;
     Math::Vector3 PlayerFeetPosition;
     bool HasPlayer = false;
+    // M8-03: persisted door / harvest / pickup interaction state.
+    std::vector<InteractionState> Interactions;
 };
 
 class SaveGameSystem

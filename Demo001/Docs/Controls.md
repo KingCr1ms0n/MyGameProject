@@ -13,7 +13,7 @@
 | `Space` | 跳跃（`Jump`）；受重力、地面检测与地形高度场约束 | `Jump=Space`；`CharacterController` + `PhysicsWorld` |
 | 鼠标移动 | 控制相机偏航 / 俯仰（`CameraLookSpeed = 0.003`）。注入 `CharacterController` 后跟随角色；自由飞行模式下由 `Camera::ApplyInput` 直接控制 | `BuildCharacterInput`、`OnRender` |
 | 鼠标滚轮 | 调整第三人称镜头距离，`WheelStep = 0.45`，钳制在 `[1.2, 8.0]` m；场景初始值为 `4.2` m | `Demo001Config`、`CharacterController::SetCameraDistance`、`OnRender` |
-| `E` | 交互（`Interact=E`）：面对并靠近可交互目标时执行拾取物品、开关房门或查看餐桌提示 | `InteractionSystem::Execute`、`OnUpdate` |
+| `E` | 交互（`Interact=E`）：面对并靠近可交互目标时执行开关庄园正门、采集药草/浆果/苹果/木柴/石块、溪边饮水、查看餐桌/石井或拾取地面物品 | `InteractionSystem::Execute`、`OnUpdate` |
 | `Tab` 或 `I` | 打开 / 关闭背包与角色状态面板；打开时屏蔽鼠标视角与滚轮输入 | `OnUpdate`、`DemoUI::ToggleInventory` |
 | `Esc` | 打开 / 关闭暂停菜单；暂停时冻结游戏时间、物理、角色更新与交互，HUD 时间旁显示「(暂停)」，可点击「继续游戏」或再按 `Esc` 恢复 | `OnUpdate`、`DemoUI::TogglePause`、`GameTimeComponent::Paused` |
 | `V` | 切换第三人称角色控制 / 自由飞行模式（`ToggleCharacterMode`） | `OnUpdate`、`WasToggleCharacterModePressed` |
@@ -23,9 +23,9 @@
 
 ## 2. 交互与 UI
 
-- **交互提示**：靠近可交互实体（默认距离 2.5–4.0 m，并以相机中心射线优先命中）时，屏幕底部显示 `InteractionComponent::Prompt`（如「E: 查看庭院餐桌」「E: 采摘药草」「E: 采摘浆果」）。按 `E` 执行；门开关同步 `DoorOpen` 与旋转 ±90°；地面拾取成功后将物品写入 20 槽背包、置 `Consumed=true` 并移除地面实体；餐桌仅显示提示、不消耗。
+- **交互提示**：靠近可交互实体（默认距离 2.8–4.0 m，并以相机中心射线优先命中）时，屏幕底部显示 `InteractionComponent::Prompt`（如「E: 开关庄园正门」「E: 查看庭院餐桌」「E: 采摘药草」「E: 溪边饮水」）。按 `E` 执行；门开关同步 `DoorOpen` 与旋转 ±90°，采集成功后写入背包并进入 12–20 秒冷却（冷却结束自动刷新），溪边饮水恢复口渴度 +35，地面拾取成功后将物品写入 20 槽背包、置 `Consumed=true` 并移除地面实体；餐桌/石井仅显示提示、不消耗。交互成功触发上半身 `Interact` 动画并在底部显示操作反馈。
 - **HUD**：左上角显示生命值、体力、饥饿度、口渴度、移动速度、负重以及游戏时间（年-月-日 时:分:秒）；底部显示交互提示与操作反馈。
-- **背包（Tab / I）**：20 槽物品栏，逐槽显示编号、数量、名称、类别，点击物品可查看详情（描述、类别、数量、单件重量、`IconPath`）并点击「丢弃」生成地面拾取实体。当前版本槽位图标以**分类色块 + 类别字形**（食/具/钥/任等）呈现，不创建自定义 ImGui 纹理，以规避 OW-026 的用户纹理断言；`IconPath` 字段仍随物品完整保存。
+- **背包（Tab / I）**：20 槽物品栏，逐槽显示编号、数量、名称、类别，点击物品可查看详情（描述、类别、数量、单件重量、`IconPath`），食物类物品显示「使用」按钮（扣除 1 个并恢复饥饿度），另有「丢弃」生成地面拾取实体。当前版本槽位图标以**分类色块 + 类别字形**（食/具/钥/任等）呈现，不创建自定义 ImGui 纹理，以规避 OW-026 的用户纹理断言；`IconPath` 字段仍随物品完整保存。
 - **暂停菜单（Esc）**：显示「游戏已暂停」与「Esc 继续 | Tab / I 背包」，提供「继续游戏」按钮。
 
 ## 3. 存档行为
@@ -33,6 +33,7 @@
 - 默认每 **5 秒**自动保存一次，并在窗口关闭退出时保存（`Demo001/Source/Main/main.cpp` `kAutoSaveIntervalSeconds = 5.0f`）。
 - 存档文件位于 `<ContentRoot>/../Demo001/Saves/<save-slot>.json`，默认槽位 `default`，可用 `--save-slot=<name>` 指定。
 - **首次新建游戏**才读取 Windows 系统本地时间初始化游戏时间；**继续游戏**恢复存档中的时间与 Gameplay 数据，不会重置为系统时间。
+- M8-03 起存档（schema `1.1`，向后兼容旧 `1.0` 存档）额外保存门的开关状态、采集点剩余冷却与已拾取消耗状态。
 - 使用 `--no-save` 时既不读取也不写入任何存档槽位。
 
 ## 4. 命令行参数（QA / 独立运行）

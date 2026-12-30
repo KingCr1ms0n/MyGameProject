@@ -1728,6 +1728,21 @@ def build_manor_fence(atlas: bytes) -> dict:
     return build_gltf("ManorFence", m, detail_material(), atlas)
 
 
+def build_manor_door(atlas: bytes) -> dict:
+    """1.55 m oak manor front door hinged at local x=0, with forged iron straps."""
+    m = MeshBuilder()
+    for i in range(5):
+        px = 0.16 + i * 0.31
+        m.add_box([px, 1.27, 0.0], [0.30, 2.52, 0.09], DETAIL_WOOD)
+    for ry in (0.55, 1.95):
+        m.add_box([0.78, ry, 0.065], [1.50, 0.14, 0.045], DETAIL_WOOD)
+        m.add_box([0.22, ry, 0.04], [0.44, 0.075, 0.11], DETAIL_IRON)
+    m.add_box([0.10, 1.27, 0.0], [0.10, 2.52, 0.13], DETAIL_IRON)
+    m.add_box([1.32, 1.22, 0.075], [0.16, 0.16, 0.03], DETAIL_IRON)
+    m.add_tube([1.32, 1.22, 0.10], [1.32, 1.06, 0.10], 0.075, 0.075, 8, DETAIL_IRON)
+    return build_gltf("ManorDoor", m, detail_material(), atlas)
+
+
 def build_lantern_post(atlas: bytes) -> dict:
     """2.9 m wrought-iron estate lantern with warm amber glass panes."""
     m = MeshBuilder()
@@ -2428,6 +2443,14 @@ def main() -> None:
         print("Character.gltf clips:", [a["name"] for a in gltf["animations"]],
               "bones:", len(BONES))
         return
+    if "--only-door" in sys.argv:
+        atlas = png_bytes(make_pixels(*ATLASES["ManorDetailAtlas"]), 256, 256)
+        gltf = build_manor_door(atlas)
+        path = MODELS_DIR / "ManorDoor.gltf"
+        path.write_text(json.dumps(gltf, separators=(",", ":")), encoding="utf-8")
+        validate_gltf(path, gltf)
+        print(f"Rebuilt {path.relative_to(ROOT).as_posix()} ({path.stat().st_size} bytes)")
+        return
     produced: list[Path] = []
 
     for name, (fn, size) in STANDALONE_TEXTURES.items():
@@ -2481,6 +2504,7 @@ def main() -> None:
         "Character": build_character(atlases["CharacterAtlas"]),
         "Terrain_150m": build_terrain_150m(blob, terrain_png),
         "DirtRoad": build_dirt_road(blob, road_png),
+        "ManorDoor": build_manor_door(atlases["ManorDetailAtlas"]),
         "ManorFence": build_manor_fence(atlases["ManorDetailAtlas"]),
         "LanternPost": build_lantern_post(atlases["ManorDetailAtlas"]),
         "StoneWell": build_stone_well(atlases["ManorDetailAtlas"]),

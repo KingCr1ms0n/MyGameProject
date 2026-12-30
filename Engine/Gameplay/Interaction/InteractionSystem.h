@@ -41,10 +41,15 @@ public:
     void Update(Scene::World& world, const Renderer::Camera& camera,
                 const Physics::PhysicsWorld& physics, float maxRayDistance = 5.0f);
 
+    // M8-03: advances harvest cooldowns; call once per unpaused simulation frame.
+    void Tick(Scene::World& world, float deltaTime) noexcept;
+
     const InteractionCandidate* GetCurrentCandidate() const noexcept;
 
+    // feedback receives a short UI-only toast for the completed action when non-null.
     bool Execute(Scene::World& world, Scene::EntityId player,
-                 InventorySystem& inventory, Physics::PhysicsWorld& physics);
+                 InventorySystem& inventory, Physics::PhysicsWorld& physics,
+                 std::string* feedback = nullptr);
 
 private:
     void ClearCandidate() noexcept;

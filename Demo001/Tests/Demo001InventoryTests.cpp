@@ -378,4 +378,81 @@ TEST(Demo001InventoryTests, SerializerRoundTripInventoryStatsAndPickupNode)
     EXPECT_FLOAT_EQ(system.ComputeCarryWeight(*restoredInventory), 0.85f);
 }
 
+TEST(Demo001InventoryTests, UseConsumableRestoresHungerAndDecrementsSlot)
+{
+    InventorySystem system;
+    World world;
+    const auto owner = MakePlayer(world);
+    auto* inventory = world.GetComponent<InventoryComponent>(owner);
+    auto* stats = world.GetComponent<CharacterStatsComponent>(owner);
+    stats->Hunger = 40.0f;
+
+    ASSERT_TRUE(system.AddItem(world, owner, "apple", 2));
+    ASSERT_TRUE(system.AddItem(world, owner, "bread", 1));
+    ASSERT_TRUE(system.AddItem(world, owner, "herb", 1));
+    const float initialWeight = stats->CarryWeight;
+
+    std::string feedback;
+    EXPECT_FALSE(system.UseConsumable(world, owner, 99, &feedback));
+    EXPECT_FALSE(system.UseConsumable(world, owner, 2, &feedback)); // herb is Material
+    EXPECT_FALSE(feedback.empty());
+
+    const uint32_t appleSlot = inventory->Slots[0].Id == "apple" ? 0u : 1u;
+    EXPECT_TRUE(system.UseConsumable(world, owner, appleSlot, &feedback));
+    EXPECT_FALSE(feedback.empty());
+    EXPECT_EQ(inventory->Slots[appleSlot].Count, 1u);
+    EXPECT_NEAR(stats->Hunger, 58.0f, 1.0e-5f);
+    EXPECT_NEAR(stats->CarryWeight, initialWeight - 0.15f, 1.0e-5f);
+
+    const uint32_t breadSlot = inventory->Slots[0].Id == "bread" ? 0u : 1u;
+    EXPECT_TRUE(system.UseConsumable(world, owner, breadSlot, nullptr));
+    EXPECT_EQ(inventory->Slots[breadSlot].Count, 0u);
+    EXPECT_TRUE(inventory->Slots[breadSlot].Id.empty());
+    EXPECT_NEAR(stats->Hunger, 90.0f, 1.0e-5f);
+
+    EXPECT_TRUE(system.UseConsumable(world, owner, appleSlot, nullptr));
+    EXPECT_EQ(inventory->Slots[appleSlot].Count, 0u);
+    EXPECT_NEAR(stats->Hunger, 100.0f, 1.0e-5f);
+    EXPECT_FALSE(system.UseConsumable(world, owner, appleSlot, nullptr));
+}
+
+TEST(Demo001InventoryTests, SerializerRoundTripHarvestAndDrinkWaterNodes)
+{
+    World source;
+    const auto player = source.CreateEntity("Player");
+    const auto harvest = source.CreateEntity("HerbNode");
+    auto& h = source.AddComponent<InteractionComponent>(harvest.GetId());
+    h.Kind = InteractionKind::Harvest;
+    h.Payload = "herb";
+    h.Prompt = "E: \u91c7\u6458\u836f\u8349";
+    h.CooldownSeconds = 4.25f;
+    h.CooldownDuration = 12.0f;
+    h.MaxDistance = 2.8f;
+    const auto water = source.CreateEntity("CreekWater");
+    auto& w = source.AddComponent<InteractionComponent>(water.GetId());
+    w.Kind = InteractionKind::DrinkWater;
+    w.Prompt = "E: \u6eaa\u8fb9\u996e\u6c34";
+    w.MaxDistance = 4.0f;
+
+    std::string json, error;
+    ASSERT_TRUE(SceneSerializer::SaveToString(source, nullptr, "Demo001", json, error)) << error;
+    World restored;
+    ASSERT_TRUE(SceneSerializer::LoadFromString(restored, nullptr, json, error)) << error;
+
+    const auto* rh = restored.GetComponent<InteractionComponent>(
+        restored.FindEntityByName("HerbNode").GetId());
+    ASSERT_NE(rh, nullptr);
+    EXPECT_EQ(rh->Kind, InteractionKind::Harvest);
+    EXPECT_EQ(rh->Payload, "herb");
+    EXPECT_FLOAT_EQ(rh->CooldownSeconds, 4.25f);
+    EXPECT_FLOAT_EQ(rh->CooldownDuration, 12.0f);
+    EXPECT_FLOAT_EQ(rh->MaxDistance, 2.8f);
+
+    const auto* rw = restored.GetComponent<InteractionComponent>(
+        restored.FindEntityByName("CreekWater").GetId());
+    ASSERT_NE(rw, nullptr);
+    EXPECT_EQ(rw->Kind, InteractionKind::DrinkWater);
+    EXPECT_FLOAT_EQ(rw->MaxDistance, 4.0f);
+}
+
 } // namespace

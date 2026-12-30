@@ -157,10 +157,23 @@ void InventoryPanel::Draw(UiDataBinding& binding)
             slot.Name.c_str(), slot.Category.c_str(), slot.Count, slot.Weight);
         ImGui::TextWrapped("\u63cf\u8ff0: %s", slot.Description.c_str());
         ImGui::TextDisabled("IconPath: %s", slot.IconPath.empty() ? "(default)" : slot.IconPath.c_str());
+        if (slot.Category == "Food")
+        {
+            ImGui::SameLine();
+            if (ImGui::Button("\u4f7f\u7528"))
+            {
+                binding.UseSlot(static_cast<uint32_t>(m_selectedSlot));
+            }
+        }
     }
     else
     {
         ImGui::TextDisabled("\u70b9\u51fb\u7269\u54c1\u56fe\u6807\u67e5\u770b\u8be6\u7ec6\u63cf\u8ff0\u4e0e\u56fe\u6807\u8def\u5f84");
+    }
+    if (!binding.GetLastNotification().empty())
+    {
+        ImGui::Separator();
+        ImGui::TextWrapped("%s", binding.GetLastNotification().c_str());
     }
     ImGui::End();
 }

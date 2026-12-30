@@ -721,10 +721,15 @@ protected:
             if (const uint32_t interactKey = actions.KeyCode("Interact");
                 interactKey != 0 && GetInput().WasKeyPressed(interactKey))
             {
-                if (m_interactions.Execute(m_world, m_player, m_inventory, m_physics) &&
-                    m_animRig)
+                std::string feedback;
+                if (m_interactions.Execute(m_world, m_player, m_inventory, m_physics,
+                        &feedback) && m_animRig)
                 {
                     m_animRig->TriggerInteract();
+                }
+                if (!feedback.empty())
+                {
+                    m_ui.GetDataBinding().SetNotification(std::move(feedback));
                 }
             }
             m_gameTime.Update(m_world, m_player, deltaTime);
@@ -740,6 +745,7 @@ protected:
                 GetInput().IsKeyDown(actions.KeyCode("Sprint"));
             m_stats.Update(m_world, m_player, statsContext);
             m_interactions.Update(m_world, m_camera, m_physics);
+            m_interactions.Tick(m_world, deltaTime);
 
             if (m_saveEnabled)
             {
@@ -1055,10 +1061,10 @@ private:
               "E: 查看餐桌", "", 4.0f },
             { "OutdoorDiningSet", Scene::InteractionKind::InspectDiningTable,
               "E: 查看庭院餐桌", "", 4.0f },
-            { "Flower_0", Scene::InteractionKind::PickupItem,
-              "E: 采摘药草", "herb", 2.5f },
-            { "Shrub_0", Scene::InteractionKind::PickupItem,
-              "E: 采摘浆果", "berry", 3.0f }
+            { "Flower_0", Scene::InteractionKind::Harvest,
+              "E: 采摘药草", "herb", 2.8f },
+            { "Shrub_0", Scene::InteractionKind::Harvest,
+              "E: 采摘浆果", "berry", 3.2f }
         };
         for (const InteractionSeed& seed : kSeeds)
         {
@@ -1071,6 +1077,10 @@ private:
             interaction.Payload = seed.Payload;
             interaction.MaxDistance = seed.MaxDistance;
             interaction.Enabled = true;
+            if (interaction.Kind == Scene::InteractionKind::Harvest)
+            {
+                interaction.CooldownDuration = 12.0f;
+            }
             m_world.AddComponent<Scene::InteractionComponent>(
                 entity.GetId(), std::move(interaction));
         }

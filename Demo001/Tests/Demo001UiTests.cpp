@@ -281,6 +281,31 @@ TEST(Demo001UiTests, DropSlotDelegatesToInventorySystem)
     EXPECT_FALSE(binding.GetLastNotification().empty());
 }
 
+TEST(Demo001UiTests, UseSlotDelegatesToInventorySystem)
+{
+    World world;
+    const auto player = MakePlayer(world);
+    auto* stats = world.GetComponent<CharacterStatsComponent>(player);
+    stats->Hunger = 50.0f;
+    InventorySystem inventorySystem;
+    ASSERT_TRUE(inventorySystem.AddItem(world, player, "bread", 2));
+    ASSERT_TRUE(inventorySystem.AddItem(world, player, "wood", 1));
+
+    DemoUI ui;
+    ui.BindData(&world, player, nullptr, &inventorySystem);
+    UiDataBinding& binding = ui.GetDataBinding();
+
+    EXPECT_FALSE(binding.UseSlot(99));
+    EXPECT_FALSE(binding.UseSlot(1)); // wood is not consumable
+    EXPECT_FALSE(binding.GetLastNotification().empty());
+    EXPECT_EQ(world.GetComponent<InventoryComponent>(player)->Slots[1].Count, 1u);
+
+    EXPECT_TRUE(binding.UseSlot(0));
+    EXPECT_EQ(world.GetComponent<InventoryComponent>(player)->Slots[0].Count, 1u);
+    EXPECT_NEAR(stats->Hunger, 82.0f, 1.0e-5f);
+    EXPECT_FALSE(binding.GetLastNotification().empty());
+}
+
 TEST(Demo001UiTests, PausedTimeDoesNotAdvanceUnderGameTimeSystemContract)
 {
     World world;

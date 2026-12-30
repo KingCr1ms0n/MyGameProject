@@ -26,6 +26,7 @@
 #include "Scene/Component/AudioSourceComponent.h"
 #include "Scene/Component/CameraComponent.h"
 #include "Scene/Component/CharacterComponent.h"
+#include "Scene/Component/InteractionComponent.h"
 #include "Scene/Component/LightComponent.h"
 #include "Scene/Component/MeshRendererComponent.h"
 #include "Scene/Component/PhysicsComponent.h"
@@ -678,6 +679,71 @@ bool BuildDemo001Scene(World& world)
     // and GPU-instanced by World::VegetationSystem in the Demo001 runtime,
     // keeping this scene under the RenderItem budget.
 
+    // --- M8-03: interactive manor front door + harvest / drink / inspect nodes ---
+    // Centered on the manor entrance axis; the full oak leaf stays visible.
+    const float doorX = kHouseX - 0.8f;
+    // ManorEstate Stone facade ends at local z=5.7; place the hinged door just
+    // outside the wall so the full oak leaf is visible and rotatable.
+    const float doorZ = kHouseZ + 5.82f;
+    const Entity frontDoor = AddEntity(world, "ManorFrontDoor",
+        Vector3(doorX, terrain.HeightAt(doorX, doorZ) + 0.02f, doorZ),
+        root.GetId());
+    world.AddComponent<MeshRendererComponent>(frontDoor.GetId()) =
+        MakeMesh("manordoor", true);
+    InteractionComponent doorInteraction;
+    doorInteraction.Kind = InteractionKind::ToggleDoor;
+    doorInteraction.MaxDistance = 3.8f;
+    doorInteraction.Prompt = "E: 开关庄园正门";
+    doorInteraction.Payload = "ManorFrontDoor";
+    world.AddComponent<InteractionComponent>(frontDoor.GetId(), doorInteraction);
+
+    auto seedInteraction = [&](const char* name, InteractionKind kind,
+        const char* prompt, const char* payload, float maxDistance, float cooldown = 0.0f)
+    {
+        const auto entity = world.FindEntityByName(name);
+        if (!entity || !world.IsAlive(entity.GetId())) return;
+        InteractionComponent interaction;
+        interaction.Kind = kind;
+        interaction.MaxDistance = maxDistance;
+        interaction.Prompt = prompt;
+        interaction.Payload = payload;
+        interaction.CooldownSeconds = 0.0f;
+        interaction.CooldownDuration = cooldown;
+        world.AddComponent<InteractionComponent>(entity.GetId(), interaction);
+    };
+    seedInteraction("DiningTable", InteractionKind::InspectDiningTable,
+        "E: 查看餐桌", "", 4.0f);
+    seedInteraction("OutdoorDiningSet", InteractionKind::InspectDiningTable,
+        "E: 查看庭院餐桌", "", 4.0f);
+    seedInteraction("StoneWell", InteractionKind::InspectDiningTable,
+        "E: 查看石井", "", 3.8f);
+    seedInteraction("FirewoodStack", InteractionKind::Harvest,
+        "E: 取用木柴", "wood", 3.2f, 15.0f);
+    seedInteraction("StonePlanter_Left", InteractionKind::Harvest,
+        "E: 拾取石块", "stone", 3.0f, 18.0f);
+    seedInteraction("StonePlanter_Right", InteractionKind::Harvest,
+        "E: 拾取石块", "stone", 3.0f, 18.0f);
+    seedInteraction("CreekWater", InteractionKind::DrinkWater,
+        "E: 溪边饮水", "", 4.0f);
+    seedInteraction("CreekWaterEast", InteractionKind::DrinkWater,
+        "E: 溪边饮水", "", 4.0f);
+    for (uint32_t i = 0; i < 24u; ++i)
+    {
+        seedInteraction(("Flower_" + std::to_string(i)).c_str(), InteractionKind::Harvest,
+            "E: 采摘药草", "herb", 2.8f, 12.0f);
+    }
+    for (uint32_t i = 0; i < 12u; ++i)
+    {
+        seedInteraction(("Shrub_" + std::to_string(i)).c_str(), InteractionKind::Harvest,
+            "E: 采摘浆果", "berry", 3.2f, 12.0f);
+    }
+    for (const char* tree : { "Tree_Oak_00", "Tree_Oak_02", "Tree_Oak_03", "Tree_Oak_07",
+                              "Tree_Oak_09", "Tree_Oak_11", "Tree_Oak_14" })
+    {
+        seedInteraction(tree, InteractionKind::Harvest,
+            "E: 采摘苹果", "apple", 3.2f, 20.0f);
+    }
+
     return world.GetEntityCount() >= 80u;
 }
 
@@ -718,7 +784,7 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
         "diningtable", "diningchair", "diningset", "creeksurface",
         "character", "terrain_150m", "dirtroad",
         "grasstuft", "tallgrass", "creekrock",
-        "manorfence", "lanternpost", "stonewell",
+        "manordoor", "manorfence", "lanternpost", "stonewell",
         "woodenbench", "firewoodstack", "stoneplanter",
         "woodenbarrel", "flowerpot", "gardenbed", "tablewareset"
     };
@@ -843,6 +909,8 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
     AppendMaterialAsset(root, "creekrock", "creekrock",
         { 0.92, 0.92, 0.90, 1.0 }, 0.0, 0.86, false);
     // M7-05: estate detail props share the four-quadrant ManorDetailAtlas.
+    AppendMaterialAsset(root, "manordoor", "manordoor",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
     AppendMaterialAsset(root, "manorfence", "manorfence",
         { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
     AppendMaterialAsset(root, "lanternpost", "lanternpost",
@@ -1073,9 +1141,10 @@ bool VerifyScene(const std::filesystem::path& path, std::string& error)
         roadControlPoints == 8u && dirtControlPoints == 8u &&
         waterAnchors == 1u && characters == 1u && animations == 1u &&
         lights == 2u && cameras == 1u && listeners == 1u &&
-        // 96 visible MeshRenderers plus 1 hidden CreekWaterSurface anchor;
-        // the Demo001 architecture budget applies to visible RenderItems (<=96).
-        staticPhysics >= 7u && meshes >= 68u && meshes <= 97u &&
+        // 97 visible MeshRenderers (M8-03 adds the interactive ManorFrontDoor)
+        // plus 1 hidden CreekWaterSurface anchor; still well below
+        // kMaxRenderItems = 128.
+        staticPhysics >= 7u && meshes >= 68u && meshes <= 98u &&
         hasSurfaceEntities &&
         reloaded.GetEntityCount() == world.GetEntityCount();
     std::cout << "VERIFIED '" << path.string() << "'"

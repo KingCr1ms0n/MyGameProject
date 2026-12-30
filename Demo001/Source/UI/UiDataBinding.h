@@ -107,6 +107,8 @@ public:
 
     // Delegates to InventorySystem::DropItem; updates only the UI toast string.
     bool DropSlot(uint32_t slotIndex, const Math::Vector3& worldPosition);
+    // M8-03: delegates to InventorySystem::UseConsumable; updates only the toast.
+    bool UseSlot(uint32_t slotIndex);
     Math::Vector3 GetDropPosition() const noexcept;
 
     const std::string& GetLastNotification() const noexcept { return m_notification; }

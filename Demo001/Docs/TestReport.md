@@ -166,3 +166,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * Demo001 与独立包实机日志均出现 `M8-02 source clips=10, imported=10, skeleton=13` 与 `M8-02 character animation rig ready: 11-state locomotion + upper-body interact layer`，0 `[ERROR]` / 0 `[WARNING]`；截图 `Compare/M8/03_m802_extended_idle.png`、`04_m802_packaged_idle.png` 与 M7 基线一致。
 * `Build/Packages/Demo001-Release` 重打包 **103 files / 62,152,834 bytes，`VERIFIED`**；包内 `Character.gltf`（149,270 bytes）与 `Demo001Manor.scene.json`（252,148 bytes）哈希与源一致。
 * M8 原文已按常见做法从截断处补全并落盘 `V2TaskSpec.md`；按补全后任务书逐条对照结果见 `M8Report.md` 第四节（M8-01 专项验收、M8-03 交互扩展、M8-04 生存闭环、M8-05 调试可视化与 M8 验收待实施）。
+
+## 15. M8-03 房门 / 采集 / 饮水 / 消耗品回归（2026-12-30）
+
+* `InteractionComponent` / `InteractionSystem` 扩展 `Harvest` / `DrinkWater`、`Tick()` 冷却递减与 `feedback` 输出；`InventorySystem::UseConsumable()` 复用 `CharacterStatsComponent` 恢复饥饿；`SaveGameSystem` schema 升至 `1.1` 并持久化门状态、采集冷却与已消耗拾取；`SceneSerializer` 同步新类型与字段；`UiDataBinding::UseSlot()` + `InventoryPanel`「使用」按钮复用既有 toast。
+* 新增程序化 `ManorDoor.gltf` 与 `ManorFrontDoor` 交互实体；场景序列化 52 个交互节点（1 门 / 46 采集 / 2 饮水 / 3 检视），138 entities / 98 MeshRenderer（97 可见 + 1 隐藏锚点）；调试中修复 `kDemoStems` 资产别名遗漏与采集点初始冷却误设，门板完整可见。
+* 新增 `Demo001InteractionTests` +5、`Demo001InventoryTests` +2、`Demo001UiTests` +1；Debug / Release `/W4` 零警告零错误，CTest Debug（`-j 4`）与 Release（`-j 4`）均 **491/491 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
+* Demo001 与独立包实机均 `138 entities, 30 GPU meshes`，0 `[ERROR]` / 0 `[WARNING]`；`Build/Packages/Demo001-Release` **104 files / 62,335,157 bytes `VERIFIED`**，包内新资产哈希同源一致；对比图 `Compare/M8/05_m803_overview.png`、`06_m803_door_closeup.png`、`07_m803_packaged_overview.png`；详见 `M8Report.md` 第五节。

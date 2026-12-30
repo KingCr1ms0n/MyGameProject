@@ -8,6 +8,8 @@
 
 #include "Core/FileSystem/FileSystem.h"
 #include "Core/Logging/Log.h"
+#include "Core/Math/MathUtils.h"
+#include "Scene/Component/InteractionComponent.h"
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/Json.h"
 #include "Scene/World.h"
@@ -20,7 +22,7 @@ namespace
 
 using Json = Scene::Serialization::JsonValue;
 
-constexpr float kCurrentVersion = 1.0f;
+constexpr float kCurrentVersion = 1.1f;
 
 Json TimeToJson(const Scene::GameTimeComponent& time)
 {
@@ -171,6 +173,50 @@ void InventoryFromJson(const Json& value, Scene::InventoryComponent& out)
     }
 }
 
+Json InteractionsToJson(const std::vector<InteractionState>& states)
+{
+    Json array = Json::Array();
+    for (const InteractionState& state : states)
+    {
+        Json entry = Json::Object();
+        entry["entityName"] = Json(state.EntityName);
+        entry["consumed"] = Json(state.Consumed);
+        entry["doorOpen"] = Json(state.DoorOpen);
+        entry["cooldownSeconds"] = Json(static_cast<double>(state.CooldownSeconds));
+        array.PushBack(std::move(entry));
+    }
+    return array;
+}
+
+void InteractionsFromJson(const Json& value, std::vector<InteractionState>& out)
+{
+    if (!value.IsArray())
+    {
+        return;
+    }
+    out.clear();
+    for (const Json& entry : value.GetArray())
+    {
+        if (!entry.IsObject())
+        {
+            continue;
+        }
+        InteractionState state;
+        if (const Json* p = entry.Find("entityName")) state.EntityName = p->AsString();
+        if (state.EntityName.empty())
+        {
+            continue;
+        }
+        if (const Json* p = entry.Find("consumed")) state.Consumed = p->AsBool(false);
+        if (const Json* p = entry.Find("doorOpen")) state.DoorOpen = p->AsBool(false);
+        if (const Json* p = entry.Find("cooldownSeconds"))
+        {
+            state.CooldownSeconds = Math::Clamp(p->AsFloat(0.0f), 0.0f, 3600.0f);
+        }
+        out.push_back(std::move(state));
+    }
+}
+
 bool IsSafeSlotChar(char c) noexcept
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -221,6 +267,7 @@ bool SaveGameSystem::Save(const std::string& slotName, const SaveGameData& data)
     feet.PushBack(Json(static_cast<double>(data.PlayerFeetPosition.Z)));
     root["playerFeetPosition"] = std::move(feet);
     root["hasPlayer"] = Json(data.HasPlayer);
+    root["interactions"] = InteractionsToJson(data.Interactions);
 
     const std::string text = root.Dump(2) + '\n';
     const std::vector<uint8_t> bytes(text.begin(), text.end());
@@ -301,6 +348,10 @@ bool SaveGameSystem::Load(const std::string& slotName, SaveGameData& out) const
     {
         parsed.HasPlayer = hasPlayer->AsBool(false);
     }
+    if (const Json* interactions = root.Find("interactions"))
+    {
+        InteractionsFromJson(*interactions, parsed.Interactions);
+    }
     out = std::move(parsed);
     AETHER_LOG_INFO("SaveGameSystem", "Loaded slot '", slotName, "' (",
         out.Time.Year, '-', out.Time.Month, '-', out.Time.Day, ' ',
@@ -358,6 +409,38 @@ void SaveGameSystem::ApplyToWorld(Scene::World& world, Scene::EntityId player,
             world.UpdateTransforms();
         }
     }
+
+    bool doorRotationChanged = false;
+    for (const InteractionState& state : data.Interactions)
+    {
+        const auto entity = world.FindEntityByName(state.EntityName);
+        if (!entity || !world.IsAlive(entity.GetId()))
+        {
+            continue;
+        }
+        auto* interaction = world.GetComponent<Scene::InteractionComponent>(entity.GetId());
+        if (!interaction)
+        {
+            continue;
+        }
+        interaction->Consumed = state.Consumed;
+        interaction->DoorOpen = state.DoorOpen;
+        interaction->CooldownSeconds = state.CooldownSeconds;
+        if (interaction->Kind == Scene::InteractionKind::ToggleDoor)
+        {
+            if (auto* transform =
+                    world.GetComponent<Scene::TransformComponent>(entity.GetId()))
+            {
+                transform->Rotation.Y = state.DoorOpen ? Math::kHalfPi : 0.0f;
+                transform->RefreshLocal();
+                doorRotationChanged = true;
+            }
+        }
+    }
+    if (doorRotationChanged)
+    {
+        world.UpdateTransforms();
+    }
 }
 
 SaveGameData SaveGameSystem::CaptureFromWorld(const Scene::World& world,
@@ -386,6 +469,19 @@ SaveGameData SaveGameSystem::CaptureFromWorld(const Scene::World& world,
     {
         data.PlayerFeetPosition = transform->Position;
     }
+    world.ForEachComponent<Scene::InteractionComponent>(
+        [&](Scene::EntityId id, const Scene::InteractionComponent& interaction)
+    {
+        if (interaction.Consumed || interaction.DoorOpen || interaction.CooldownSeconds > 0.0f)
+        {
+            InteractionState state;
+            state.EntityName = world.GetEntityName(id);
+            state.Consumed = interaction.Consumed;
+            state.DoorOpen = interaction.DoorOpen;
+            state.CooldownSeconds = interaction.CooldownSeconds;
+            data.Interactions.push_back(std::move(state));
+        }
+    });
     return data;
 }
 

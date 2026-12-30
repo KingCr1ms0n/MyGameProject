@@ -12,6 +12,8 @@ enum class InteractionKind : uint32_t
     PickupItem,
     ToggleDoor,
     InspectDiningTable,
+    Harvest,
+    DrinkWater,
     Custom
 };
 
@@ -24,6 +26,10 @@ struct InteractionComponent
     bool            Enabled = true;
     bool            Consumed = false;
     bool            DoorOpen = false;
+    // M8-03: repeatable harvest points (item id in Payload). CooldownSeconds is
+    // the remaining time and CooldownDuration is applied after each harvest.
+    float           CooldownSeconds = 0.0f;
+    float           CooldownDuration = 0.0f;
 };
 
 } // namespace Aether::Scene

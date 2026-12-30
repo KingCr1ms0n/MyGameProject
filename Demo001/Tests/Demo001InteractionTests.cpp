@@ -1,15 +1,18 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <utility>
 
 #include "Core/Math/MathUtils.h"
 #include "Core/Math/Vector3.h"
 #include "Gameplay/Inventory/InventorySystem.h"
+#include "Gameplay/Save/SaveGameSystem.h"
 #include "Gameplay/Interaction/InteractionSystem.h"
 #include "Physics/PhysicsWorld.h"
 #include "Renderer/Scene/Camera.h"
+#include "Scene/Component/CharacterStatsComponent.h"
 #include "Scene/Component/InteractionComponent.h"
 #include "Scene/Component/InventoryComponent.h"
 #include "Scene/Component/PhysicsComponent.h"
@@ -353,6 +356,172 @@ TEST(Demo001InteractionTests, ConsumedInteractionIsNeverSelected)
 
     physics.Shutdown();
     world.Clear();
+}
+
+TEST(Demo001InteractionTests, HarvestAddsItemSetsCooldownAndRecoversAfterTick)
+{
+    InventorySystem inventory;
+    Physics::PhysicsWorld physics;
+    SceneWorld world;
+    const auto player = AddEntity(world, "Player", { 0.0f, 0.0f, 0.0f });
+    world.AddComponent<InventoryComponent>(player);
+
+    InteractionComponent herb = MakeInteraction(
+        InteractionKind::Harvest, 3.0f, "E: \u91c7\u6458\u836f\u8349", "herb");
+    herb.CooldownDuration = 12.0f;
+    const auto node = AddEntity(world, "HerbNode", { 0.0f, 0.0f, 1.5f }, herb);
+
+    InteractionSystem system;
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    ASSERT_NE(system.GetCurrentCandidate(), nullptr);
+    EXPECT_EQ(system.GetCurrentCandidate()->Kind, InteractionKind::Harvest);
+
+    std::string feedback;
+    EXPECT_TRUE(system.Execute(world, player, inventory, physics, &feedback));
+    EXPECT_FALSE(feedback.empty());
+    EXPECT_TRUE(world.IsAlive(node));
+    EXPECT_EQ(world.GetComponent<InventoryComponent>(player)->Slots[0].Id, "herb");
+    EXPECT_EQ(world.GetComponent<InventoryComponent>(player)->Slots[0].Count, 1u);
+    EXPECT_NEAR(world.GetComponent<InteractionComponent>(node)->CooldownSeconds,
+        12.0f, 1.0e-5f);
+    EXPECT_EQ(system.GetCurrentCandidate(), nullptr);
+
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    EXPECT_EQ(system.GetCurrentCandidate(), nullptr);
+
+    system.Tick(world, 5.0f);
+    EXPECT_NEAR(world.GetComponent<InteractionComponent>(node)->CooldownSeconds,
+        7.0f, 1.0e-5f);
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    EXPECT_EQ(system.GetCurrentCandidate(), nullptr);
+
+    system.Tick(world, 7.0f);
+    EXPECT_NEAR(world.GetComponent<InteractionComponent>(node)->CooldownSeconds,
+        0.0f, 1.0e-5f);
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    ASSERT_NE(system.GetCurrentCandidate(), nullptr);
+    EXPECT_EQ(system.GetCurrentCandidate()->Entity, node);
+    EXPECT_TRUE(system.Execute(world, player, inventory, physics));
+    EXPECT_EQ(world.GetComponent<InventoryComponent>(player)->Slots[0].Count, 2u);
+}
+
+TEST(Demo001InteractionTests, HarvestFailsWhenInventoryIsFullWithoutStartingCooldown)
+{
+    InventorySystem inventory;
+    Physics::PhysicsWorld physics;
+    SceneWorld world;
+    const auto player = AddEntity(world, "Player", { 0.0f, 0.0f, 0.0f });
+    auto& inv = world.AddComponent<InventoryComponent>(player);
+    for (uint32_t i = 0; i < InventoryComponent::kSlotCount; ++i)
+    {
+        const std::string id = "filler_" + std::to_string(i);
+        inventory.RegisterItemDef(MakeItemDef(id, 1));
+        inv.Slots[i].Id = id;
+        inv.Slots[i].Category = "Tool";
+        inv.Slots[i].Count = 1;
+        inv.Slots[i].Weight = 0.1f;
+    }
+    InteractionComponent herb = MakeInteraction(
+        InteractionKind::Harvest, 3.0f, "E: \u91c7\u6458\u836f\u8349", "herb");
+    herb.CooldownDuration = 12.0f;
+    const auto node = AddEntity(world, "HerbNode", { 0.0f, 0.0f, 1.5f }, herb);
+
+    InteractionSystem system;
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    std::string feedback;
+    EXPECT_FALSE(system.Execute(world, player, inventory, physics, &feedback));
+    EXPECT_FALSE(feedback.empty());
+    EXPECT_NEAR(world.GetComponent<InteractionComponent>(node)->CooldownSeconds,
+        0.0f, 1.0e-5f);
+}
+
+TEST(Demo001InteractionTests, DrinkWaterRestoresThirstAndRejectsWhenFull)
+{
+    InventorySystem inventory;
+    Physics::PhysicsWorld physics;
+    SceneWorld world;
+    const auto player = AddEntity(world, "Player", { 0.0f, 0.0f, 0.0f });
+    auto* stats = &world.AddComponent<Scene::CharacterStatsComponent>(player);
+    stats->Thirst = 40.0f;
+    AddEntity(world, "CreekWater", { 0.0f, 0.0f, 1.5f },
+        MakeInteraction(InteractionKind::DrinkWater, 4.0f, "E: \u6eaa\u8fb9\u996e\u6c34"));
+
+    InteractionSystem system;
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    ASSERT_NE(system.GetCurrentCandidate(), nullptr);
+    EXPECT_EQ(system.GetCurrentCandidate()->Kind, InteractionKind::DrinkWater);
+
+    std::string feedback;
+    EXPECT_TRUE(system.Execute(world, player, inventory, physics, &feedback));
+    EXPECT_FALSE(feedback.empty());
+    EXPECT_NEAR(stats->Thirst, 75.0f, 1.0e-5f);
+
+    stats->Thirst = 95.0f;
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    EXPECT_TRUE(system.Execute(world, player, inventory, physics));
+    EXPECT_NEAR(stats->Thirst, 100.0f, 1.0e-5f);
+
+    system.Update(world, MakeCameraAtOrigin(), physics);
+    EXPECT_FALSE(system.Execute(world, player, inventory, physics));
+}
+
+TEST(Demo001InteractionTests, SaveGameRestoresDoorHarvestAndConsumedStates)
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "aether_demo001_m803_interaction_save";
+    fs::create_directories(dir);
+    const std::string slot = "m803_interaction_state";
+
+    InventorySystem inventory;
+    Physics::PhysicsWorld physics;
+    SceneWorld world;
+    const auto player = AddEntity(world, "Player", { 0.0f, 0.0f, 0.0f });
+    world.AddComponent<InventoryComponent>(player);
+
+    InteractionComponent door = MakeInteraction(
+        InteractionKind::ToggleDoor, 3.8f, "E: \u5f00\u5173\u6b63\u95e8", "ManorFrontDoor");
+    door.DoorOpen = true;
+    const auto doorId = AddEntity(world, "ManorFrontDoor", { 0.0f, 0.0f, 3.0f }, door);
+    world.GetComponent<TransformComponent>(doorId)->Rotation.Y = Math::kHalfPi;
+
+    InteractionComponent harvest = MakeInteraction(
+        InteractionKind::Harvest, 3.0f, "E: \u91c7\u6458\u836f\u8349", "herb");
+    harvest.CooldownDuration = 12.0f;
+    harvest.CooldownSeconds = 7.5f;
+    AddEntity(world, "HerbNode", { 1.0f, 0.0f, 3.0f }, harvest);
+
+    InteractionComponent consumed = MakeInteraction(
+        InteractionKind::PickupItem, 3.0f, "E: \u62fe\u53d6", "apple");
+    consumed.Consumed = true;
+    AddEntity(world, "EmptyNode", { 2.0f, 0.0f, 3.0f }, consumed);
+
+    const auto data = SaveGameSystem::CaptureFromWorld(world, player);
+    EXPECT_EQ(data.Interactions.size(), 3u);
+
+    SaveGameSystem saves(dir);
+    ASSERT_TRUE(saves.Save(slot, data));
+    SaveGameData loaded;
+    ASSERT_TRUE(saves.Load(slot, loaded));
+    ASSERT_EQ(loaded.Interactions.size(), 3u);
+
+    // Reset live world to defaults and restore from the loaded save.
+    world.GetComponent<InteractionComponent>(doorId)->DoorOpen = false;
+    world.GetComponent<TransformComponent>(doorId)->Rotation.Y = 0.0f;
+    world.GetComponent<TransformComponent>(doorId)->RefreshLocal();
+    SaveGameSystem::ApplyToWorld(world, player, loaded);
+
+    EXPECT_TRUE(world.GetComponent<InteractionComponent>(doorId)->DoorOpen);
+    EXPECT_NEAR(world.GetComponent<TransformComponent>(doorId)->Rotation.Y,
+        Math::kHalfPi, 1.0e-5f);
+    const auto herbNode = world.FindEntityByName("HerbNode").GetId();
+    EXPECT_NEAR(world.GetComponent<InteractionComponent>(herbNode)->CooldownSeconds,
+        7.5f, 1.0e-5f);
+    const auto emptyNode = world.FindEntityByName("EmptyNode").GetId();
+    EXPECT_TRUE(world.GetComponent<InteractionComponent>(emptyNode)->Consumed);
+
+    std::error_code ec;
+    fs::remove(dir / (slot + ".json"), ec);
+    fs::remove(dir, ec);
 }
 
 } // namespace

@@ -81,18 +81,44 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 |---|---|---|---|
 | M8-01 | 角色控制 11 项 | **代码具备，缺专项验收** | WASD/Shift/Space/鼠标相机/滚轮缩放/重力/地面检测/碰撞/斜坡限制/相机碰撞/转向均已接入；`CharacterComponent::MaxSlopeDegrees` 默认 `48°`，Demo001 实际设为 `32°`（`main.cpp:1388`）。缺起伏地形坡度行走、相机碰撞与全庄园无穿模实测记录 |
 | M8-02 | Idle / Walk / Run / Jump / Fall / Land / Turn / Stop / Swim / Interact / Hit | **已完成** | 11 状态 / 70 条转换、10 个 clip、上半身交互叠加层、步频自适应与中断冻结；受击触发源 `TriggerHit()` 已就绪，待伤害系统调用 |
-| M8-03 | 交互系统完善 | **部分完成** | 仅有 `InteractionSystem` 射线+距离候选与 4 个运行时播种节点（2 张餐桌检视、`Flower_0` 药草、`Shrub_0` 浆果）；缺 ToggleDoor 场景实体、采集点冷却/刷新、溪流饮水、消耗品使用、交互音效与存档恢复交互状态 |
-| M8-04 | 基础生存玩法 | **部分完成** | `CharacterStatsComponent` 与 `SaveGameSystem` 已覆盖 Health/Stamina/Hunger/Thirst/CarryWeight 的存档恢复；`CharacterStatsSystem` 已实现奔跑耗体力、恢复、饥饿/口渴衰减；缺体力耗尽强制步行、负重影响移速、低状态扣 Health、死亡重置、消耗品恢复与至少 2 条制作配方 |
-| M8-05 | HUD 反馈与调试可视化 | **部分完成** | `HudPanel` 已显示四项状态条与数值、负重/上限、移动速度及交互提示；缺拾取/使用/制作通知、低状态警告、死亡重置提示与动画状态名/混合权重调试可视化 |
-| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **未开始** | 现有回归覆盖编译、484/484 CTest、冒烟与独立包，但缺 M8 玩法端到端专项验收、前后对比截图与玩法单测 |
+| M8-03 | 交互系统完善 | **已完成（主体）** | 房门开关、46 个可重复采集点（12–20 秒冷却）、2 处溪边饮水、3 处检视、消耗品使用、交互反馈与存档一致性全部落地（详见第五节）；仅独立的交互音效反馈未单独接入 |
+| M8-04 | 基础生存玩法 | **部分完成** | `CharacterStatsComponent` 与 `SaveGameSystem` 已覆盖四项状态与负重的存档恢复；`CharacterStatsSystem` 已实现奔跑耗体力、恢复、饥饿/口渴衰减；M8-03 已补齐消耗品恢复饥饿；缺体力耗尽强制步行、负重影响移速、低状态扣 Health、死亡重置与至少 2 条制作配方 |
+| M8-05 | HUD 反馈与调试可视化 | **部分完成** | `HudPanel` 已显示四项状态条与数值、负重/上限、移动速度及交互提示；M8-03 已补齐拾取/采集/饮水/开关门/食用通知；缺低状态警告、死亡重置提示与动画状态名/混合权重调试可视化 |
+| M8 验收 | 控制/动画/交互/生存/HUD/测试/截图/打包 | **部分完成** | Debug 491/491、Release 491/491、冒烟 18/18 + 20/20、独立包 VERIFIED；M8-03 专项单测与前后截图齐备；仍缺 M8-01 坡度/相机碰撞实测与 M8-04 生存闭环验收 |
 
 ### 优先补齐顺序
 
 1. M8-01 与 M7 验收共用的坡度 / 相机碰撞 / 全庄园行走专项实测。
-2. M8-03 交互节点扩展（房门、采集点、饮水、消耗品使用）与 M8-04 生存闭环（状态惩罚、死亡重置、制作配方）。
-3. M8-05 通知与动画状态调试可视化，以及 M8 端到端验收与截图。
+2. M8-04 生存闭环（体力耗尽强制步行、负重降速、低状态扣血、死亡重置、制作配方）。
+3. M8-05 动画状态调试可视化与 M8 端到端验收。
 
-## 五、改动文件清单
+## 五、M8-03 房门 / 采集 / 饮水 / 消耗品实现与验收
+
+### 5.1 引擎层能力（复用既有系统）
+
+- `InteractionComponent` 新增 `Harvest`、`DrinkWater` 与 `CooldownSeconds` / `CooldownDuration`；`SceneSerializer` 同步读写新类型与冷却字段。
+- `InteractionSystem`：新增 `Tick(world, dt)` 递减采集冷却；`Execute(..., std::string* feedback)` 扩展 `Harvest`（写入背包并启动冷却，不销毁实体）、`DrinkWater`（恢复 `Thirst` 最多 +35）、`ToggleDoor` / `PickupItem` / `InspectDiningTable` 反馈文本；冷却中的采集点自动退出候选。
+- `InventorySystem::UseConsumable()`：按 `Food` 类别消耗 1 个物品并恢复 `Hunger`（apple +18 / bread +32 / berry +12），同步 `CarryWeight`；满饥饿或非食物拒绝。
+- `SaveGameSystem`：存档 schema 升至 `1.1`（兼容旧 `1.0`），新增 `interactions` 数组持久化门状态、采集冷却与已消耗拾取，`ApplyToWorld()` 恢复门旋转 ±90°。
+- `UiDataBinding::UseSlot()` 与 `InventoryPanel`「使用」按钮；交互 / 使用反馈走既有 `m_notification` toast，UI 不持有权威玩法状态。
+
+### 5.2 场景与资产
+
+- 新增程序化 `ManorDoor.gltf`（1.55 × 2.52 m 橡木门板 + 锻铁铰链/门环，复用 `ManorDetailAtlas`，铰链位于局部 x=0），`--only-door` 仅重建该资产；`ManorFrontDoor` 置于正门入口，门板完整可见且绕铰链旋转 ±90°。
+- 场景内序列化 **52 个交互节点**：`ToggleDoor` ×1（正门）、`Harvest` ×46（`Flower_0..23` 药草 12s、`Shrub_0..11` 浆果 12s、7 棵橡树苹果 20s、`FirewoodStack` 木柴 15s、2 座石花坛石块 18s）、`DrinkWater` ×2（`CreekWater` / `CreekWaterEast`）、`InspectDiningTable` ×3（两餐桌 + 石井）。
+- 场景 138 entities / 98 MeshRenderer（97 可见 `RenderItem` + 1 隐藏水面锚点），仍远低于 `kMaxRenderItems = 128`；`EnsureGameplayComponents()` 兜底播种同步改为可重复 `Harvest`。
+
+### 5.3 验收
+
+| 项 | 结果 |
+|---|---|
+| 新增专项单测 | `Demo001InteractionTests` +5（采集冷却与恢复、满背包拒绝、饮水、存档交互状态）、`Demo001InventoryTests` +2（消耗品、序列化往返）、`Demo001UiTests` +1（UseSlot 委托） |
+| CTest | Debug **491/491 PASS**、Release **491/491 PASS**；编译 `/W4` 零警告零错误 |
+| 冒烟 | `smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS** |
+| 实机与独立包 | Demo001 实机日志 `138 entities, 30 GPU meshes`，0 `[ERROR]` / 0 `[WARNING]`；`Build/Packages/Demo001-Release` **104 files / 62,335,157 bytes `VERIFIED`**，包内 `ManorDoor.gltf` 与场景 JSON 哈希同源一致，独立包截图与源一致 |
+| 对比截图 | `Compare/M8/05_m803_overview.png`、`06_m803_door_closeup.png`、`07_m803_packaged_overview.png` |
+
+## 六、改动文件清单
 
 - `Tools/GenerateDemo001Assets.py`（追加 6 个 clip + `--only-character`）、`Content/Demo001/Models/Character.gltf`
 - `Tools/Demo001SceneBuilder/main.cpp`、`Content/Demo001/Scenes/Demo001Manor.scene.json`
@@ -103,4 +129,5 @@ V2.0 任务书原文在 `M8-02 角色动画：完善：Idle / Walk -` 处截断�
 - `Demo001/Tests/Demo001AnimationTests.cpp`（新增）
 - `CMakeLists.txt`
 - `Demo001/Docs/V2TaskSpec.md`（新增：V2.0 原文逐字保留 + M8 补全续写）
-- `Demo001/Docs/M8Report.md`、`Demo001/Docs/TestReport.md` 第 13–14 节
+- M8-03：`Engine/Scene/Component/InteractionComponent.h`、`Engine/Gameplay/Interaction/InteractionSystem.h/.cpp`、`Engine/Gameplay/Inventory/InventorySystem.h/.cpp`、`Engine/Gameplay/Save/SaveGameSystem.h/.cpp`、`Engine/Scene/Serialization/SceneSerializer.cpp`、`Demo001/Source/UI/UiDataBinding.h/.cpp`、`Demo001/Source/UI/InventoryPanel.cpp`、`Demo001/Source/Main/main.cpp`、`Demo001/Tests/{Demo001InteractionTests,Demo001InventoryTests,Demo001UiTests}.cpp`、`Tools/GenerateDemo001Assets.py`、`Content/Demo001/Models/ManorDoor.gltf`（新增）、`Tools/Demo001SceneBuilder/main.cpp`、`Content/Demo001/Scenes/Demo001Manor.scene.json`
+- `Demo001/Docs/M8Report.md`、`Demo001/Docs/TestReport.md` 第 13–15 节、`Controls.md`、`AssetLicenses.md`
