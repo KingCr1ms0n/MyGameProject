@@ -165,4 +165,4 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * `Demo001AnimationTests` 扩至 **11/11 PASS**（含转身、急停、游泳、上半身交互层权重、受击打断与恢复）；Debug / Release `/W4` 全量编译零警告零错误；CTest Debug（`-j 4`）与 Release（`-j 4`）均 **484/484 PASS**；`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**。
 * Demo001 与独立包实机日志均出现 `M8-02 source clips=10, imported=10, skeleton=13` 与 `M8-02 character animation rig ready: 11-state locomotion + upper-body interact layer`，0 `[ERROR]` / 0 `[WARNING]`；截图 `Compare/M8/03_m802_extended_idle.png`、`04_m802_packaged_idle.png` 与 M7 基线一致。
 * `Build/Packages/Demo001-Release` 重打包 **103 files / 62,152,834 bytes，`VERIFIED`**；包内 `Character.gltf`（149,270 bytes）与 `Demo001Manor.scene.json`（252,148 bytes）哈希与源一致。
-* M8-01 专项验收与 M8-03+ 玩法细项待完整任务书送达后实施；详见 `M8Report.md`。
+* M8 原文已按常见做法从截断处补全并落盘 `V2TaskSpec.md`；按补全后任务书逐条对照结果见 `M8Report.md` 第四节（M8-01 专项验收、M8-03 交互扩展、M8-04 生存闭环、M8-05 调试可视化与 M8 验收待实施）。
