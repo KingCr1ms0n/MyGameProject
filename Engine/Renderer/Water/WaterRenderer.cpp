@@ -14,7 +14,8 @@ bool WaterRenderer::Initialize(RHI::RHIDevice& device,
     ShaderCompiler& compiler,
     const char* shaderPath,
     RHI::RHIFormat colorFormat,
-    RHI::RHIFormat depthFormat)
+    RHI::RHIFormat depthFormat,
+    bool depthTestEnabled)
 {
     Shutdown();
     const auto vs = compiler.CompileFile(shaderPath, "VSMain", "vs_6_0");
@@ -54,7 +55,7 @@ bool WaterRenderer::Initialize(RHI::RHIDevice& device,
     desc.ColorTargetFormat = colorFormat;
     desc.DepthStencilFormat = depthFormat;
     desc.CullMode = RHI::RHICullMode::None;
-    desc.DepthTestEnabled = true;
+    desc.DepthTestEnabled = depthTestEnabled;
     desc.DepthWriteEnabled = false;
     m_pipeline = device.CreateGraphicsPipeline(desc);
     if (!m_pipeline)

@@ -201,7 +201,7 @@ set(AETHER_SHADOW_SHADER_SRC
     "${CMAKE_CURRENT_SOURCE_DIR}/Engine/Renderer/Shaders/Shadow.hlsl")
 set(AETHER_SHADOW_SHADER_OUT "${CMAKE_BINARY_DIR}/Shaders/Shadow.hlsl")
 set(AETHER_STAGE7_SHADER_NAMES
-    Fullscreen PostCommon GBuffer DeferredLighting SSAO Bloom TAAResolve PostFinal DebugView
+    Fullscreen PostCommon GBuffer GBufferInstanced DeferredLighting SSAO Bloom TAAResolve PostFinal DebugView
     AtmosphereFog MotionBlur DepthOfField LightShafts RayTracing GpuCulling GpuDriven Water Road
     Skinning VirtualTexture VirtualTextureFeedback)
 set(AETHER_STAGE7_SHADER_SRCS)
@@ -317,6 +317,7 @@ target_compile_definitions(AetherRenderer
         AETHER_SHADOW_SHADER_PATH="${AETHER_SHADOW_SHADER_OUT}"
         AETHER_FULLSCREEN_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Fullscreen.hlsl"
         AETHER_GBUFFER_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GBuffer.hlsl"
+        AETHER_GBUFFER_INSTANCED_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/GBufferInstanced.hlsl"
         AETHER_DEFERRED_LIGHTING_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/DeferredLighting.hlsl"
         AETHER_SSAO_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/SSAO.hlsl"
         AETHER_BLOOM_SHADER_PATH="${CMAKE_BINARY_DIR}/Shaders/Bloom.hlsl"

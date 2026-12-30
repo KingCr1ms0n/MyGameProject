@@ -79,6 +79,13 @@ public:
     // Resolves either an uploaded imported mesh or a built-in primitive.
     const Mesh* GetMesh(Resource::AssetId id) { return ResolveMesh(id); }
 
+    // Uploads GPU resources for assets consumed by GPU instancing (foliage,
+    // rocks, etc.) without creating regular RenderItems. SyncWorld only visits
+    // visible MeshRendererComponents, so instancing-only assets must be
+    // preloaded explicitly to keep their Mesh/Material pointers valid.
+    bool UploadInstancedAsset(
+        Resource::AssetId meshAsset, Resource::AssetId materialAsset);
+
 private:
     const Mesh* ResolveMesh(Resource::AssetId id);
     const PBRMaterial* ResolveMaterial(Resource::AssetId id);

@@ -115,16 +115,22 @@ float DistanceToRoad(float x, float z) noexcept
 // where the approach crosses the stream.
 float ManorHeight(float x, float z) noexcept
 {
+    const float creekDist = std::abs(z - CreekCenterZ(x));
+    const float creekMask = std::exp(-(creekDist * creekDist) / (2.0f * 6.5f * 6.5f));
+    // M7-01: low-frequency rolling hills add relief across the meadow while
+    // damping near the creek bed so the water depth stays consistent.
+    const float hills = (0.55f * std::sin(x * 0.032f + 0.7f) * std::cos(z * 0.028f - 0.4f) +
+                         0.18f * std::sin(x * 0.085f - z * 0.072f)) *
+                        (1.0f - 0.75f * creekMask);
     const float rolling =
         0.42f * std::sin(x * 0.045f) * std::cos(z * 0.040f) +
         0.22f * std::sin((x + z) * 0.075f) +
-        0.14f * std::cos(x * 0.11f - z * 0.06f);
+        0.14f * std::cos(x * 0.11f - z * 0.06f) + hills;
 
     const float houseDist = std::hypot(x - kHouseX, z - kHouseZ);
     const float plateau = 1.0f - SmoothStep(14.0f, 26.0f, houseDist);
     float h = rolling * (1.0f - 0.88f * plateau) + 0.70f * plateau;
 
-    const float creekDist = std::abs(z - CreekCenterZ(x));
     h -= 2.40f * std::exp(-(creekDist * creekDist) / (2.0f * 3.6f * 3.6f));
 
     // Raise the road corridor slightly where it crosses the creek valley so the
@@ -147,7 +153,11 @@ void ManorLayers(float x, float z, float weights[4]) noexcept
     const float creekDist = std::abs(z - CreekCenterZ(x));
 
     const float road = 1.0f - SmoothStep(2.0f, 5.0f, roadDist);
-    const float bank = (1.0f - SmoothStep(3.0f, 10.5f, creekDist)) * (1.0f - road);
+    // M7-01: pebbly creek bank plus scattered stone patches in the meadow.
+    const float stonePatch = SmoothStep(0.62f, 0.88f,
+        0.5f + 0.5f * std::sin(x * 0.19f + 1.3f) * std::cos(z * 0.17f - 0.6f));
+    const float bank = ((1.0f - SmoothStep(3.0f, 10.5f, creekDist)) +
+                        stonePatch * 0.18f) * (1.0f - road);
     const float edge = SmoothStep(44.0f, 70.0f, std::max(std::abs(x), std::abs(z)));
     const float forest = edge * 0.85f * (1.0f - road) * (1.0f - bank);
     const float grass = std::max(0.04f, 1.0f - road - bank - forest);
@@ -337,11 +347,13 @@ bool BuildDemo001Scene(World& world)
         mesh.ReceiveShadow = true;
     }
 
-    // --- Creek water surface anchor (consumed by WaterSystem / WaterRenderer) ---
+    // --- Creek water surface anchor (M7-03: static ribbon hidden, the
+    //     WaterSystem / WaterRenderer dynamic surface now renders the creek) ---
     const Entity creek = AddEntity(world, "CreekWaterSurface",
         Vector3(0.0f, kWaterLevel, kCreekBaseZ), root.GetId());
-    world.AddComponent<MeshRendererComponent>(creek.GetId()) =
-        MakeMesh("creeksurface", false);
+    auto& creekMesh = world.AddComponent<MeshRendererComponent>(creek.GetId());
+    creekMesh = MakeMesh("creeksurface", false);
+    creekMesh.Visible = false;
 
     // Static renderable dirt road ribbon conforming to the same heightfield.
     const Entity roadSurface = AddEntity(world, "DirtRoadSurface",
@@ -562,8 +574,14 @@ bool BuildDemo001Scene(World& world)
         "audio/manorwind.wav", 0.22f, 6.0f, 60.0f);
     addAudio("MeadowBirds", Vector3(-16.0f, 4.5f, 12.0f),
         "audio/manorbirds.wav", 0.30f, 2.0f, 40.0f);
-    addAudio("CreekWater", Vector3(0.0f, kWaterLevel + 0.4f, kCreekBaseZ),
-        "audio/manorfountain.wav", 0.35f, 2.0f, 28.0f);
+    addAudio("CreekWater", Vector3(-18.0f, kWaterLevel + 0.4f, CreekCenterZ(-18.0f)),
+        "audio/manorcreek.wav", 0.36f, 2.0f, 28.0f);
+    addAudio("CreekWaterEast", Vector3(24.0f, kWaterLevel + 0.4f, CreekCenterZ(24.0f)),
+        "audio/manorcreek.wav", 0.32f, 2.0f, 26.0f);
+
+    // M7-02 / M7-03: grass tufts, wildflowers and creek stones are scattered
+    // and GPU-instanced by World::VegetationSystem in the Demo001 runtime,
+    // keeping this scene under the RenderItem budget.
 
     return world.GetEntityCount() >= 80u;
 }
@@ -603,7 +621,8 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
     static const char* kDemoStems[] = {
         "tree_oak", "tree_pine", "shrub_round", "flower_cluster",
         "diningtable", "diningchair", "diningset", "creeksurface",
-        "character", "terrain_150m", "dirtroad"
+        "character", "terrain_150m", "dirtroad",
+        "grasstuft", "tallgrass", "creekrock"
     };
     for (const char* stem : kDemoStems)
     {
@@ -719,6 +738,12 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
         { 1.0, 1.0, 1.0, 1.0 }, 0.0, 0.95, false);
     AppendMaterialAsset(root, "dirtroad", "dirtroad",
         { 1.0, 1.0, 1.0, 1.0 }, 0.0, 0.94, false);
+    AppendMaterialAsset(root, "grasstuft", "grasstuft",
+        { 0.95, 0.95, 0.95, 1.0 }, 0.0, 0.88, true);
+    AppendMaterialAsset(root, "tallgrass", "tallgrass",
+        { 0.95, 0.95, 0.95, 1.0 }, 0.0, 0.88, true);
+    AppendMaterialAsset(root, "creekrock", "creekrock",
+        { 0.92, 0.92, 0.90, 1.0 }, 0.0, 0.86, false);
 
     Json roads = Json::Array();
     Json road = Json::Object();

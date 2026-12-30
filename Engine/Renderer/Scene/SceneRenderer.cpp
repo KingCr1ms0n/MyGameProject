@@ -406,6 +406,14 @@ const PBRMaterial* SceneRenderer::GetMaterial(Resource::AssetId id) const noexce
     return it == m_materials.end() ? nullptr : it->second.get();
 }
 
+bool SceneRenderer::UploadInstancedAsset(
+    Resource::AssetId meshAsset, Resource::AssetId materialAsset)
+{
+    if (!m_initialized || !ResolveMesh(meshAsset)) return false;
+    if (materialAsset.IsValid() && !ResolveMaterial(materialAsset)) return false;
+    return true;
+}
+
 bool SceneRenderer::UpdateMaterialParameters(
     Resource::AssetId id, const PBRMaterialParams& params)
 {

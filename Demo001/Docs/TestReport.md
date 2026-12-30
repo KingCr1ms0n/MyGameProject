@@ -121,3 +121,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 新增 `Stage7Config::BloomFallbackWhiteVeilEnabled`（默认 `true` 保持引擎黄金基线）与 `PostConstants.Params12`，`Stage11Atmosphere.LensEffectsDefaultOptInAndConstantLayout` 常量大小断言同步更新为 480 bytes；新增 `M6QualityConfig.PresetsDebugViewsAndWhiteVeilOptOut` 单测覆盖四档画质、调试视图与白雾开关。
 * Debug/Release `/W4` 零警告零错误；CTest Debug/Release **473/473 PASS**（含全部 Stage 11/12 黄金图回归）；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
 * `Build/Packages/Demo001-Release` 重打包 **88 files / 57,248,776 bytes，`VERIFIED`**；`GameConfig::ToJson()` 补齐 `quality` / `debugViewMode` / `bloomFallbackWhiteVeil` 序列化，包内截图与 `Demo001/Docs/Demo001Final.png` 四区域 RGB 完全一致（全图 MAD 0.0001；详见 `M6Report.md`）。
+
+## 9. M7 庄园自然环境升级回归（2026-12-30）
+
+* `SceneRenderer::UploadInstancedAsset()` 显式上传实例化专用资产（草丛/高草/河岸石块），`ModernPipeline::DrawInstancedFoliage()` 补齐 b1 `ObjectConstants`，`Water.hlsl` 新增 `creekFlow` 分支，Water Pass 前后显式 `DepthRead` 状态过渡；Debug Layer + GPU-Based Validation 下 `[ERROR]` 为 0。
+* 新增 `GBufferInstanced.hlsl` 与 3 个程序化资产（`GrassTuft`、`TallGrass`、`CreekRock`）及 `ManorCreek.wav`；最终 4858 实例 / 8 批次全部 `mesh=1 material=1`，不新增普通 `RenderItem`（场景仍为 92 entities / 68 meshes，未突破 `kMaxRenderItems = 128`）。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
+* `Build/Packages/Demo001-Release` 重打包 **93 files / 60,155,484 bytes，`VERIFIED`**，独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致；最终对比图 `Compare/M7/13_instanced_final.png`、`14_creek_closeup_final.png`；详见 `M7Report.md`。

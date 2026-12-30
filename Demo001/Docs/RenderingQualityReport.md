@@ -359,3 +359,29 @@ A/B 定量（`Compare/M6/01_baseline.png`–`07_clean_day.png`）确认 Fog、Vo
 关闭隐藏白雾后按真实环境光/IBL 重新校准：`exposure=0.70`、`contrast=1.12`、`saturation=0.72`、`ambientIntensity=1.20`、`ambientFillStrength=5.0`、`directionalLightIntensity=1.05`、`skyIntensity=1.25`，并禁用 `volumetricFog`、`motionBlur`、`depthOfField`、`sunShafts`、`volumetricShafts`。最终画面 `Compare/M6/14_final_m6.png`（与校准候选 `calib2_1.png` MAD 0.0002）：天空自然蓝、草地自然绿、石墙层次清晰、阴影清晰不死黑、近景无灰雾。
 
 `RenderConfig::ApplyQualityPreset()` 提供 Low/Medium/High/Cinematic 四档（只改效果开关、CSM 与雾步数，不改艺术基准），`--quality=` 与 14 个独立效果开关统一由 `GameConfig::ApplyCommandLineOverrides()` 解析；详见 `M6Report.md` 与 `Controls.md`。
+
+---
+
+## 十四、M7 自然地形、草丛与动态溪流水面（2026-12-30）
+
+### 14.1 地形与地表层（M7-01）
+
+`ManorHeight()` 在溪谷外叠加两档低频丘陵并阻尼溪床，`ManorLayers()` 增加石块斑块混合；C++ `Demo001SceneBuilder` 与 Python `GenerateDemo001Assets.py` 镜像同步，高度场最大偏差 `0.00008 m`。地面不再是平坦单一色块，草坡与溪岸形成自然高差。
+
+### 14.2 GPU 实例化草地与密度场（M7-02）
+
+复用 OW-012 `World::VegetationSystem` 与 OW-013 风动/LOD 数据，新增 `GBufferInstanced.hlsl`（`InstancedVSMain` / `GBufferInstancedPSMain`）写入与 `GBuffer.hlsl` 一致的 3 张 GBuffer 目标，使实例化草丛、野花、河石完整参与 Deferred Lighting / SSAO / CSM / 后处理。
+
+两个关键缺陷修复：
+1. `SceneRenderer::SyncWorld()` 只上传可见 `MeshRendererComponent` 资产，实例化专用资产从未进入 GPU；新增 `UploadInstancedAsset()` 按需预上传，不产生普通 `RenderItem`。
+2. `VegetationDensityMap::Sample()` 期望世界坐标 `[0, worldSize]`，而 Demo001 密度场原先按 `[-75, +75]` 填充，导致道路/房屋排斥区偏移 75 m；修正后土路恢复干净。
+
+最终 4 物种（GrassTuft / TallGrass / Wildflower / CreekRock）共 4858 实例、8 批次，草叶图集调为自然草地绿以匹配地形 splat 色板；河岸石块限制在 `-1.55 .. -0.70 m` 高程带，仅分布于溪床与近岸。
+
+### 14.3 动态溪流水面（M7-03）
+
+隐藏静态 `CreekWaterSurface` ribbon，由 `World::WaterSystem`（67 活跃 cell）+ `WaterRenderer` 驱动。`Water.hlsl` 新增 `creekFlow`（`ScreenParams.z == 2.0`）分支：沿 +X 下游双层平流波纹、法线扰动、浅深水色差、河床透出、岸边薄泡沫与流动条带；OW-014 默认 `ScreenParams.z == 1.0` 路径保持不变。Water Pass 前后显式 `ShaderResource ↔ DepthRead` 过渡，保留硬件深度测试，角色与花不会被水面覆盖。
+
+### 14.4 验证结果
+
+Debug/Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,155,484 bytes `VERIFIED`，独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致。最终同机位对比：`Compare/M7/13_instanced_final.png`（全景）与 `14_creek_closeup_final.png`（溪流近景）；详细修复记录见 `M7Report.md`。

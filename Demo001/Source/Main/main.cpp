@@ -54,7 +54,11 @@
 #include "Scene/Component/TransformComponent.h"
 #include "Scene/Serialization/SceneSerializer.h"
 #include "Scene/World.h"
+#include "Renderer/Instancing/InstanceTypes.h"
 #include "World/Terrain/ITerrainQuery.h"
+#include "World/Vegetation/VegetationDensityMap.h"
+#include "World/Vegetation/VegetationSystem.h"
+#include "World/Water/WaterSystem.h"
 
 namespace
 {
@@ -590,6 +594,8 @@ protected:
             if (!terrainComponent && terrain.IsValid()) terrainComponent = &terrain;
         });
         m_terrainBridge = std::make_unique<SceneTerrainBridge>(terrainComponent);
+        InitializeWaterSystem();
+        InitializeVegetationSystem();
 
         Scene::CharacterComponent characterConfig;
         m_world.ForEachComponent<Scene::CharacterComponent>(
@@ -793,6 +799,8 @@ protected:
 
         Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
+        UpdateWaterSurface(deltaTime);
+        UpdateVegetation(deltaTime);
 
         if (!m_screenshotTaken && m_screenshotProbe)
         {
@@ -849,6 +857,9 @@ protected:
         GetRHI().SetFrameOverlay(nullptr);
         GetRHI().WaitForGPU();
         m_ui.Shutdown();
+        m_vegetation.Shutdown();
+        m_vegetationDensity.Clear();
+        m_waterSystem.Shutdown();
         m_character.Shutdown();
         m_audio.Shutdown();
         m_animations.Shutdown();
@@ -963,6 +974,16 @@ private:
         stage7.DebugViewMode = static_cast<uint32_t>(
             std::clamp(rc.DebugViewMode, 0, 10));
         stage7.BloomFallbackWhiteVeilEnabled = rc.BloomFallbackWhiteVeilEnabled;
+        // M7-03: Demo001 opts into the OW-014 dynamic water pass for the creek.
+        stage7.WaterEnabled = true;
+        stage7.WaterLevel = m_waterSystem.GetConfig().WaterLevel;
+        stage7.WaterReflectionStrength = 0.72f;
+        stage7.WaterRefractionStrength = 0.85f;
+        stage7.WaterFoamEnabled = true;
+        stage7.WaterUnderwaterTint = true;
+        stage7.WaterShallowDepth = m_waterSystem.GetConfig().ShallowDepth;
+        stage7.WaterFlowEnabled = true;
+        stage7.WaterTimeSeconds = m_waterTimeSeconds;
         m_renderer.SetStage7Config(stage7);
         m_dayNight.SetAmbientIntensity(rc.AmbientIntensity);
         m_dayNight.SetDirectionalLightIntensity(rc.DirectionalLightIntensity);
@@ -1139,6 +1160,256 @@ private:
         controller->SetPlaybackSpeed(clipIndex == 2u ? 1.35f : 1.0f);
     }
 
+    // M7-03: reuse the OW-014 WaterSystem + WaterRenderer for the manor creek.
+    // The static CreekWaterSurface ribbon is hidden so the dynamic, terrain-
+    // clipped Gerstner surface is the single water representation.
+    void InitializeWaterSystem()
+    {
+        if (!m_terrainBridge || !m_terrainBridge->HasTerrain()) return;
+
+        float waterLevel = -1.05f;
+        if (const Scene::TransformComponent* creek =
+                m_world.GetComponent<Scene::TransformComponent>(
+                    m_world.FindEntityByName("CreekWaterSurface").GetId()))
+        {
+            waterLevel = creek->Position.Y;
+        }
+
+        World::WaterConfig wc;
+        wc.WaterLevel = waterLevel;
+        wc.CellSize = 10.0f;
+        wc.CellSegments = 20u;       // 0.5 m grid along the creek banks
+        wc.MaxActiveCells = 96u;
+        wc.MaxCullDistance = 170.0f;
+        wc.ShallowDepth = 1.15f;
+        wc.FoamWidth = 0.40f;
+        wc.ClampToShore = true;
+        // Downstream flow follows +X with mild cross-stream ripples.
+        wc.Waves.Waves[0] = { { 1.0f,  0.05f }, 0.018f, 4.8f, 1.50f, 0.25f };
+        wc.Waves.Waves[1] = { { 0.97f, -0.24f }, 0.012f, 2.6f, 1.90f, 0.22f };
+        wc.Waves.Waves[2] = { { 0.92f,  0.39f }, 0.008f, 1.4f, 2.30f, 0.18f };
+        wc.Waves.Waves[3] = { { 1.0f,   0.00f }, 0.005f, 0.75f, 2.80f, 0.14f };
+        m_waterSystem.Initialize(m_terrainBridge.get(), wc);
+
+        // Activate only cells whose terrain dips near the water level, so the
+        // 150m x 150m estate streams just the creek corridor instead of a
+        // full-heightfield grid.
+        const int32_t cellCount = 16; // 16 x 10 m = 160 m covers [-75, 75]
+        for (int32_t cz = -8; cz < 8; ++cz)
+        {
+            for (int32_t cx = -8; cx < 8; ++cx)
+            {
+                const float ox = static_cast<float>(cx) * wc.CellSize;
+                const float oz = static_cast<float>(cz) * wc.CellSize;
+                bool nearWater = false;
+                for (int32_t j = 0; j <= 4 && !nearWater; ++j)
+                {
+                    for (int32_t i = 0; i <= 4; ++i)
+                    {
+                        const float sx = ox + (i / 4.0f) * wc.CellSize;
+                        const float sz = oz + (j / 4.0f) * wc.CellSize;
+                        if (std::abs(sx) <= 75.0f && std::abs(sz) <= 75.0f &&
+                            m_terrainBridge->HeightAt(sx, sz) < waterLevel + 0.35f)
+                        {
+                            nearWater = true;
+                            break;
+                        }
+                    }
+                }
+                if (nearWater)
+                {
+                    const uint32_t cellId = static_cast<uint32_t>(
+                        (cz + 8) * cellCount + (cx + 8));
+                    m_waterSystem.ActivateCell(cellId, cx, cz);
+                }
+            }
+        }
+        m_waterTimeSeconds = 2.5f;
+        AETHER_LOG_INFO("Demo001", "M7-03 dynamic creek initialized: ",
+            m_waterSystem.GetCellCount(), " active cells, level=", waterLevel);
+    }
+
+    void UpdateWaterSurface(float deltaTime)
+    {
+        if (!m_waterSystem.IsInitialized()) return;
+        if (deltaTime > 0.0f) m_waterTimeSeconds += deltaTime;
+        m_waterSystem.Update(m_camera.Position, m_waterTimeSeconds);
+
+        const World::WaterMeshData& mesh = m_waterSystem.GetMesh();
+        if (!mesh.IsEmpty())
+        {
+            static_assert(sizeof(World::WaterVertex) ==
+                          sizeof(Renderer::WaterSurfaceVertex),
+                "World and Renderer water vertex layouts must match");
+            Renderer::WaterSurfaceMesh gpuMesh;
+            gpuMesh.Vertices.resize(mesh.Vertices.size());
+            std::memcpy(gpuMesh.Vertices.data(), mesh.Vertices.data(),
+                mesh.Vertices.size() * sizeof(Renderer::WaterSurfaceVertex));
+            gpuMesh.Indices = mesh.Indices;
+            gpuMesh.WaterLevel = mesh.WaterLevel;
+            gpuMesh.TimeSeconds = mesh.TimeSeconds;
+            m_renderer.GetModernPipeline().SubmitWaterMesh(gpuMesh);
+        }
+        m_renderer.GetModernPipeline().SetWaterTimeSeconds(m_waterTimeSeconds);
+    }
+
+    // M7-02: reuse World::VegetationSystem and the OW-012 GPU instancing
+    // contract for grass, tall grass, wildflowers and creek stones.
+    void InitializeVegetationSystem()
+    {
+        if (!m_terrainBridge || !m_terrainBridge->HasTerrain()) return;
+        m_vegetationDensity.Initialize(129u, 150.0f,
+            World::VegetationBiome::Grassland, 20261230u);
+        static const std::array<std::pair<float, float>, 8> road = {{
+            { 10.0f, 72.0f }, {  8.0f, 63.0f }, {  4.0f, 54.0f }, {  0.0f, 42.0f },
+            { -4.0f, 32.0f }, { -1.0f, 24.0f }, {  3.0f, 16.0f }, {  0.0f,  6.0f }
+        }};
+        for (uint32_t iz = 0; iz < 129u; ++iz)
+        {
+            for (uint32_t ix = 0; ix < 129u; ++ix)
+            {
+                // VegetationDensityMap::Sample maps world [0, worldSize] to [0, 1].
+                const float x = ix * (150.0f / 128.0f);
+                const float z = iz * (150.0f / 128.0f);
+                float density = 1.0f;
+                if (std::hypot(x, z + 14.0f) < 16.0f) density = 0.0f;
+                if (std::hypot(x + 9.0f, z - 7.0f) < 3.0f) density = 0.0f;
+                if (std::hypot(x - 11.0f, z - 10.0f) < 3.4f) density = 0.0f;
+                if (std::hypot(x - 6.0f, z - 18.0f) < 1.8f) density = 0.0f;
+                for (uint32_t s = 0; s + 1u < road.size(); ++s)
+                {
+                    const float ax = road[s].first, az = road[s].second;
+                    const float vx = road[s + 1u].first - ax;
+                    const float vz = road[s + 1u].second - az;
+                    const float t = std::clamp(
+                        ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz),
+                        0.0f, 1.0f);
+                    if (std::hypot(x - (ax + vx * t), z - (az + vz * t)) < 4.4f)
+                    {
+                        density = 0.0f;
+                        break;
+                    }
+                }
+                m_vegetationDensity.Set(ix, iz, density);
+            }
+        }
+
+        auto makeSpecies = [this](uint32_t id, const char* name,
+            const char* meshPath, const char* materialPath,
+            World::VegetationBiome biome, float density,
+            float minH, float maxH, float scaleMin, float scaleMax,
+            float windStrength, bool castShadow) -> World::VegetationSpecies
+        {
+            World::VegetationSpecies spec;
+            spec.Id = id;
+            spec.Name = name;
+            spec.Biome = biome;
+            spec.Density = density;
+            spec.MinHeight = minH;
+            spec.MaxHeight = maxH;
+            spec.MaxSlopeDegrees = 32.0f;
+            spec.ScaleMin = scaleMin;
+            spec.ScaleMax = scaleMax;
+            spec.LodNear = 36.0f;
+            spec.LodFar = 96.0f;
+            spec.WindStrength = windStrength;
+            spec.CastShadow = castShadow;
+            const auto meshId = Resource::AssetId::FromPath(
+                Resource::AssetType::Mesh, meshPath);
+            const auto materialId = Resource::AssetId::FromPath(
+                Resource::AssetType::Material, materialPath);
+            m_sceneRenderer.UploadInstancedAsset(meshId, materialId);
+            spec.Geometry = m_sceneRenderer.GetUploadedMesh(meshId);
+            spec.Material = m_sceneRenderer.GetMaterial(materialId);
+            return spec;
+        };
+        std::vector<World::VegetationSpecies> species;
+        species.push_back(makeSpecies(0, "GrassTuft",
+            "demo001/models/grasstuft.gltf#0.0", "materials/grasstuft_0.json",
+            World::VegetationBiome::Grassland, 0.85f, -0.88f, 4.0f,
+            1.10f, 1.85f, 0.22f, false));
+        species.push_back(makeSpecies(1, "TallGrass",
+            "demo001/models/tallgrass.gltf#0.0", "materials/tallgrass_0.json",
+            World::VegetationBiome::Grassland, 0.34f, -0.75f, 4.0f,
+            0.95f, 1.55f, 0.30f, false));
+        species.push_back(makeSpecies(2, "Wildflower",
+            "demo001/models/flower_cluster.gltf#0.0",
+            "materials/flower_cluster_0.json",
+            World::VegetationBiome::Grassland, 0.012f, -0.55f, 4.0f,
+            0.85f, 1.20f, 0.20f, false));
+        // Creek stones stay in the low bed / immediate banks around waterLevel
+        // (-1.05 m) so the meadow and dirt road are not littered with boulders.
+        species.push_back(makeSpecies(3, "CreekRock",
+            "demo001/models/creekrock.gltf#0.0", "materials/creekrock_0.json",
+            World::VegetationBiome::Wetland, 0.34f, -1.55f, -0.70f,
+            0.60f, 1.15f, 0.0f, true));
+
+        World::VegetationSystemConfig vc;
+        vc.CellSize = 12.0f;
+        vc.MaxCullDistance = 170.0f;
+        vc.MaxDrawCalls = 16u;
+        vc.WindEnabled = true;
+        vc.LodCrossfadeEnabled = true;
+        vc.Scatter.AttemptsPerCell = 40u;
+        vc.Scatter.DensityScale = 1.0f;
+        vc.Scatter.Seed = 20261230u;
+        m_vegetation.Initialize(m_terrainBridge.get(), &m_vegetationDensity,
+            std::move(species), vc);
+        for (int32_t cz = -7; cz <= 6; ++cz)
+        {
+            for (int32_t cx = -7; cx <= 6; ++cx)
+            {
+                m_vegetation.ActivateCell(
+                    static_cast<uint32_t>((cz + 7) * 14 + (cx + 7)), cx, cz);
+            }
+        }
+        m_vegetationTimeSeconds = 2.5f;
+        m_vegetation.Update(m_camera.Position, m_vegetationTimeSeconds);
+        AETHER_LOG_INFO("Demo001", "M7-02 vegetation initialized: ",
+            m_vegetation.GetStats().InstanceCount, " instances, ",
+            m_vegetation.GetStats().BatchCount, " batches");
+        for (const World::VegetationBatch& batch : m_vegetation.GetBatches())
+        {
+            AETHER_LOG_INFO("Demo001", "  vegetation batch lod=", batch.LodLevel,
+                " count=", batch.Count,
+                " mesh=", batch.Key.Geometry != nullptr,
+                " material=", batch.Key.Material != nullptr);
+        }
+    }
+
+    void UpdateVegetation(float deltaTime)
+    {
+        if (!m_vegetation.IsInitialized()) return;
+        if (deltaTime > 0.0f) m_vegetationTimeSeconds += deltaTime;
+        m_vegetation.Update(m_camera.Position, m_vegetationTimeSeconds);
+
+        std::vector<Renderer::InstanceSource> sources;
+        m_vegetation.BuildInstanceSources(sources);
+        const std::vector<Math::Vector4> wind = m_vegetation.BuildGpuWindData();
+        std::vector<Renderer::InstanceBufferData> gpuData(sources.size());
+        for (std::size_t i = 0; i < sources.size(); ++i)
+        {
+            gpuData[i].World = sources[i].Model;
+            gpuData[i].NormalMatrix = sources[i].Model;
+            gpuData[i].BaseColor = sources[i].BaseColor;
+            gpuData[i].Bounds = sources[i].Bounds;
+            gpuData[i].IndexCount = sources[i].Geometry
+                ? sources[i].Geometry->GetIndexCount() : 0u;
+        }
+        std::vector<Renderer::ModernPipeline::FoliageBatchDesc> batches;
+        for (const World::VegetationBatch& batch : m_vegetation.GetBatches())
+        {
+            Renderer::ModernPipeline::FoliageBatchDesc desc;
+            desc.Geometry = batch.Key.Geometry;
+            desc.Material = batch.Key.Material;
+            desc.InstanceOffset = batch.Offset;
+            desc.InstanceCount = batch.Count;
+            batches.push_back(desc);
+        }
+        m_renderer.GetModernPipeline().SubmitInstancedFoliage(
+            gpuData, wind, batches, m_vegetationTimeSeconds);
+    }
+
     void UpdateStage8Systems(float deltaTime)
     {
         m_world.ForEachComponent<Scene::AudioListenerComponent>(
@@ -1173,6 +1444,11 @@ private:
     Physics::PhysicsWorld m_physics;
     Gameplay::CharacterController m_character{ m_physics };
     std::unique_ptr<SceneTerrainBridge> m_terrainBridge;
+    World::WaterSystem m_waterSystem;
+    float m_waterTimeSeconds = 2.5f;
+    World::VegetationDensityMap m_vegetationDensity;
+    World::VegetationSystem m_vegetation;
+    float m_vegetationTimeSeconds = 2.5f;
     Resource::AssetManager m_assets;
     Scene::World m_world;
     Gameplay::InventorySystem m_inventory;

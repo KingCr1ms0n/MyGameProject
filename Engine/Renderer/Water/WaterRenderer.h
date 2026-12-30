@@ -65,7 +65,8 @@ public:
         ShaderCompiler& compiler,
         const char* shaderPath,
         RHI::RHIFormat colorFormat,
-        RHI::RHIFormat depthFormat);
+        RHI::RHIFormat depthFormat,
+        bool depthTestEnabled = true);
     void Shutdown() noexcept;
     bool IsInitialized() const noexcept { return m_pipeline != nullptr; }
 

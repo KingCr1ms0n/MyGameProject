@@ -300,6 +300,70 @@ bool ModernPipeline::InitializePasses()
     m_gbufferVS = std::move(vs.Bytecode);
     m_gbufferPS = std::move(ps.Bytecode);
 
+    // M7-02: instanced GBuffer pipeline for VegetationSystem batches. Reuses
+    // the exact same PBR root parameter indices (3..11 for t0..t8) and adds
+    // three vertex-stage SRV tables (t9=instances, t10=wind, t11=params).
+    {
+        const auto fvs = m_compiler->CompileFile(
+            AETHER_GBUFFER_INSTANCED_SHADER_PATH, "InstancedVSMain", "vs_6_0");
+        const auto fps = m_compiler->CompileFile(
+            AETHER_GBUFFER_INSTANCED_SHADER_PATH, "GBufferInstancedPSMain", "ps_6_0");
+        if (!fvs.Success || !fps.Success)
+        {
+            AETHER_LOG_ERROR("Renderer", "Instanced GBuffer shader failed: ",
+                fvs.Success ? fps.Diagnostics : fvs.Diagnostics);
+            return false;
+        }
+        RHI::RHIRootSignatureDesc fres{};
+        fres.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 1;
+        for (uint32_t reg = 0; reg < 9; ++reg)
+        {
+            RHI::RHIDescriptorTableDesc table{};
+            table.Visibility = RHI::RHIShaderVisibility::Pixel;
+            table.Ranges.push_back({ RHI::RHIDescriptorType::SRV, reg, 1, 0 });
+            fres.Tables.push_back(table);
+        }
+        for (uint32_t reg = 9; reg < 12; ++reg)
+        {
+            RHI::RHIDescriptorTableDesc table{};
+            table.Visibility = RHI::RHIShaderVisibility::Vertex;
+            table.Ranges.push_back({ RHI::RHIDescriptorType::SRV, reg, 1, 0 });
+            fres.Tables.push_back(table);
+        }
+        fres.StaticSamplers = rootDesc.StaticSamplers;
+        m_foliageRootSignature = m_device->CreateRootSignature(fres);
+
+        RHI::RHIGraphicsPipelineDesc fdesc = gbufferDesc;
+        fdesc.RootSignature = m_foliageRootSignature.get();
+        fdesc.VertexShader = { fvs.Bytecode.data(), static_cast<uint32_t>(fvs.Bytecode.size()) };
+        fdesc.PixelShader = { fps.Bytecode.data(), static_cast<uint32_t>(fps.Bytecode.size()) };
+        fdesc.CullMode = RHI::RHICullMode::None;
+        m_foliagePipeline = m_device->CreateGraphicsPipeline(fdesc);
+        if (!m_foliageRootSignature || !m_foliagePipeline)
+        {
+            AETHER_LOG_ERROR("Renderer", "Failed to create instanced GBuffer pipeline");
+            return false;
+        }
+        RHI::RHIBufferDesc paramsDesc{};
+        paramsDesc.SizeInBytes = sizeof(Math::Vector4) * 2u;
+        paramsDesc.Usage = RHI::RHIBufferUsage::Structured;
+        paramsDesc.StructureByteStride = sizeof(Math::Vector4);
+        paramsDesc.CPUAccessible = true;
+        paramsDesc.DebugName = "M7FoliageParams";
+        m_foliageParamsBuffer = m_device->CreateBuffer(paramsDesc);
+        RHI::RHIDescriptorHeapDesc heapDesc{};
+        heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
+        heapDesc.Capacity = 12u + 2u * 16u;
+        heapDesc.ShaderVisible = true;
+        m_foliageSRVHeap = m_device->CreateDescriptorHeap(heapDesc);
+        if (!m_foliageParamsBuffer || !m_foliageSRVHeap)
+        {
+            AETHER_LOG_ERROR("Renderer", "Failed to allocate instanced foliage resources");
+            return false;
+        }
+        m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageParamsBuffer, 11);
+    }
+
     const auto setupPass = [this, &fullscreenVS](
         PassIndex index, const char* name, const char* shader,
         const char* entry, const std::vector<RHI::RHIFormat>& formats,
@@ -586,6 +650,156 @@ void ModernPipeline::SetConfig(const Stage7Config& config)
     }
 }
 
+bool ModernPipeline::SubmitInstancedFoliage(
+    const std::vector<InstanceBufferData>& instances,
+    const std::vector<Math::Vector4>& windData,
+    const std::vector<FoliageBatchDesc>& batches,
+    float timeSeconds)
+{
+    m_foliageBatches.clear();
+    m_foliageInstanceCount = 0;
+    m_foliageTimeSeconds = timeSeconds;
+    if (!m_foliagePipeline || !m_foliageSRVHeap) return false;
+    if (instances.empty() || windData.size() < instances.size()) return true;
+
+    const uint32_t count = static_cast<uint32_t>(instances.size());
+    if (count > m_foliageCapacity)
+    {
+        RHI::RHIBufferDesc instanceDesc{};
+        instanceDesc.SizeInBytes = static_cast<uint64_t>(count) * sizeof(InstanceBufferData);
+        instanceDesc.Usage = RHI::RHIBufferUsage::Structured;
+        instanceDesc.StructureByteStride = sizeof(InstanceBufferData);
+        instanceDesc.CPUAccessible = true;
+        instanceDesc.DebugName = "M7FoliageInstances";
+        m_foliageInstanceBuffer = m_device->CreateBuffer(instanceDesc);
+
+        RHI::RHIBufferDesc windDesc{};
+        windDesc.SizeInBytes = static_cast<uint64_t>(count) * sizeof(Math::Vector4);
+        windDesc.Usage = RHI::RHIBufferUsage::Structured;
+        windDesc.StructureByteStride = sizeof(Math::Vector4);
+        windDesc.CPUAccessible = true;
+        windDesc.DebugName = "M7FoliageWind";
+        m_foliageWindBuffer = m_device->CreateBuffer(windDesc);
+        if (!m_foliageInstanceBuffer || !m_foliageWindBuffer)
+        {
+            m_foliageInstanceBuffer.reset();
+            m_foliageWindBuffer.reset();
+            m_foliageCapacity = 0;
+            return false;
+        }
+        m_foliageCapacity = count;
+    }
+    void* instanceMapped = m_foliageInstanceBuffer->Map();
+    void* windMapped = m_foliageWindBuffer->Map();
+    if (!instanceMapped || !windMapped)
+    {
+        m_foliageInstanceBuffer->Unmap();
+        m_foliageWindBuffer->Unmap();
+        return false;
+    }
+    std::memcpy(instanceMapped, instances.data(),
+        count * sizeof(InstanceBufferData));
+    std::memcpy(windMapped, windData.data(), count * sizeof(Math::Vector4));
+    m_foliageInstanceBuffer->Unmap();
+    m_foliageWindBuffer->Unmap();
+
+    m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageInstanceBuffer, 9);
+    m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageWindBuffer, 10);
+    for (const FoliageBatchDesc& batch : batches)
+    {
+        if (m_foliageBatches.size() >= 16u) break;
+        if (batch.Geometry && batch.Geometry->IsInitialized() &&
+            batch.Material && batch.Material->IsInitialized() &&
+            batch.InstanceCount > 0u)
+        {
+            m_foliageBatches.push_back(batch);
+        }
+    }
+    m_foliageInstanceCount = count;
+    return true;
+}
+
+void ModernPipeline::DrawInstancedFoliage(RHI::RHICommandList& commandList,
+    uint32_t frameIndex, const Camera& jitteredCamera)
+{
+    if (m_foliageBatches.empty() || !m_foliagePipeline || !m_foliageSRVHeap ||
+        !m_foliageParamsBuffer || !m_renderer)
+    {
+        return;
+    }
+    Renderer& r = *m_renderer;
+    if (frameIndex >= r.m_frameConstantBuffers.size()) return;
+
+    const Math::Vector4 params[2] = {
+        { m_foliageTimeSeconds, 0.28f, 1.7f, 1.0f },
+        { 0.89f, 0.0f, 0.45f, 0.0f }
+    };
+    void* mapped = m_foliageParamsBuffer->Map();
+    if (!mapped) return;
+    std::memcpy(mapped, params, sizeof(params));
+    m_foliageParamsBuffer->Unmap();
+
+    commandList.SetRootSignature(*m_foliageRootSignature);
+    commandList.SetPipelineState(*m_foliagePipeline);
+    commandList.SetGraphicsRootConstantBuffer(
+        BasicMaterial::kFrameConstantsParameter, *r.m_frameConstantBuffers[frameIndex]);
+    // ObjectConstants (b1) is declared by PBR.hlsl; bind a valid buffer so
+    // D3D12 GPU-Based Validation sees every root argument initialized.
+    commandList.SetGraphicsRootConstantBuffer(
+        BasicMaterial::kObjectConstantsParameter,
+        *r.m_objectConstantBuffers[frameIndex * Renderer::kMaxRenderItems]);
+    commandList.SetDescriptorHeap(*m_foliageSRVHeap);
+
+    const RHI::RHITexture& normalTexture = r.m_defaultNormalTexture->GetTexture();
+    const RHI::RHITexture& flatWhite = r.m_whiteTexture->GetTexture();
+    CreateSRV(*m_foliageSRVHeap, 0, normalTexture);
+    CreateSRV(*m_foliageSRVHeap, 1, r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(*m_foliageSRVHeap, 2, r.m_fallbackEnvironment.GetTexture());
+    CreateSRV(*m_foliageSRVHeap, 3, r.m_brdfLUT.GetTexture());
+    CreateSRV(*m_foliageSRVHeap, 4, flatWhite);
+    CreateSRV(*m_foliageSRVHeap, 5, *r.m_fallbackCascadeTexture);
+    CreateSRV(*m_foliageSRVHeap, 6, *r.m_fallbackPointShadowTexture);
+    CreateSRV(*m_foliageSRVHeap, 7, flatWhite);
+    CreateSRV(*m_foliageSRVHeap, 8, flatWhite);
+    for (uint32_t param = PBRMaterial::kNormalTextureParameter;
+         param <= PBRMaterial::kBaseColorTextureParameter; ++param)
+    {
+        commandList.SetGraphicsRootDescriptorTable(
+            param, *m_foliageSRVHeap, param - PBRMaterial::kNormalTextureParameter);
+    }
+    // Root parameters 12..14 map to vertex-stage t9..t11.
+    commandList.SetGraphicsRootDescriptorTable(12, *m_foliageSRVHeap, 9);
+    commandList.SetGraphicsRootDescriptorTable(13, *m_foliageSRVHeap, 10);
+    commandList.SetGraphicsRootDescriptorTable(14, *m_foliageSRVHeap, 11);
+
+    for (uint32_t b = 0; b < static_cast<uint32_t>(m_foliageBatches.size()); ++b)
+    {
+        const FoliageBatchDesc& batch = m_foliageBatches[b];
+        const RHI::RHITexture& itemNormal =
+            (batch.Material->HasNormalMap() && batch.Material->GetNormalTexture())
+                ? batch.Material->GetNormalTexture()->GetTexture() : normalTexture;
+        const RHI::RHITexture& itemBaseColor =
+            (batch.Material->HasBaseColorMap() && batch.Material->GetBaseColorTexture())
+                ? batch.Material->GetBaseColorTexture()->GetTexture() : flatWhite;
+        const uint32_t slot = 12u + b * 2u;
+        CreateSRV(*m_foliageSRVHeap, slot, itemNormal);
+        CreateSRV(*m_foliageSRVHeap, slot + 1u, itemBaseColor);
+        commandList.SetGraphicsRootDescriptorTable(
+            PBRMaterial::kNormalTextureParameter, *m_foliageSRVHeap, slot);
+        commandList.SetGraphicsRootDescriptorTable(
+            PBRMaterial::kBaseColorTextureParameter, *m_foliageSRVHeap, slot + 1u);
+        commandList.SetGraphicsRootConstantBuffer(
+            PBRMaterial::kMaterialConstantsParameter,
+            batch.Material->GetMaterialConstantsBuffer());
+        commandList.SetVertexBuffer(0, batch.Geometry->GetVertexBuffer());
+        commandList.SetIndexBuffer(
+            batch.Geometry->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
+        commandList.DrawIndexed(batch.Geometry->GetIndexCount(),
+            batch.InstanceCount, 0, 0, batch.InstanceOffset);
+    }
+    (void)jitteredCamera;
+}
+
 bool ModernPipeline::SubmitWaterMesh(const WaterSurfaceMesh& mesh)
 {
     if (!m_waterRenderer || !m_waterRenderer->IsInitialized()) return false;
@@ -622,6 +836,15 @@ void ModernPipeline::Shutdown()
     m_water.reset();
     if (m_waterRenderer) m_waterRenderer->Shutdown();
     m_waterRenderer.reset();
+    m_foliageBatches.clear();
+    m_foliageInstanceCount = 0;
+    m_foliageCapacity = 0;
+    m_foliageInstanceBuffer.reset();
+    m_foliageWindBuffer.reset();
+    m_foliageParamsBuffer.reset();
+    m_foliageSRVHeap.reset();
+    m_foliagePipeline.reset();
+    m_foliageRootSignature.reset();
     m_rtScene.reset();
     m_rtPipeline.reset();
     m_rtLibraryBytecode.clear();
@@ -1334,6 +1557,7 @@ void ModernPipeline::DrawDeferredGeometry(
             *r.m_objectConstantBuffers[frameIndex * Renderer::kMaxRenderItems + i]);
         commandList.DrawIndexed(item.Mesh->GetIndexCount());
     }
+    DrawInstancedFoliage(commandList, frameIndex, jitteredCamera);
 }
 
 void ModernPipeline::DrawForwardGeometry(
@@ -1748,12 +1972,14 @@ void ModernPipeline::Render(
                            m_config.WaterRefractionStrength,
                            m_config.WaterFoamEnabled ? 1.0f : 0.0f,
                            m_config.WaterShallowDepth };
-        wc.ColorParams = { 0.16f, 0.52f, 0.55f, 0.85f };
+        wc.ColorParams = m_config.WaterFlowEnabled
+            ? Math::Vector4{ 0.14f, 0.44f, 0.48f, 0.95f }
+            : Math::Vector4{ 0.16f, 0.52f, 0.55f, 0.85f };
         wc.SunParams = { lightDirection.X, lightDirection.Y,
                          lightDirection.Z, lightColor.W };
         wc.ScreenParams = { static_cast<float>(m_width),
                             static_cast<float>(m_height),
-                            1.0f,
+                            m_config.WaterFlowEnabled ? 2.0f : 1.0f,
                             m_config.WaterUnderwaterTint ? 1.0f : 0.0f };
         m_waterRenderer->SetConstants(frameIndex, wc);
         addPass("Water", { colorSource, "Depth" }, { "Water" },
@@ -1767,9 +1993,25 @@ void ModernPipeline::Render(
                 m_passes[static_cast<uint32_t>(PassIndex::Water)].Draw(
                     list, { const_cast<RHI::RHIBuffer*>(postCB) },
                     waterHeap, 0);
+                // M7-03: the RenderGraph leaves Depth in ShaderResource state
+                // for the downstream passes; temporarily transition it to
+                // DepthRead so hardware depth testing clips water behind banks,
+                // rocks and the character, then restore ShaderResource.
+                if (m_config.WaterFlowEnabled)
+                {
+                    list.TransitionBarrier(*m_depth,
+                        RHI::RHIResourceState::ShaderResource,
+                        RHI::RHIResourceState::DepthRead);
+                }
                 list.SetRenderTarget(m_rtvHeap->GetCPUHandle(14),
                     m_depthDSVHeap->GetCPUHandle(0));
                 m_waterRenderer->Draw(list, frameIndex, waterHeap, 0);
+                if (m_config.WaterFlowEnabled)
+                {
+                    list.TransitionBarrier(*m_depth,
+                        RHI::RHIResourceState::DepthRead,
+                        RHI::RHIResourceState::ShaderResource);
+                }
             });
         colorSource = "Water";
         colorTexturePtr = m_water.get();

@@ -152,6 +152,31 @@ def tex_forest_floor(x: int, y: int, s: int) -> tuple[float, float, float, float
     return v * (1.05 - moss * 0.35), v * (0.88 + moss * 0.25), v * (0.58 - moss * 0.15), 1.0
 
 
+def tex_grass_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """M7-02: natural meadow grass blade gradient with a few sun-dried stalks."""
+    v = y / s
+    vein = 0.80 + 0.20 * math.sin((x / s) * 28.0 + hash2(x // 6, y // 6, 101) * 4.0)
+    height_tone = smoothstep(0.0, 0.85, v)
+    dry = smoothstep(0.78, 0.96, hash2(x // 16, y // 16, 103))
+    r = (0.20 + 0.14 * height_tone + dry * 0.18) * vein
+    g = (0.40 + 0.22 * height_tone + dry * 0.04) * vein
+    b = (0.12 + 0.07 * height_tone) * vein
+    return clamp(r), clamp(g), clamp(b), 1.0
+
+
+def tex_rock_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """M7-03: weathered river stone with mossy lower patches."""
+    v = y / s
+    patch = hash2(x // 12, y // 12, 107)
+    grain = hash2(x, y, 109)
+    crack = 0.08 if hash2(x // 3, y // 8, 113) > 0.90 else 0.0
+    moss = smoothstep(0.70, 0.92, hash2(x // 18, y // 18, 127)) * (1.0 - smoothstep(0.5, 0.9, v))
+    tone = 0.44 + patch * 0.24 + grain * 0.12 - crack
+    return (clamp(tone * (0.96 - moss * 0.35)),
+            clamp(tone * (0.98 + moss * 0.10)),
+            clamp(tone * (0.92 - moss * 0.30)), 1.0)
+
+
 def tex_water(x: int, y: int, s: int) -> tuple[float, float, float, float]:
     """Clear shallow creek: layered flow ripples, caustics, pebbles and bank foam."""
     u, v = x / s, y / s
@@ -412,6 +437,8 @@ ATLASES = {
     "DiningAtlas": (tex_dining_atlas, 128),
     "CharacterAtlas": (tex_character_atlas, 128),
     "WaterAtlas": (tex_water, 512),
+    "GrassAtlas": (tex_grass_atlas, 256),
+    "RockAtlas": (tex_rock_atlas, 128),
 }
 
 # ---------------------------------------------------------------------------
@@ -460,13 +487,16 @@ def distance_to_road(x: float, z: float) -> float:
 
 
 def manor_height(x: float, z: float) -> float:
+    creek_dist = abs(z - creek_center_z(x))
+    creek_mask = math.exp(-(creek_dist * creek_dist) / (2.0 * 6.5 * 6.5))
+    hills = (0.55 * math.sin(x * 0.032 + 0.7) * math.cos(z * 0.028 - 0.4)
+             + 0.18 * math.sin(x * 0.085 - z * 0.072)) * (1.0 - 0.75 * creek_mask)
     rolling = (0.42 * math.sin(x * 0.045) * math.cos(z * 0.040)
                + 0.22 * math.sin((x + z) * 0.075)
-               + 0.14 * math.cos(x * 0.11 - z * 0.06))
+               + 0.14 * math.cos(x * 0.11 - z * 0.06) + hills)
     house_dist = math.hypot(x - HOUSE_X, z - HOUSE_Z)
     plateau = 1.0 - smoothstep(14.0, 26.0, house_dist)
     h = rolling * (1.0 - 0.88 * plateau) + 0.70 * plateau
-    creek_dist = abs(z - creek_center_z(x))
     h -= 2.40 * math.exp(-(creek_dist * creek_dist) / (2.0 * 3.6 * 3.6))
     road_dist = distance_to_road(x, z)
     crossing = math.exp(-(creek_dist * creek_dist) / (2.0 * 7.0 * 7.0))
@@ -480,7 +510,9 @@ def manor_layers(x: float, z: float) -> tuple[float, float, float, float]:
     road_dist = distance_to_road(x, z)
     creek_dist = abs(z - creek_center_z(x))
     road = 1.0 - smoothstep(2.0, 5.0, road_dist)
-    bank = (1.0 - smoothstep(3.0, 10.5, creek_dist)) * (1.0 - road)
+    stone_patch = smoothstep(0.62, 0.88,
+        0.5 + 0.5 * math.sin(x * 0.19 + 1.3) * math.cos(z * 0.17 - 0.6))
+    bank = ((1.0 - smoothstep(3.0, 10.5, creek_dist)) + stone_patch * 0.18) * (1.0 - road)
     edge = smoothstep(44.0, 70.0, max(abs(x), abs(z)))
     forest = edge * 0.85 * (1.0 - road) * (1.0 - bank)
     grass = max(0.04, 1.0 - road - bank - forest)
@@ -1174,6 +1206,71 @@ def build_creek_surface(atlas: bytes) -> dict:
                       atlas)
 
 
+def build_grass_tuft(atlas: bytes, tall: bool = False) -> dict:
+    """M7-02: clustered grass blades of varied height and lean for instancing."""
+    rng = random.Random(SEED + (211 if tall else 209))
+    m = MeshBuilder()
+    rect = (0, 0, 1, 1)
+    blade_count = 26 if not tall else 22
+    height_lo, height_hi = (0.22, 0.48) if not tall else (0.45, 0.85)
+    spread = 0.30 if not tall else 0.35
+    for _ in range(blade_count):
+        a = rng.uniform(0.0, 2.0 * math.pi)
+        rad = rng.uniform(0.0, spread)
+        bx, bz = math.cos(a) * rad, math.sin(a) * rad
+        h = rng.uniform(height_lo, height_hi)
+        lean = rng.uniform(0.08, 0.26) * h
+        la = a + rng.uniform(-0.6, 0.6)
+        tip = [bx + math.cos(la) * lean, h, bz + math.sin(la) * lean]
+        side = [-math.sin(la), 0.0, math.cos(la)]
+        m.add_leaf_blade([bx, 0.0, bz], tip, rng.uniform(0.055, 0.10), side,
+                         rect, normal_bias=[0.1, 0.95, 0.1])
+    name = "TallGrass" if tall else "GrassTuft"
+    return build_gltf(name, m,
+                      pbr("MeadowGrassBlades", [0.95, 0.95, 0.95, 1.0],
+                          0.0, 0.88, True), atlas)
+
+
+def build_creek_rock(atlas: bytes) -> dict:
+    """M7-03: irregular river stone placed along the creek bed and banks."""
+    m = MeshBuilder()
+    m.add_ellipsoid([0.0, 0.22, 0.0], [0.52, 0.28, 0.42], 7, 10,
+                    rect=(0, 0, 1, 1), bulge=0.34, seed=SEED + 307)
+    return build_gltf("CreekRock", m,
+                      pbr("CreekStone", [0.92, 0.92, 0.90, 1.0],
+                          0.0, 0.86, False), atlas)
+
+
+def generate_creek_wav(path: Path, seconds: float = 4.0, rate: int = 48000) -> None:
+    """M7-03: looping procedural creek ambience (mono 48kHz 16-bit PCM)."""
+    rng = random.Random(SEED + 401)
+    n = int(seconds * rate)
+    samples = [0.0] * n
+    low = 0.0
+    band = 0.0
+    for i in range(n):
+        white = rng.uniform(-1.0, 1.0)
+        low = low * 0.96 + white * 0.04
+        band = band * 0.72 + white * 0.28
+        t = i / rate
+        babble = 0.10 * math.sin(2.0 * math.pi * 2.3 * t) + \
+                 0.06 * math.sin(2.0 * math.pi * 5.7 * t + 1.1)
+        s = (low * 2.4 + (band - low) * 0.55) * (0.85 + babble)
+        samples[i] = max(-1.0, min(1.0, s * 0.65))
+    fade = int(0.15 * rate)
+    for i in range(fade):
+        a = i / fade
+        samples[i] = samples[i] * a + samples[n - fade + i] * (1.0 - a)
+    samples = samples[:n - fade]
+    pcm = b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 32767.0))
+                   for s in samples)
+    header = struct.pack("<4sI4s4sIHHIIHH", b"RIFF", 36 + len(pcm), b"WAVE",
+                         b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16)
+    header += struct.pack("<4sI", b"data", len(pcm))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + pcm)
+
+
 # ---------------------------------------------------------------------------
 # Static renderable terrain + road meshes (baked 4-layer splat palette)
 # ---------------------------------------------------------------------------
@@ -1747,6 +1844,9 @@ def main() -> None:
         "DiningChair": build_dining_chair(atlases["DiningAtlas"]),
         "DiningSet": build_dining_set(atlases["DiningAtlas"]),
         "CreekSurface": build_creek_surface(atlases["WaterAtlas"]),
+        "GrassTuft": build_grass_tuft(atlases["GrassAtlas"], tall=False),
+        "TallGrass": build_grass_tuft(atlases["GrassAtlas"], tall=True),
+        "CreekRock": build_creek_rock(atlases["RockAtlas"]),
         "Character": build_character(atlases["CharacterAtlas"]),
         "Terrain_150m": build_terrain_150m(blob, terrain_png),
         "DirtRoad": build_dirt_road(blob, road_png),
@@ -1763,6 +1863,10 @@ def main() -> None:
             assert all(norms[i + 1] > 0.5 for i in range(0, len(norms), 3)), \
                 f"{name} has downward-facing normals"
         produced.append(path)
+
+    audio_path = ROOT / "Content" / "Audio" / "ManorCreek.wav"
+    generate_creek_wav(audio_path)
+    produced.append(audio_path)
 
     total = sum(p.stat().st_size for p in produced)
     print(f"Generated {len(produced)} Demo001 assets ({total} bytes), seed={SEED}")

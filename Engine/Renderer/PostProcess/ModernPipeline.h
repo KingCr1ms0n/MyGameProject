@@ -17,6 +17,7 @@
 #include "Renderer/Scene/Camera.h"
 #include "Renderer/Scene/RenderItem.h"
 #include "Renderer/Shader/ShaderCompiler.h"
+#include "Renderer/Instancing/InstanceTypes.h"
 #include "Renderer/Water/WaterRenderer.h"
 #include "RHI/RHICommandList.h"
 #include "RHI/RHIContext.h"
@@ -133,6 +134,9 @@ struct Stage7Config
     float WaterTimeSeconds = 0.0f;
     bool WaterFoamEnabled = true;
     bool WaterUnderwaterTint = true;
+    // M7-03: opt-in creek flow detail (scrolling ripples, shallow riverbed
+    // transparency, bank foam). Off preserves the OW-014 baseline goldens.
+    bool WaterFlowEnabled = false;
     // M6-01: 0 = normal PostFinal rendering; 1..10 = debug views
     // (albedo, world normal, roughness, metallic, AO, shadow, depth,
     //  HDR scene, tone-map before/after, fog contribution).
@@ -225,6 +229,8 @@ public:
 
     const Stage7Config& GetConfig() const { return m_config; }
     void SetConfig(const Stage7Config& config);
+    // M7-03: advance water animation without forcing a full config rebuild.
+    void SetWaterTimeSeconds(float seconds) noexcept { m_config.WaterTimeSeconds = seconds; }
     bool EnsureSize(
         uint32_t width, uint32_t height, const float clearColor[4] = nullptr);
 
@@ -265,6 +271,21 @@ public:
     {
         return m_rtCacheStats;
     }
+
+    // M7-02: GPU-instanced foliage batches produced by World::VegetationSystem.
+    struct FoliageBatchDesc
+    {
+        const Mesh* Geometry = nullptr;
+        const PBRMaterial* Material = nullptr;
+        uint32_t InstanceOffset = 0;
+        uint32_t InstanceCount = 0;
+    };
+    bool SubmitInstancedFoliage(
+        const std::vector<InstanceBufferData>& instances,
+        const std::vector<Math::Vector4>& windData,
+        const std::vector<FoliageBatchDesc>& batches,
+        float timeSeconds);
+    uint32_t GetFoliageInstanceCount() const noexcept { return m_foliageInstanceCount; }
 
     // OW-014: submit Cell-streamed water surface mesh to the GPU water pass.
     bool SubmitWaterMesh(const WaterSurfaceMesh& mesh);
@@ -351,6 +372,9 @@ private:
     void BindDebugViewSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
                            const RHI::RHITexture& atmosphere,
                            const RHI::RHITexture& bloom);
+    void DrawInstancedFoliage(RHI::RHICommandList& commandList,
+                              uint32_t frameIndex,
+                              const Camera& jitteredCamera);
     void UpdateJitter(uint32_t width, uint32_t height);
 
     RHI::RHIDevice* m_device = nullptr;
@@ -377,6 +401,18 @@ private:
     std::unique_ptr<RHI::RHITexture> m_water;
     std::unique_ptr<WaterRenderer> m_waterRenderer;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_rtvHeap;
+
+    // M7-02: instanced vegetation GBuffer pipeline and GPU buffers.
+    std::unique_ptr<RHI::RHIRootSignature> m_foliageRootSignature;
+    std::unique_ptr<RHI::RHIPipelineState> m_foliagePipeline;
+    std::unique_ptr<RHI::RHIBuffer> m_foliageInstanceBuffer;
+    std::unique_ptr<RHI::RHIBuffer> m_foliageWindBuffer;
+    std::unique_ptr<RHI::RHIBuffer> m_foliageParamsBuffer;
+    std::unique_ptr<RHI::RHIDescriptorHeap> m_foliageSRVHeap;
+    std::vector<FoliageBatchDesc> m_foliageBatches;
+    uint32_t m_foliageInstanceCount = 0;
+    uint32_t m_foliageCapacity = 0;
+    float m_foliageTimeSeconds = 0.0f;
 
     // Stage 11 DXR ray tracing state (null when hardware DXR is unavailable).
     std::unique_ptr<RHI::RHIRayTracing> m_rayTracing;
