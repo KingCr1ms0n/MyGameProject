@@ -599,6 +599,186 @@
       "origin": "Source",
       "path": "demo001/models/creekrock.gltf#0.0",
       "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://manorfence/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "manorfencePBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/manorfence_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/manorfence.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://lanternpost/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "lanternpostPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/lanternpost_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/lanternpost.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://stonewell/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "stonewellPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/stonewell_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/stonewell.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://woodenbench/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "woodenbenchPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/woodenbench_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/woodenbench.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://firewoodstack/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "firewoodstackPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/firewoodstack_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/firewoodstack.gltf#0.0",
+      "type": "Mesh"
+    },
+    {
+      "material": {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "baseColorTexture": "embedded://stoneplanter/0",
+        "doubleSided": false,
+        "emissive": [
+          0,
+          0,
+          0
+        ],
+        "metallic": 0.05,
+        "metallicRoughnessTexture": "",
+        "name": "stoneplanterPBR",
+        "normalTexture": "",
+        "roughness": 0.86
+      },
+      "origin": "Runtime",
+      "path": "materials/stoneplanter_0.json",
+      "type": "Material"
+    },
+    {
+      "origin": "Source",
+      "path": "demo001/models/stoneplanter.gltf#0.0",
+      "type": "Mesh"
     }
   ],
   "entities": [
@@ -3341,6 +3521,1088 @@
       }
     },
     {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_0",
+      "slotIndex": 84,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -14,
+          0.0617882498,
+          0
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_1",
+      "slotIndex": 85,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -14,
+          -0.323559284,
+          4
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_2",
+      "slotIndex": 86,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -14,
+          -0.480521888,
+          8
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_3",
+      "slotIndex": 87,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -14,
+          -0.41367352,
+          12
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_4",
+      "slotIndex": 88,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          0.894193053,
+          0
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_5",
+      "slotIndex": 89,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          1.017905,
+          4
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_6",
+      "slotIndex": 90,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          1.06912792,
+          8
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_7",
+      "slotIndex": 91,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          1.02714503,
+          12
+        ],
+        "rotation": [
+          0,
+          1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_8",
+      "slotIndex": 92,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -10,
+          -0.15858908,
+          14
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_9",
+      "slotIndex": 93,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -6,
+          0.077037856,
+          14
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/manorfence_0.json",
+        "mesh": "demo001/models/manorfence.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "ManorFence_10",
+      "slotIndex": 94,
+      "transform": {
+        "parent": 0,
+        "position": [
+          10,
+          0.893964767,
+          14
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/stonewell_0.json",
+        "mesh": "demo001/models/stonewell.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "StoneWell",
+      "slotIndex": 95,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -11.5,
+          -0.0344072655,
+          4.5
+        ],
+        "rotation": [
+          0,
+          0.349999994,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "StoneWellCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          1.04999995,
+          0.600000024,
+          1.04999995
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 96,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -11.5,
+          0.565592766,
+          4.5
+        ],
+        "rotation": [
+          0,
+          0.349999994,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/firewoodstack_0.json",
+        "mesh": "demo001/models/firewoodstack.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "FirewoodStack",
+      "slotIndex": 97,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -7.5999999,
+          0.705802798,
+          -15.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "FirewoodStackCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.899999976,
+          0.400000006,
+          0.439999998
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 98,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -7.5999999,
+          1.10580277,
+          -15.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/woodenbench_0.json",
+        "mesh": "demo001/models/woodenbench.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "WoodenBench_Courtyard",
+      "slotIndex": 99,
+      "transform": {
+        "parent": 0,
+        "position": [
+          11.5,
+          0.99310261,
+          4.5
+        ],
+        "rotation": [
+          0,
+          -1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "WoodenBench_CourtyardCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.280000001,
+          0.479999989,
+          0.850000024
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 100,
+      "transform": {
+        "parent": 0,
+        "position": [
+          11.5,
+          1.47310257,
+          4.5
+        ],
+        "rotation": [
+          0,
+          -1.57079637,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/woodenbench_0.json",
+        "mesh": "demo001/models/woodenbench.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "WoodenBench_Creek",
+      "slotIndex": 101,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          -0.283385485,
+          38.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "WoodenBench_CreekCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.850000024,
+          0.479999989,
+          0.280000001
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 102,
+      "transform": {
+        "parent": 0,
+        "position": [
+          14,
+          0.196614504,
+          38.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/stoneplanter_0.json",
+        "mesh": "demo001/models/stoneplanter.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "StonePlanter_Left",
+      "slotIndex": 103,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -3.79999995,
+          0.722480178,
+          -9.39999962
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "StonePlanter_LeftCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.699999988,
+          0.300000012,
+          0.349999994
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 104,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -3.79999995,
+          1.02248025,
+          -9.39999962
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/stoneplanter_0.json",
+        "mesh": "demo001/models/stoneplanter.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "StonePlanter_Right",
+      "slotIndex": 105,
+      "transform": {
+        "parent": 0,
+        "position": [
+          3.79999995,
+          0.762694418,
+          -9.39999962
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "StonePlanter_RightCollider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.699999988,
+          0.300000012,
+          0.349999994
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 106,
+      "transform": {
+        "parent": 0,
+        "position": [
+          3.79999995,
+          1.06269443,
+          -9.39999962
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/lanternpost_0.json",
+        "mesh": "demo001/models/lanternpost.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "LanternPost_0",
+      "slotIndex": 107,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -4.80000019,
+          0.200870007,
+          14.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "LanternPost_0Collider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.239999995,
+          1.45000005,
+          0.239999995
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 108,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -4.80000019,
+          1.65087008,
+          14.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/lanternpost_0.json",
+        "mesh": "demo001/models/lanternpost.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "LanternPost_1",
+      "slotIndex": 109,
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.80000019,
+          0.897429883,
+          14.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "LanternPost_1Collider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.239999995,
+          1.45000005,
+          0.239999995
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 110,
+      "transform": {
+        "parent": 0,
+        "position": [
+          8.80000019,
+          2.34742999,
+          14.1999998
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/lanternpost_0.json",
+        "mesh": "demo001/models/lanternpost.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "LanternPost_2",
+      "slotIndex": 111,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -5.19999981,
+          0.713538468,
+          -6.5999999
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "LanternPost_2Collider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.239999995,
+          1.45000005,
+          0.239999995
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 112,
+      "transform": {
+        "parent": 0,
+        "position": [
+          -5.19999981,
+          2.16353846,
+          -6.5999999
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "meshRenderer": {
+        "castShadow": true,
+        "material": "materials/lanternpost_0.json",
+        "mesh": "demo001/models/lanternpost.gltf#0.0",
+        "receiveShadow": true,
+        "submeshIndex": -1,
+        "visible": true
+      },
+      "name": "LanternPost_3",
+      "slotIndex": 113,
+      "transform": {
+        "parent": 0,
+        "position": [
+          5.19999981,
+          0.777007103,
+          -6.5999999
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
+      "generation": 1,
+      "name": "LanternPost_3Collider",
+      "physics": {
+        "enabled": true,
+        "friction": 0.699999988,
+        "halfExtents": [
+          0.239999995,
+          1.45000005,
+          0.239999995
+        ],
+        "halfHeight": 0.5,
+        "isSensor": false,
+        "layer": 0,
+        "mass": 1,
+        "motion": "Static",
+        "radius": 0.5,
+        "restitution": 0,
+        "shape": "Box"
+      },
+      "slotIndex": 114,
+      "transform": {
+        "parent": 0,
+        "position": [
+          5.19999981,
+          2.22700715,
+          -6.5999999
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "useCustomLocalMatrix": false
+      }
+    },
+    {
       "animation": {
         "autoPlay": true,
         "clips": [
@@ -3384,7 +4646,7 @@
         "visible": true
       },
       "name": "PlayerCharacter",
-      "slotIndex": 84,
+      "slotIndex": 115,
       "transform": {
         "parent": 0,
         "position": [
@@ -3421,7 +4683,7 @@
         "type": "Directional"
       },
       "name": "SunLight",
-      "slotIndex": 85,
+      "slotIndex": 116,
       "transform": {
         "parent": 0,
         "position": [
@@ -3458,7 +4720,7 @@
         "type": "Directional"
       },
       "name": "SkyAmbientFill",
-      "slotIndex": 86,
+      "slotIndex": 117,
       "transform": {
         "parent": 0,
         "position": [
@@ -3494,7 +4756,7 @@
       },
       "generation": 1,
       "name": "MainCamera",
-      "slotIndex": 87,
+      "slotIndex": 118,
       "transform": {
         "parent": 0,
         "position": [
@@ -3542,7 +4804,7 @@
       },
       "generation": 1,
       "name": "AmbientWind",
-      "slotIndex": 88,
+      "slotIndex": 119,
       "transform": {
         "parent": 0,
         "position": [
@@ -3590,7 +4852,7 @@
       },
       "generation": 1,
       "name": "MeadowBirds",
-      "slotIndex": 89,
+      "slotIndex": 120,
       "transform": {
         "parent": 0,
         "position": [
@@ -3638,7 +4900,7 @@
       },
       "generation": 1,
       "name": "CreekWater",
-      "slotIndex": 90,
+      "slotIndex": 121,
       "transform": {
         "parent": 0,
         "position": [
@@ -3686,7 +4948,7 @@
       },
       "generation": 1,
       "name": "CreekWaterEast",
-      "slotIndex": 91,
+      "slotIndex": 122,
       "transform": {
         "parent": 0,
         "position": [

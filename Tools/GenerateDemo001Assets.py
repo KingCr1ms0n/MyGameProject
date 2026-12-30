@@ -177,6 +177,39 @@ def tex_rock_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
             clamp(tone * (0.92 - moss * 0.30)), 1.0)
 
 
+def tex_manor_detail_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
+    """M7-05: four-quadrant estate detail atlas (wood / stone / iron / lantern)."""
+    u, v = x / s, 1.0 - y / s
+    lx, ly = (x % (s // 2)) / (s // 2), (y % (s // 2)) / (s // 2)
+    qx, qy = int(u * 2.0), int(v * 2.0)
+    grain = (hash2(x, y, 173) - 0.5) * 0.06
+    if qx == 0 and qy == 0:  # warm weathered oak, vertical plank grain
+        plank = int(lx * 5.0)
+        seam = 0.12 if (lx * 5.0) % 1.0 < 0.06 else 0.0
+        streak = math.sin(ly * 34.0 + hash2(plank, 0, 179) * 7.0) * 0.08
+        tone = 0.52 + hash2(plank, 1, 181) * 0.16 + streak + grain - seam
+        return clamp(tone * 1.10), clamp(tone * 0.80), clamp(tone * 0.50), 1.0
+    if qx == 1 and qy == 0:  # coarse cool-grey coursed manor stonework
+        row = int(ly * 3.0)
+        offset = 0.5 if row % 2 else 0.0
+        col = int((lx + offset) * 2.0)
+        mortar = 0.20 if ((ly * 3.0) % 1.0 < 0.08 or
+                          ((lx + offset) * 2.0) % 1.0 < 0.06) else 0.0
+        tone = 0.58 + hash2(col, row, 191) * 0.18 + grain - mortar
+        return clamp(tone * 0.90), clamp(tone * 0.93), clamp(tone * 0.92), 1.0
+    if qx == 0 and qy == 1:  # forged iron, readable in shadow
+        hammer = hash2(x // 5, y // 5, 193) * 0.10
+        tone = 0.24 + hammer + grain
+        return clamp(tone * 0.96), clamp(tone * 1.00), clamp(tone * 1.08), 1.0
+    # Warm amber lantern glass with lead mullions.
+    frame = 0.10 if (lx < 0.06 or lx > 0.94 or ly < 0.06 or ly > 0.94 or
+                     abs(lx - 0.5) < 0.035 or abs(ly - 0.5) < 0.035) else 0.0
+    glow = 0.86 + 0.10 * math.sin(lx * 9.0) * math.cos(ly * 9.0) + grain
+    return clamp(glow * (1.0 - frame) + 0.16 * frame), \
+           clamp(glow * 0.58 * (1.0 - frame) + 0.16 * frame), \
+           clamp(glow * 0.22 * (1.0 - frame) + 0.18 * frame), 1.0
+
+
 def tex_water(x: int, y: int, s: int) -> tuple[float, float, float, float]:
     """Clear shallow creek: layered flow ripples, caustics, pebbles and bank foam."""
     u, v = x / s, y / s
@@ -439,6 +472,7 @@ ATLASES = {
     "WaterAtlas": (tex_water, 512),
     "GrassAtlas": (tex_grass_atlas, 256),
     "RockAtlas": (tex_rock_atlas, 128),
+    "ManorDetailAtlas": (tex_manor_detail_atlas, 256),
 }
 
 # ---------------------------------------------------------------------------
@@ -1575,6 +1609,141 @@ def build_dirt_road(blob_data, atlas: bytes) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# M7-05: procedural manor estate detail props sharing one 4-quadrant atlas
+# ---------------------------------------------------------------------------
+
+# GLTFImporter flips the V axis on import, so rect v=[0.5,1] samples the
+# tex_*_atlas upper half (qy=0) and v=[0,0.5] samples the lower half (qy=1).
+DETAIL_WOOD = (0.0, 0.5, 0.5, 1.0)
+DETAIL_STONE = (0.5, 0.5, 1.0, 1.0)
+DETAIL_IRON = (0.0, 0.0, 0.5, 0.5)
+DETAIL_LAMP = (0.5, 0.0, 1.0, 0.5)
+
+
+def detail_material() -> dict:
+    return pbr("ManorEstateDetails", [1.0, 1.0, 1.0, 1.0], 0.05, 0.86)
+
+
+def build_manor_fence(atlas: bytes) -> dict:
+    """4.0 m oak estate fence with posts, pales and forged iron brackets."""
+    m = MeshBuilder()
+    for px in (-1.92, 0.0, 1.92):
+        m.add_box([px, 0.575, 0.0], [0.15, 1.15, 0.15], DETAIL_WOOD)
+        m.add_box([px, 1.19, 0.0], [0.19, 0.08, 0.19], DETAIL_WOOD)
+        for ry in (0.36, 0.88):
+            m.add_box([px, ry, 0.055], [0.17, 0.06, 0.03], DETAIL_IRON)
+    for ry in (0.36, 0.88):
+        m.add_box([0.0, ry, 0.0], [3.92, 0.10, 0.07], DETAIL_WOOD)
+    for i in range(9):
+        px = -1.6 + i * 0.4
+        m.add_box([px, 0.60, 0.0], [0.065, 0.96, 0.045], DETAIL_WOOD)
+    return build_gltf("ManorFence", m, detail_material(), atlas)
+
+
+def build_lantern_post(atlas: bytes) -> dict:
+    """2.9 m wrought-iron estate lantern with warm amber glass panes."""
+    m = MeshBuilder()
+    m.add_box([0.0, 0.13, 0.0], [0.46, 0.26, 0.46], DETAIL_STONE)
+    m.add_tube([0.0, 0.24, 0.0], [0.0, 2.35, 0.0], 0.095, 0.075, 8, DETAIL_IRON)
+    m.add_box([0.0, 0.32, 0.0], [0.22, 0.06, 0.22], DETAIL_IRON)
+    m.add_box([0.0, 2.38, 0.0], [0.46, 0.05, 0.46], DETAIL_IRON)
+    m.add_box([0.0, 2.63, 0.0], [0.34, 0.46, 0.34], DETAIL_LAMP)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add_box([sx * 0.19, 2.63, sz * 0.19],
+                      [0.04, 0.52, 0.04], DETAIL_IRON)
+    m.add_box([0.0, 2.90, 0.0], [0.50, 0.05, 0.50], DETAIL_IRON)
+    apex = [0.0, 3.10, 0.0]
+    ring = [(-0.23, 2.93, -0.23), (0.23, 2.93, -0.23),
+            (0.23, 2.93, 0.23), (-0.23, 2.93, 0.23)]
+    for i in range(4):
+        m.add_quad(ring[i], ring[(i + 1) % 4], apex, apex, DETAIL_IRON)
+    m.add_tube([0.0, 3.10, 0.0], [0.0, 3.20, 0.0], 0.04, 0.02, 6, DETAIL_IRON)
+    return build_gltf("LanternPost", m, detail_material(), atlas)
+
+
+def build_stone_well(atlas: bytes) -> dict:
+    """Coursed stone wishing well with timber A-frame, roof, rope and bucket."""
+    m = MeshBuilder()
+    segments = 14
+    radius = 0.85
+    for i in range(segments):
+        a = 2.0 * math.pi * i / segments
+        px, pz = radius * math.cos(a), radius * math.sin(a)
+        yaw = -(a + math.pi * 0.5)
+        m.add_box([px, 0.44, pz], [0.42, 0.88, 0.24], DETAIL_STONE, yaw)
+        m.add_box([px * 1.02, 0.93, pz * 1.02], [0.44, 0.12, 0.30],
+                  DETAIL_STONE, yaw)
+    m.add_tube([0.0, 0.30, 0.0], [0.0, 0.32, 0.0], 0.72, 0.72, 14, DETAIL_IRON)
+    for sx in (-1, 1):
+        m.add_box([sx * 0.96, 1.08, 0.0], [0.13, 2.16, 0.13], DETAIL_WOOD)
+        m.add_box([sx * 0.96, 0.16, 0.0], [0.22, 0.32, 0.22], DETAIL_STONE)
+    m.add_box([0.0, 2.18, 0.0], [2.18, 0.13, 0.13], DETAIL_WOOD)
+    # Gabled timber roof (two sloping panels + ridge).
+    m.add_quad([-1.10, 2.22, -0.58], [-1.10, 2.22, 0.58],
+               [0.0, 2.62, 0.58], [0.0, 2.62, -0.58], DETAIL_WOOD)
+    m.add_quad([0.0, 2.62, -0.58], [0.0, 2.62, 0.58],
+               [1.10, 2.22, 0.58], [1.10, 2.22, -0.58], DETAIL_WOOD)
+    m.add_box([0.0, 2.63, 0.0], [0.10, 0.07, 1.24], DETAIL_WOOD)
+    # Rope and hanging oak bucket.
+    m.add_tube([0.0, 2.12, 0.0], [0.0, 1.34, 0.0], 0.022, 0.022, 5, DETAIL_IRON)
+    m.add_tube([0.0, 1.08, 0.0], [0.0, 1.34, 0.0], 0.15, 0.19, 8, DETAIL_WOOD)
+    m.add_box([0.0, 1.30, 0.0], [0.38, 0.035, 0.38], DETAIL_IRON)
+    return build_gltf("StoneWell", m, detail_material(), atlas)
+
+
+def build_wooden_bench(atlas: bytes) -> dict:
+    """1.7 m oak garden bench with iron side braces."""
+    m = MeshBuilder()
+    for z in (0.16, 0.0, -0.14):
+        m.add_box([0.0, 0.46, z], [1.68, 0.05, 0.14], DETAIL_WOOD)
+    for y in (0.68, 0.82, 0.96):
+        m.add_box([0.0, y, -0.30], [1.68, 0.11, 0.045], DETAIL_WOOD)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add_box([sx * 0.70, 0.23, sz * 0.20], [0.09, 0.46, 0.09], DETAIL_WOOD)
+        m.add_box([sx * 0.70, 0.51, -0.30], [0.09, 1.02, 0.09], DETAIL_WOOD)
+        m.add_box([sx * 0.70, 0.36, -0.05], [0.04, 0.05, 0.52], DETAIL_IRON)
+    return build_gltf("WoodenBench", m, detail_material(), atlas)
+
+
+def build_firewood_stack(atlas: bytes) -> dict:
+    """Stacked split logs on a stone plinth with timber end posts."""
+    m = MeshBuilder()
+    m.add_box([0.0, 0.07, 0.0], [1.75, 0.14, 0.82], DETAIL_STONE)
+    for layer in range(3):
+        y = 0.22 + layer * 0.15
+        shift = 0.09 if layer % 2 else 0.0
+        for i in range(9):
+            px = -0.72 + i * 0.18 + shift
+            if abs(px) > 0.80:
+                continue
+            m.add_tube([px, y, -0.33], [px, y, 0.33], 0.082, 0.082,
+                       7, DETAIL_WOOD, seed=layer * 31 + i, bulge=0.08)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add_box([sx * 0.86, 0.50, sz * 0.34], [0.08, 0.78, 0.08], DETAIL_WOOD)
+    return build_gltf("FirewoodStack", m, detail_material(), atlas)
+
+
+def build_stone_planter(atlas: bytes) -> dict:
+    """Coursed stone courtyard trough with dark soil and iron corner straps."""
+    m = MeshBuilder()
+    m.add_box([0.0, 0.04, 0.0], [1.35, 0.08, 0.65], DETAIL_STONE)
+    for sx in (-1, 1):
+        m.add_box([sx * 0.625, 0.32, 0.0], [0.10, 0.48, 0.45], DETAIL_STONE)
+        m.add_box([sx * 0.66, 0.58, 0.0], [0.14, 0.07, 0.72], DETAIL_STONE)
+    for sz in (-1, 1):
+        m.add_box([0.0, 0.32, sz * 0.275], [1.35, 0.48, 0.10], DETAIL_STONE)
+        m.add_box([0.0, 0.58, sz * 0.325], [1.45, 0.07, 0.14], DETAIL_STONE)
+    m.add_box([0.0, 0.44, 0.0], [1.12, 0.10, 0.44], DETAIL_IRON)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.add_box([sx * 0.67, 0.34, sz * 0.31], [0.05, 0.38, 0.05], DETAIL_IRON)
+    return build_gltf("StonePlanter", m, detail_material(), atlas)
+
+
+# ---------------------------------------------------------------------------
 # Skinned Character.gltf with Idle / Walk / Run / Jump animation clips
 # ---------------------------------------------------------------------------
 
@@ -1930,6 +2099,12 @@ def main() -> None:
         "Character": build_character(atlases["CharacterAtlas"]),
         "Terrain_150m": build_terrain_150m(blob, terrain_png),
         "DirtRoad": build_dirt_road(blob, road_png),
+        "ManorFence": build_manor_fence(atlases["ManorDetailAtlas"]),
+        "LanternPost": build_lantern_post(atlases["ManorDetailAtlas"]),
+        "StoneWell": build_stone_well(atlases["ManorDetailAtlas"]),
+        "WoodenBench": build_wooden_bench(atlases["ManorDetailAtlas"]),
+        "FirewoodStack": build_firewood_stack(atlases["ManorDetailAtlas"]),
+        "StonePlanter": build_stone_planter(atlases["ManorDetailAtlas"]),
     }
     for name, gltf in models.items():
         path = MODELS_DIR / (name + ".gltf")

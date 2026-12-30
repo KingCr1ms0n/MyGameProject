@@ -135,3 +135,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
   * 注：`-j 8` 高并发首轮出现 1 次 `Demo001DayNightRenderTests` 的 `Stage7GBufferAlbedoMetallic` barrier layout GPU-Based Validation 偶发报错；该用例单跑 PASS，降并发 `-j 4` 全量 473/473 PASS，与土路资产改动无关。
 * `Build/Packages/Demo001-Release` 重打包 **93 files / 60,408,104 bytes，`VERIFIED`**（含 `manifest.json` 共 94 files / 60,419,264 bytes），独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`；最终对比图 `Compare/M7/15_dirtroad_overview.png`、`16_dirtroad_closeup.png`；详见 `M7Report.md` 第五节。
+
+## 11. M7-05 庄园环境细节回归（2026-12-30）
+
+* 新增 `ManorDetailAtlas` 与 6 个程序化道具（`ManorFence` / `LanternPost` / `StoneWell` / `WoodenBench` / `FirewoodStack` / `StonePlanter`），前院 11 段栅栏、4 盏灯柱、1 座石井、2 张长椅、1 堆柴、2 个石花坛及 10 个静态碰撞体；植被密度场新增 6 处道具排斥区。场景 **123 entities / 89 meshes**，小于普通 `RenderItem ≤ 96` 与 `kMaxRenderItems = 128`；高度场镜像偏差仍 `0.00008 m`。
+* 修复 `GLTFImporter` V 轴翻转导致的四象限错位（石井误用暖灯象限、栅栏误用铁象限），6 个道具材质在 Debug Layer + GPU-Based Validation 下 `[ERROR]` 为 0。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
+* `Build/Packages/Demo001-Release` 重打包 **99 files / 61,354,962 bytes，`VERIFIED`**（含 `manifest.json` 共 100 files / 61,366,878 bytes），6 个新 glTF 全部入包；独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`；对比图 `Compare/M7/17_estate_details_overview.png`、`18_courtyard_closeup.png`、`19_well_lantern_closeup.png`；详见 `M7Report.md` 第六节。

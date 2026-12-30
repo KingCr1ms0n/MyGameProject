@@ -75,6 +75,8 @@
 | `Demo001/Textures/Icon_Stone.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 | `Demo001/Textures/Icon_Wood.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 | `Demo001/Textures/Icon_Default.png` | 本地程序化生成 | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Models/{ManorFence,LanternPost,StoneWell,WoodenBench,FirewoodStack,StonePlanter}.gltf` | 本地程序化生成（`Tools/GenerateDemo001Assets.py`，M7-05） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
+| `Demo001/Textures/ManorDetailAtlas`（内嵌于上述 6 个 glTF 的 baseColorTexture） | 本地程序化生成（`tex_manor_detail_atlas`，M7-05） | AetherEngine 项目 / Tools/GenerateDemo001Assets.py | Project-Original (MIT) | 不适用（本地生成） | 无 | 是 | 是 |
 
 > CJK 字体由 Agent 06 按其文件所有权单独登记；若仅运行时读取系统字体且不随包分发，须注明系统字体许可限制。
 

@@ -498,6 +498,71 @@ bool BuildDemo001Scene(World& world)
     world.AddComponent<PhysicsComponent>(setCollider.GetId()) =
         MakeStaticBox({ 1.70f, 0.40f, 1.30f });
 
+    // --- M7-05: manor estate courtyard details ---
+    // Eleven 4 m oak fence sections framing the front courtyard while leaving
+    // the dirt-road approach open between x=-4 and x=8 at z=14.
+    struct DetailPlacement { float X, Z, Yaw, Scale; };
+    const std::vector<DetailPlacement> fences = {
+        { -14.0f,  0.0f, kPi * 0.5f, 1.0f }, { -14.0f,  4.0f, kPi * 0.5f, 1.0f },
+        { -14.0f,  8.0f, kPi * 0.5f, 1.0f }, { -14.0f, 12.0f, kPi * 0.5f, 1.0f },
+        {  14.0f,  0.0f, kPi * 0.5f, 1.0f }, {  14.0f,  4.0f, kPi * 0.5f, 1.0f },
+        {  14.0f,  8.0f, kPi * 0.5f, 1.0f }, {  14.0f, 12.0f, kPi * 0.5f, 1.0f },
+        { -10.0f, 14.0f, 0.0f,        1.0f }, {  -6.0f, 14.0f, 0.0f,        1.0f },
+        {  10.0f, 14.0f, 0.0f,        1.0f },
+    };
+    for (uint32_t i = 0; i < fences.size(); ++i)
+    {
+        const DetailPlacement& p = fences[i];
+        const Entity fence = AddEntity(world, "ManorFence_" + std::to_string(i),
+            Vector3(p.X, terrain.HeightAt(p.X, p.Z) - 0.05f, p.Z), root.GetId(),
+            Vector3(0.0f, p.Yaw, 0.0f), Vector3(p.Scale, p.Scale, p.Scale));
+        world.AddComponent<MeshRendererComponent>(fence.GetId()) =
+            MakeMesh("manorfence");
+    }
+
+    auto addDetail = [&](const char* name, const char* stem,
+        float x, float z, float yaw, float scale,
+        const Vector3& halfExtents = Vector3::Zero())
+    {
+        const Entity e = AddEntity(world, name,
+            Vector3(x, terrain.HeightAt(x, z), z), root.GetId(),
+            Vector3(0.0f, yaw, 0.0f), Vector3(scale, scale, scale));
+        world.AddComponent<MeshRendererComponent>(e.GetId()) = MakeMesh(stem);
+        if (halfExtents.X > 0.0f)
+        {
+            const Entity collider = AddEntity(world,
+                std::string(name) + "Collider",
+                Vector3(x, terrain.HeightAt(x, z) + halfExtents.Y, z), root.GetId(),
+                Vector3(0.0f, yaw, 0.0f));
+            world.AddComponent<PhysicsComponent>(collider.GetId()) =
+                MakeStaticBox(halfExtents);
+        }
+    };
+
+    addDetail("StoneWell", "stonewell", -11.5f, 4.5f, 0.35f, 1.0f,
+        { 1.05f, 0.60f, 1.05f });
+    addDetail("FirewoodStack", "firewoodstack", -7.6f, -15.2f, 0.0f, 1.0f,
+        { 0.90f, 0.40f, 0.44f });
+    addDetail("WoodenBench_Courtyard", "woodenbench", 11.5f, 4.5f,
+        -kPi * 0.5f, 1.0f, { 0.28f, 0.48f, 0.85f });
+    addDetail("WoodenBench_Creek", "woodenbench", 14.0f, 38.5f, 0.0f, 1.0f,
+        { 0.85f, 0.48f, 0.28f });
+    addDetail("StonePlanter_Left", "stoneplanter", -3.8f, -9.4f, 0.0f, 1.0f,
+        { 0.70f, 0.30f, 0.35f });
+    addDetail("StonePlanter_Right", "stoneplanter", 3.8f, -9.4f, 0.0f, 1.0f,
+        { 0.70f, 0.30f, 0.35f });
+
+    const std::vector<DetailPlacement> lanterns = {
+        { -4.8f, 14.2f, 0.0f, 1.0f }, {  8.8f, 14.2f, 0.0f, 1.0f },
+        { -5.2f, -6.6f, 0.0f, 1.0f }, {  5.2f, -6.6f, 0.0f, 1.0f },
+    };
+    for (uint32_t i = 0; i < lanterns.size(); ++i)
+    {
+        const DetailPlacement& p = lanterns[i];
+        addDetail(("LanternPost_" + std::to_string(i)).c_str(), "lanternpost",
+            p.X, p.Z, p.Yaw, p.Scale, { 0.24f, 1.45f, 0.24f });
+    }
+
     // --- Third-person player spawn at (6, h, 18), looking toward the house ---
     const float spawnX = 6.0f;
     const float spawnZ = 18.0f;
@@ -625,7 +690,9 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
         "tree_oak", "tree_pine", "shrub_round", "flower_cluster",
         "diningtable", "diningchair", "diningset", "creeksurface",
         "character", "terrain_150m", "dirtroad",
-        "grasstuft", "tallgrass", "creekrock"
+        "grasstuft", "tallgrass", "creekrock",
+        "manorfence", "lanternpost", "stonewell",
+        "woodenbench", "firewoodstack", "stoneplanter"
     };
     for (const char* stem : kDemoStems)
     {
@@ -747,6 +814,19 @@ void AugmentSceneJson(const std::filesystem::path& path, std::string& error)
         { 0.95, 0.95, 0.95, 1.0 }, 0.0, 0.88, true);
     AppendMaterialAsset(root, "creekrock", "creekrock",
         { 0.92, 0.92, 0.90, 1.0 }, 0.0, 0.86, false);
+    // M7-05: estate detail props share the four-quadrant ManorDetailAtlas.
+    AppendMaterialAsset(root, "manorfence", "manorfence",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
+    AppendMaterialAsset(root, "lanternpost", "lanternpost",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
+    AppendMaterialAsset(root, "stonewell", "stonewell",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
+    AppendMaterialAsset(root, "woodenbench", "woodenbench",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
+    AppendMaterialAsset(root, "firewoodstack", "firewoodstack",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
+    AppendMaterialAsset(root, "stoneplanter", "stoneplanter",
+        { 1.0, 1.0, 1.0, 1.0 }, 0.05, 0.86, false);
 
     Json roads = Json::Array();
     Json road = Json::Object();

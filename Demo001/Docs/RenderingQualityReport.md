@@ -394,3 +394,13 @@ Debug/Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/
 * 土路核心加入双压实车辙、中央干燥碎石脊与世界坐标各向同性碎石/颗粒，色调对齐 `SPLAT_PALETTE[1]` 暖棕；植被密度场道路排斥半径 `4.4 m → 3.2 m`，草自然贴路肩。
 * 最终同机位对比：`Compare/M7/15_dirtroad_overview.png`（全景，棋盘格消失）与 `16_dirtroad_closeup.png`（跨溪堤道与双车辙近景）；`Demo001Final.png` 已同步为 M7-04 最终全景。
 * Debug/Release `/W4` 零警告零错误，CTest Debug 473/473、OW-026 18/18、Demo001 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,408,104 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
+
+---
+
+## 十五、M7-05 庄园环境细节（2026-12-30）
+
+新增 256×256 四象限 `ManorDetailAtlas`（深橡木 / 灰白粗石砌 / 锻铁 / 暖琥珀灯玻璃）与 6 个程序化道具（`ManorFence`、`LanternPost`、`StoneWell`、`WoodenBench`、`FirewoodStack`、`StonePlanter`），全部共享单材质并在 `Demo001SceneBuilder` 中注册；前院 11 段栅栏围合、4 盏灯柱、1 座石井、2 张长椅、1 堆柴与 2 个石花坛，配 10 个静态碰撞体；植被密度场新增 6 处道具排斥区。场景为 123 entities / 89 meshes，保持在普通 `RenderItem ≤ 96` 与 `kMaxRenderItems = 128` 预算内。
+
+**关键修复**：`GLTFImporter` 导入时翻转 glTF 的 V 坐标，首版四象限两两错位（石井采到暖灯象限呈金黄、栅栏采到铁象限呈黑色）。将木/石 rect 的 v 区间改为 `[0.5, 1.0]`、铁/灯改为 `[0.0, 0.5]` 后，石井恢复与房屋一致的灰白石砌、栅栏呈暖橡木、灯柱为深铁配琥珀玻璃。
+
+同机位对比：`Compare/M7/17_estate_details_overview.png`（全景）、`18_courtyard_closeup.png`（前院）、`19_well_lantern_closeup.png`（石井与灯柱细节）；`Demo001Final.png` 已同步为 M7-05 最终全景。Debug/Release `/W4` 零警告零错误，CTest Debug 473/473、OW-026 18/18、Demo001 20/20 全部通过；`Build/Packages/Demo001-Release` 99 files / 61,354,962 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
