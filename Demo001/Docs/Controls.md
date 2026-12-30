@@ -59,6 +59,23 @@ AetherDemo001.exe --hour=10 --no-save --screenshot=Demo001/Docs/Demo001Final.png
 | `--hour=0..23` | 仅用于新建游戏 / QA 演示：覆盖初始游戏小时（分钟与秒置 0）；**存档恢复时无效**，默认仍严格使用 Windows 本地时间 |
 | `--screenshot=<path.png>` | 离屏渲染 8 帧预热后回读首帧为 PNG（不含 ImGui overlay），用于自动化演示截图 |
 
+### M6 画质与渲染调试参数
+
+```bat
+AetherDemo001.exe --quality=low --no-save
+AetherDemo001.exe --quality=cinematic --no-fog --no-save
+AetherDemo001.exe --debugView=albedo --hour=10 --no-save --screenshot=albedo.png
+AetherDemo001.exe --debugView=9 --hour=10 --no-save --screenshot=tonemap_compare.png
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--quality=low\|medium\|high\|cinematic` | 画质档位（默认由 `GameProject.json` 的 `render.quality` 指定，High）；只调整效果开关与 CSM/雾步数，不改变曝光/色彩基准 |
+| `--debugView=<name\|0..10>` | M6-01 渲染调试视图：`normal`、`albedo`、`normalws`、`roughness`、`metallic`、`ao`、`shadow`、`depth`、`hdr`、`tonemap`、`fog`；`0/normal` 为正常渲染 |
+| `--bloomFallbackWhiteVeil=0\|1` | TAA 路径下是否保留 `PostFinal` 白色 fallback bloom 叠加（引擎默认 1，Demo001 显式 0） |
+| `--ssao=`、`--bloom=`、`--taa=`、`--toneMappingEnabled=`、`--atmosphere=`、`--volumetricFog=`、`--motionBlur=`、`--dof=`、`--sunShafts=`、`--volumetricShafts=`、`--contactShadows=`、`--pointLightShadows=` | 独立效果开关（A/B 调试用，覆盖项目与画质预设） |
+| `--fog=0\|1`、`--no-fog` | 同时开关大气/体积雾/光柱 |
+
 > 端到端冒烟脚本用法见 `Build/smoke_demo001.py` 与 `Demo001/Docs/TestReport.md`。
 
 ## 5. 操作验收状态

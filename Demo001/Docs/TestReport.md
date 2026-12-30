@@ -114,3 +114,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * `smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**；Debug/Release `/W4` 零警告零错误。
 * `Build/Packages/Demo001-Release` 重打包 **87 files / 57,212,082 bytes，`VERIFIED`**；包内截图与 `Demo001/Docs/Demo001Final.png` 四区域 RGB 完全一致。
 * 前后对比截图：`Demo001/Docs/Compare/Diagnostics/wt_01_default.png` → `wt_22_tree_final.png`、`wt_23_creek_final.png`。
+
+## 8. M6 画面质量专项回归（2026-12-30）
+
+* 新增渲染调试视图 `DebugView.hlsl` / `ModernPipeline::DebugView`，11 种视图全部在 Debug 构建（Debug Layer + GPU-Based Validation）下截图验证零错误：`Compare/M6Debug/*.png`。
+* 新增 `Stage7Config::BloomFallbackWhiteVeilEnabled`（默认 `true` 保持引擎黄金基线）与 `PostConstants.Params12`，`Stage11Atmosphere.LensEffectsDefaultOptInAndConstantLayout` 常量大小断言同步更新为 480 bytes；新增 `M6QualityConfig.PresetsDebugViewsAndWhiteVeilOptOut` 单测覆盖四档画质、调试视图与白雾开关。
+* Debug/Release `/W4` 零警告零错误；CTest Debug/Release **473/473 PASS**（含全部 Stage 11/12 黄金图回归）；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
+* `Build/Packages/Demo001-Release` 重打包 **88 files / 57,248,776 bytes，`VERIFIED`**；`GameConfig::ToJson()` 补齐 `quality` / `debugViewMode` / `bloomFallbackWhiteVeil` 序列化，包内截图与 `Demo001/Docs/Demo001Final.png` 四区域 RGB 完全一致（全图 MAD 0.0001；详见 `M6Report.md`）。

@@ -55,6 +55,23 @@ std::string ToUpperAscii(std::string_view text)
     return result;
 }
 
+int32_t ParseDebugViewMode(std::string_view text)
+{
+    const std::string key = ToUpperAscii(text);
+    if (key == "NORMALWS" || key == "WORLDNORMAL" || key == "2") return 2;
+    if (key == "NORMAL" || key == "FINAL" || key == "0") return 0;
+    if (key == "ALBEDO" || key == "1") return 1;
+    if (key == "ROUGHNESS" || key == "3") return 3;
+    if (key == "METALLIC" || key == "4") return 4;
+    if (key == "AO" || key == "AMBIENTOCCLUSION" || key == "5") return 5;
+    if (key == "SHADOW" || key == "6") return 6;
+    if (key == "DEPTH" || key == "7") return 7;
+    if (key == "HDR" || key == "HDRSCENE" || key == "8") return 8;
+    if (key == "TONEMAP" || key == "TONEMAPPING" || key == "9") return 9;
+    if (key == "FOG" || key == "10") return 10;
+    return std::clamp(std::atoi(std::string(text).c_str()), 0, 10);
+}
+
 bool ParseBoolToken(std::string_view text, bool& outValue)
 {
     const std::string token = ToUpperAscii(text);
@@ -69,6 +86,13 @@ bool ParseBoolToken(std::string_view text, bool& outValue)
         return true;
     }
     return false;
+}
+
+bool ParseEffectOverride(std::string_view token, std::string_view prefix,
+                         bool& outValue)
+{
+    if (token.rfind(prefix, 0) != 0) return false;
+    return ParseBoolToken(token.substr(prefix.size()), outValue);
 }
 
 // Split a command line on whitespace, tolerating double-quoted values.
@@ -103,6 +127,36 @@ std::vector<std::string> SplitArguments(std::string_view commandLine)
 }
 
 } // namespace
+
+void RenderConfig::ApplyQualityPreset(std::string_view preset)
+{
+    const std::string key = ToUpperAscii(preset);
+    const bool low = key == "LOW";
+    const bool medium = key == "MEDIUM";
+    const bool cinematic = key == "CINEMATIC";
+    QualityPreset = low ? "Low" : medium ? "Medium" : cinematic ? "Cinematic" : "High";
+
+    // M6-04: presets control quality/effect switches only. Artistic values
+    // (exposure, tone mapping, fog colour/density) stay project-authored so
+    // switching quality never changes the M6-03 clear daytime baseline.
+    SSAOEnabled = !low;
+    BloomEnabled = !low;
+    TAAEnabled = !low;
+    ContactShadowsEnabled = !low;
+    PointLightShadowsEnabled = !low && !medium;
+    VolumetricFogEnabled = cinematic;
+    MotionBlurEnabled = cinematic;
+    DepthOfFieldEnabled = cinematic;
+    SunShaftsEnabled = cinematic;
+    VolumetricShaftsEnabled = cinematic;
+    CascadeCount = low ? 2 : medium ? 3 : 4;
+    CascadeResolution = (low || medium) ? 1024 : 2048;
+    FogStepCount = low ? 8 : medium ? 12 : cinematic ? 24 : 16;
+    PCSSMaxPenumbraTexels = low ? 0.0f : medium ? 1.5f : 3.5f;
+    VrsEnabled = false;
+    VrsQuality = low ? 2u : medium ? 1u : 0u;
+    VirtualTextureEnabled = false;
+}
 
 uint32_t InputActionMap::KeyFromName(std::string_view name)
 {
@@ -256,6 +310,9 @@ void GameConfig::Load(const Json& root)
     }
     if (const Json* render = root.Find("render"); render && render->IsObject())
     {
+        Render.QualityPreset = ParseString(
+            render->Find("quality"), Render.QualityPreset);
+        Render.ApplyQualityPreset(Render.QualityPreset);
         Render.DeferredEnabled = ParseBool(render->Find("deferred"), Render.DeferredEnabled);
         Render.HDREnabled = ParseBool(render->Find("hdr"), Render.HDREnabled);
         Render.ShadowsEnabled = ParseBool(render->Find("shadows"), Render.ShadowsEnabled);
@@ -450,6 +507,11 @@ void GameConfig::Load(const Json& root)
             Render.VirtualTextureForceSoftwareFeedback);
         Render.VrsQuality = ParseUint32(
             render->Find("vrsQuality"), Render.VrsQuality, 0u, 2u);
+        Render.DebugViewMode = std::clamp(
+            ParseInt(render->Find("debugViewMode"), Render.DebugViewMode), 0, 10);
+        Render.BloomFallbackWhiteVeilEnabled = ParseBool(
+            render->Find("bloomFallbackWhiteVeil"),
+            Render.BloomFallbackWhiteVeilEnabled);
     }
     if (const Json* physics = root.Find("physics"); physics && physics->IsObject())
     {
@@ -620,6 +682,9 @@ Json GameConfig::ToJson() const
     render["virtualTextureForceSoftwareFeedback"] =
         Json(Render.VirtualTextureForceSoftwareFeedback);
     render["vrsQuality"] = Json(static_cast<double>(Render.VrsQuality));
+    render["quality"] = Json(Render.QualityPreset);
+    render["debugViewMode"] = Json(static_cast<double>(Render.DebugViewMode));
+    render["bloomFallbackWhiteVeil"] = Json(Render.BloomFallbackWhiteVeilEnabled);
     root["render"] = render;
 
     Json physics = Json::Object();
@@ -873,6 +938,32 @@ bool GameConfig::ApplyCommandLineOverrides(std::string_view commandLine)
                 Render.VrsQuality = static_cast<uint32_t>(value);
                 applied = true;
             }
+        }
+        else if (token.rfind("--quality=", 0) == 0)
+        {
+            Render.ApplyQualityPreset(token.substr(10));
+            applied = true;
+        }
+        else if (token.rfind("--debugView=", 0) == 0)
+        {
+            Render.DebugViewMode = ParseDebugViewMode(token.substr(12));
+            applied = true;
+        }
+        else if (ParseEffectOverride(token, "--ssao=", Render.SSAOEnabled) ||
+                 ParseEffectOverride(token, "--bloom=", Render.BloomEnabled) ||
+                 ParseEffectOverride(token, "--taa=", Render.TAAEnabled) ||
+                 ParseEffectOverride(token, "--toneMappingEnabled=", Render.ToneMappingEnabled) ||
+                 ParseEffectOverride(token, "--atmosphere=", Render.AtmosphereEnabled) ||
+                 ParseEffectOverride(token, "--volumetricFog=", Render.VolumetricFogEnabled) ||
+                 ParseEffectOverride(token, "--motionBlur=", Render.MotionBlurEnabled) ||
+                 ParseEffectOverride(token, "--dof=", Render.DepthOfFieldEnabled) ||
+                 ParseEffectOverride(token, "--sunShafts=", Render.SunShaftsEnabled) ||
+                 ParseEffectOverride(token, "--volumetricShafts=", Render.VolumetricShaftsEnabled) ||
+                 ParseEffectOverride(token, "--contactShadows=", Render.ContactShadowsEnabled) ||
+                 ParseEffectOverride(token, "--pointLightShadows=", Render.PointLightShadowsEnabled) ||
+                 ParseEffectOverride(token, "--bloomFallbackWhiteVeil=", Render.BloomFallbackWhiteVeilEnabled))
+        {
+            applied = true;
         }
     }
     return applied;

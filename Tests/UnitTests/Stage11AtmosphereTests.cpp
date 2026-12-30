@@ -158,11 +158,14 @@ TEST(Stage11Atmosphere, LensEffectsDefaultOptInAndConstantLayout)
     EXPECT_FLOAT_EQ(config.DOFFocusRange, 12.0f);
     EXPECT_FLOAT_EQ(config.DOFMaxBlurRadius, 6.0f);
     EXPECT_FLOAT_EQ(config.DOFStrength, 0.6f);
-    EXPECT_EQ(sizeof(Aether::Renderer::PostConstants), 464u);
+    // M6-02 appends Params12 (bloom fallback white veil opt-out) at the end;
+    // all existing field offsets remain unchanged.
+    EXPECT_EQ(sizeof(Aether::Renderer::PostConstants), 480u);
     EXPECT_FALSE(config.SunShaftsEnabled);
     EXPECT_FLOAT_EQ(config.SunShaftsStrength, 0.35f);
     EXPECT_FLOAT_EQ(config.SunShaftsDensity, 0.9f);
     EXPECT_FLOAT_EQ(config.SunShaftsDecay, 0.94f);
+    EXPECT_TRUE(config.BloomFallbackWhiteVeilEnabled);
     GameConfig gameConfig;
     EXPECT_FALSE(gameConfig.Render.MotionBlurEnabled);
     EXPECT_FALSE(gameConfig.Render.DepthOfFieldEnabled);
@@ -329,4 +332,39 @@ TEST(Stage11Atmosphere, RenderGraphAcceptsLightShaftsPass)
     badPass.Writes = { "LightShafts" };
     badPass.Execute = [](RHICommandList&) {};
     EXPECT_FALSE(badGraph.AddPass(badPass));
+}
+
+TEST(M6QualityConfig, PresetsDebugViewsAndWhiteVeilOptOut)
+{
+    GameConfig cfg;
+    cfg.Render.ApplyQualityPreset("low");
+    EXPECT_EQ(cfg.Render.QualityPreset, "Low");
+    EXPECT_FALSE(cfg.Render.SSAOEnabled);
+    EXPECT_FALSE(cfg.Render.TAAEnabled);
+    EXPECT_EQ(cfg.Render.CascadeCount, 2);
+    EXPECT_EQ(cfg.Render.FogStepCount, 8);
+    EXPECT_EQ(cfg.Render.PCSSMaxPenumbraTexels, 0.0f);
+
+    cfg.Render.ApplyQualityPreset("cinematic");
+    EXPECT_TRUE(cfg.Render.VolumetricFogEnabled);
+    EXPECT_TRUE(cfg.Render.MotionBlurEnabled);
+    EXPECT_TRUE(cfg.Render.DepthOfFieldEnabled);
+    EXPECT_TRUE(cfg.Render.SunShaftsEnabled);
+    EXPECT_EQ(cfg.Render.FogStepCount, 24);
+
+    cfg.Render.ApplyQualityPreset("high");
+    EXPECT_TRUE(cfg.Render.SSAOEnabled);
+    EXPECT_FALSE(cfg.Render.MotionBlurEnabled);
+    EXPECT_EQ(cfg.Render.CascadeCount, 4);
+    EXPECT_EQ(cfg.Render.DebugViewMode, 0);
+
+    EXPECT_TRUE(cfg.ApplyCommandLineOverrides(
+        "--quality=medium --debugView=albedo --bloom=false --bloomFallbackWhiteVeil=0"));
+    EXPECT_EQ(cfg.Render.QualityPreset, "Medium");
+    EXPECT_EQ(cfg.Render.DebugViewMode, 1);
+    EXPECT_FALSE(cfg.Render.BloomEnabled);
+    EXPECT_FALSE(cfg.Render.BloomFallbackWhiteVeilEnabled);
+
+    EXPECT_TRUE(cfg.ApplyCommandLineOverrides("--debugView=10"));
+    EXPECT_EQ(cfg.Render.DebugViewMode, 10);
 }

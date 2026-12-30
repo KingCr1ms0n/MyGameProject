@@ -136,6 +136,14 @@ struct RenderConfig
     bool VirtualTextureForceSoftwareFeedback = false;
     // 0 = High (1x1), 1 = Medium (1x2), 2 = Low (2x2)
     uint32_t VrsQuality = 0u;
+    // M6-01: 0 = normal rendering; 1..10 = GBuffer/HDR/debug views.
+    int32_t DebugViewMode = 0;
+    // M6-04: Low / Medium / High / Cinematic quality preset. Applied before
+    // explicit JSON fields so individual overrides always win.
+    std::string QualityPreset = "High";
+    void ApplyQualityPreset(std::string_view preset);
+    // M6-02: opt-out of the legacy TAA white fallback bloom veil.
+    bool BloomFallbackWhiteVeilEnabled = true;
 };
 
 struct PhysicsConfig

@@ -338,3 +338,24 @@ Demo001/GameProject.json (render)
 * 修复后同机位截图：`Diagnostics/wt_23_creek_final.png`（`--spawn=20,0,60`，溪流可见完整水面、岸边浅色卵石带与流纹）与 `Diagnostics/wt_22_tree_final.png`（`--spawn=-20,0,3`，松树针叶密度大幅提升）；默认视角土路回归到庄园正前方并与地形 splat 对齐。
 * 引擎 C++ 代码未改动；地形/道路/水体物理与渲染首次完全对齐，角色涉水高度 `waterLevel=-1.05` 与可见水面一致。
 * 最终演示截图 `Demo001/Docs/Demo001Final.png` 已同步为修复后默认视角；完整回归：Debug/Release `/W4` 零警告零错误、CTest 双配置 **472/472 PASS**、`smoke_ow026.py` **18/18 PASS**、`smoke_demo001.py` **20/20 PASS**、`Build/Packages/Demo001-Release` **87 files / 57,212,082 bytes `VERIFIED`**，包内截图与 `Demo001Final.png` 四区域 RGB 完全一致。
+
+---
+
+## 十三、M6 画面质量专项优化（2026-12-30）
+
+### 13.1 渲染调试模式（M6-01）
+
+新增 `DebugView.hlsl` 与 `ModernPipeline` 末尾 `DebugView` 全屏 Pass，复用 GBuffer / Depth / SSAO / HDR / Atmosphere / CSM 资源，提供 11 种视图（`--debugView=normal|albedo|normalws|roughness|metallic|ao|shadow|depth|hdr|tonemap|fog`）。`DebugViewMode=0` 时 `PostFinal` 原路径不变；11 张 Debug 构建（D3D12 Debug Layer + GPU-Based Validation）截图见 `Compare/M6Debug/`，零渲染错误。
+
+### 13.2 隐藏白雾叠加根因（M6-02）
+
+A/B 定量（`Compare/M6/01_baseline.png`–`07_clean_day.png`）确认 Fog、Volumetric Fog、DOF/Motion Blur、Sun Shafts 对近景影响 MAD < 1，不是灰雾根因。按画质档位单变量/组合探针定位到真实缺陷：
+
+* `ModernPipeline::BindFinalSRVs()` 在 `taa == true` 时给 `PostFinal` 绑定 `m_whiteTexture` 作 `g_Bloom`（真实 Bloom 已由 `TAAResolve` 合成），但 `Params1.y` 仍为 `BloomIntensity=0.10`，于是 `PostFinal` 把 `white × 0.10` 叠加到最终 HDR，ACES + gamma 后等效全画面抬升约 0.3 的均匀白雾。
+* 修复方式：新增 `Stage7Config::BloomFallbackWhiteVeilEnabled`（默认 `true`，保持 Stage 11/12 黄金图基线不变）与 `PostConstants.Params12.x`；Demo001 在 `GameProject.json` 显式设为 `false`，关闭该叠加，不再依赖均匀白雾掩盖光照问题。
+
+### 13.3 清晰日间基准与四档画质（M6-03 / M6-04）
+
+关闭隐藏白雾后按真实环境光/IBL 重新校准：`exposure=0.70`、`contrast=1.12`、`saturation=0.72`、`ambientIntensity=1.20`、`ambientFillStrength=5.0`、`directionalLightIntensity=1.05`、`skyIntensity=1.25`，并禁用 `volumetricFog`、`motionBlur`、`depthOfField`、`sunShafts`、`volumetricShafts`。最终画面 `Compare/M6/14_final_m6.png`（与校准候选 `calib2_1.png` MAD 0.0002）：天空自然蓝、草地自然绿、石墙层次清晰、阴影清晰不死黑、近景无灰雾。
+
+`RenderConfig::ApplyQualityPreset()` 提供 Low/Medium/High/Cinematic 四档（只改效果开关、CSM 与雾步数，不改艺术基准），`--quality=` 与 14 个独立效果开关统一由 `GameConfig::ApplyCommandLineOverrides()` 解析；详见 `M6Report.md` 与 `Controls.md`。

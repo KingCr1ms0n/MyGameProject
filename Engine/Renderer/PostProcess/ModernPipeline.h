@@ -133,9 +133,18 @@ struct Stage7Config
     float WaterTimeSeconds = 0.0f;
     bool WaterFoamEnabled = true;
     bool WaterUnderwaterTint = true;
+    // M6-01: 0 = normal PostFinal rendering; 1..10 = debug views
+    // (albedo, world normal, roughness, metallic, AO, shadow, depth,
+    //  HDR scene, tone-map before/after, fog contribution).
+    uint32_t DebugViewMode = 0;
+    // M6-02: when TAA is active, PostFinal previously multiplied the white
+    // fallback g_Bloom by BloomIntensity, adding a uniform white veil. Stage 11
+    // golden images depend on that legacy behaviour, so it stays ON by default
+    // and Demo001 opts out explicitly via GameProject.json.
+    bool BloomFallbackWhiteVeilEnabled = true;
 };
 
-// PostConstants layout shared with PostCommon.hlsl (464 bytes).
+// PostConstants layout shared with PostCommon.hlsl (480 bytes).
 struct PostConstants
 {
     Math::Matrix4x4 InvViewProjection;
@@ -155,7 +164,16 @@ struct PostConstants
     Math::Vector4 Params9; // x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
     Math::Vector4 Params10; // x=sunShaftsEnabled, y=strength, z=density, w=decay
     Math::Vector4 Params11; // x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
+    Math::Vector4 Params12; // x=bloomFallbackWhiteVeilEnabled, yzw=reserved
 };
+
+// M6-01 debug view constants shared with DebugView.hlsl (32 bytes).
+struct DebugViewConstants
+{
+    Math::Vector4 Params0; // x=mode, y=nearZ, z=farZ, w=unused
+    Math::Vector4 Params1; // x=atmosphereActive, y=ssaoActive, z=shadowActive, w=unused
+};
+static_assert(sizeof(DebugViewConstants) == 32, "DebugViewConstants layout mismatch");
 
 // Stage 11 ray tracing constants shared with RayTracing.hlsl (256 bytes).
 struct RayTracingConstants
@@ -272,6 +290,7 @@ private:
         MotionBlur,
         DepthOfField,
         PostFinal,
+        DebugView,
         Water,
         Count
     };
@@ -288,6 +307,7 @@ private:
     void WritePostConstants(
         uint32_t frameIndex, const Camera& jitteredCamera,
         const float clearColor[4]);
+    void WriteDebugViewConstants(uint32_t frameIndex, const Camera& camera);
     void WriteAtmosphereConstants(
         uint32_t frameIndex, const Math::Vector4& lightDirection,
         const Math::Vector4& lightColor);
@@ -328,6 +348,9 @@ private:
     void BindDOFSRVs(uint32_t frameIndex, const RHI::RHITexture& source);
     void BindFinalSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
                        const RHI::RHITexture& bloom, float bloomIntensity);
+    void BindDebugViewSRVs(uint32_t frameIndex, const RHI::RHITexture& source,
+                           const RHI::RHITexture& atmosphere,
+                           const RHI::RHITexture& bloom);
     void UpdateJitter(uint32_t width, uint32_t height);
 
     RHI::RHIDevice* m_device = nullptr;
@@ -379,6 +402,7 @@ private:
         std::array<std::unique_ptr<RHI::RHIDescriptorHeap>, kPassCount>,
         RHI::RHIContext::kFramesInFlight> m_passSRVHeaps;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_postConstants;
+    std::vector<std::unique_ptr<RHI::RHIBuffer>> m_debugViewConstants;
     std::vector<std::unique_ptr<RHI::RHIBuffer>> m_atmosphereConstants;
     std::unique_ptr<RHI::RHIBuffer> m_defaultPBRConstants;
     std::unique_ptr<RHI::RHIRootSignature> m_gbufferRootSignature;

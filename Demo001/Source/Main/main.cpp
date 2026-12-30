@@ -960,6 +960,9 @@ private:
         stage7.GpuDrivenRenderingEnabled = rc.GpuDrivenRenderingEnabled;
         stage7.GpuCullingMaxDistance = rc.GpuCullingMaxDistance;
         stage7.GpuCullingScreenSizeThreshold = rc.GpuCullingScreenSizeThreshold;
+        stage7.DebugViewMode = static_cast<uint32_t>(
+            std::clamp(rc.DebugViewMode, 0, 10));
+        stage7.BloomFallbackWhiteVeilEnabled = rc.BloomFallbackWhiteVeilEnabled;
         m_renderer.SetStage7Config(stage7);
         m_dayNight.SetAmbientIntensity(rc.AmbientIntensity);
         m_dayNight.SetDirectionalLightIntensity(rc.DirectionalLightIntensity);

@@ -19,6 +19,7 @@
 //   g_PostParams9 : x=dofEnabled, y=focusDistance, z=focusRange, w=maxBlurRadius
 //   g_PostParams10: x=sunShaftsEnabled, y=strength, z=density, w=decay
 //   g_PostParams11: x=sunUV.x, y=sunUV.y, z=sunVisibility, w=unused
+//   g_PostParams12: x=bloomFallbackWhiteVeilEnabled, yzw=reserved
 
 struct FullscreenVSOut
 {

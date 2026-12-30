@@ -103,6 +103,22 @@ bool ModernPipeline::Initialize(
         m_postConstants.push_back(std::move(buffer));
     }
 
+    RHI::RHIBufferDesc debugViewDesc{};
+    debugViewDesc.SizeInBytes = sizeof(DebugViewConstants);
+    debugViewDesc.Usage = RHI::RHIBufferUsage::Constant;
+    debugViewDesc.CPUAccessible = true;
+    debugViewDesc.DebugName = "M6DebugViewConstants";
+    for (uint32_t frame = 0; frame < RHI::RHIContext::kFramesInFlight; ++frame)
+    {
+        auto buffer = device.CreateBuffer(debugViewDesc);
+        if (!buffer)
+        {
+            Shutdown();
+            return false;
+        }
+        m_debugViewConstants.push_back(std::move(buffer));
+    }
+
     RHI::RHIBufferDesc atmosphereDesc{};
     atmosphereDesc.SizeInBytes = sizeof(AtmosphereConstants);
     atmosphereDesc.Usage = RHI::RHIBufferUsage::Constant;
@@ -351,6 +367,10 @@ bool ModernPipeline::InitializePasses()
         !setupPass(PassIndex::PostFinal, "PostFinal",
             AETHER_POST_FINAL_SHADER_PATH, "PostFinalPS",
             { m_context->GetSwapChain()->GetFormat() }, 1, 2, linearSampler) ||
+        !setupPass(PassIndex::DebugView, "M6DebugView",
+            AETHER_DEBUG_VIEW_SHADER_PATH, "DebugViewPS",
+            { m_context->GetSwapChain()->GetFormat() }, 3, 10,
+            { FullscreenPass::MakeSampler(0), FullscreenPass::MakeSampler(1, false, true) }) ||
         !setupPass(PassIndex::Water, "WaterCopy",
             AETHER_WATER_SHADER_PATH, "WaterCopyPS",
             { RHI::RHIFormat::R16G16B16A16_FLOAT }, 1, 1, linearSampler))
@@ -578,6 +598,7 @@ void ModernPipeline::Shutdown()
     m_defaultPBRConstants.reset();
     for (auto& pass : m_passes) pass.Shutdown();
     m_postConstants.clear();
+    m_debugViewConstants.clear();
     m_atmosphereConstants.clear();
     for (auto& frameHeaps : m_passSRVHeaps)
     {
@@ -749,6 +770,9 @@ void ModernPipeline::WritePostConstants(
         }
     }
     constants.Params11 = { sunU, sunV, sunVisibility, m_config.AmbientFillStrength };
+    constants.Params12 = {
+        m_config.BloomFallbackWhiteVeilEnabled ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f
+    };
 
     void* mapped = m_postConstants[frameIndex]->Map();
     if (mapped)
@@ -757,6 +781,32 @@ void ModernPipeline::WritePostConstants(
         m_postConstants[frameIndex]->Unmap();
     }
     m_previousBloomIntensity = bloom ? m_config.BloomIntensity : 0.0f;
+}
+
+void ModernPipeline::WriteDebugViewConstants(
+    uint32_t frameIndex, const Camera& camera)
+{
+    if (frameIndex >= m_debugViewConstants.size())
+    {
+        return;
+    }
+    const bool atmosphere =
+        m_config.AtmosphereEnabled || m_config.VolumetricFogEnabled;
+    const bool ssao = m_config.SSAOEnabled && m_config.DeferredEnabled;
+    const bool shadow = m_renderer->m_cascadeShadowsEnabled &&
+                        m_renderer->m_cascadeShadowMap.IsInitialized();
+    DebugViewConstants constants{};
+    constants.Params0 = { static_cast<float>(m_config.DebugViewMode),
+                          camera.NearZ, camera.FarZ, 0.0f };
+    constants.Params1 = { atmosphere ? 1.0f : 0.0f,
+                          ssao ? 1.0f : 0.0f,
+                          shadow ? 1.0f : 0.0f, 0.0f };
+    void* mapped = m_debugViewConstants[frameIndex]->Map();
+    if (mapped)
+    {
+        std::memcpy(mapped, &constants, sizeof(constants));
+        m_debugViewConstants[frameIndex]->Unmap();
+    }
 }
 
 void ModernPipeline::WriteAtmosphereConstants(
@@ -1152,6 +1202,29 @@ void ModernPipeline::BindFinalSRVs(
     CreateSRV(heap, 1, bloom);
 }
 
+void ModernPipeline::BindDebugViewSRVs(
+    uint32_t frameIndex, const RHI::RHITexture& source,
+    const RHI::RHITexture& atmosphere, const RHI::RHITexture& bloom)
+{
+    auto& heap = GetPassSRVHeap(frameIndex, PassIndex::DebugView);
+    Renderer& r = *m_renderer;
+    const bool cascadeActive = r.m_cascadeShadowsEnabled &&
+                               r.m_cascadeShadowMap.IsInitialized();
+    CreateSRV(heap, 0, source);
+    CreateSRV(heap, 1, *m_hdr);
+    CreateSRV(heap, 2, atmosphere);
+    CreateSRV(heap, 3, *m_gbuffer[0]);
+    CreateSRV(heap, 4, *m_gbuffer[1]);
+    CreateSRV(heap, 5, *m_gbuffer[2]);
+    CreateSRV(heap, 6, *m_depth);
+    CreateSRV(heap, 7, (m_config.SSAOEnabled && m_config.DeferredEnabled)
+        ? *m_ssaoBlur : r.m_whiteTexture->GetTexture());
+    CreateSRV(heap, 8, cascadeActive
+        ? r.m_cascadeShadowMap.GetTexture()
+        : *r.m_fallbackCascadeTexture);
+    CreateSRV(heap, 9, bloom);
+}
+
 void ModernPipeline::DrawDeferredGeometry(
     RHI::RHICommandList& commandList,
     uint32_t frameIndex,
@@ -1454,6 +1527,7 @@ void ModernPipeline::Render(
     DrawGeometry(commandList, frameIndex, jitteredCamera, items, clearColor);
     WriteAtmosphereConstants(frameIndex, lightDirection, lightColor);
     WritePostConstants(frameIndex, jitteredCamera, clearColor);
+    WriteDebugViewConstants(frameIndex, jitteredCamera);
 
     const bool deferred = m_config.DeferredEnabled;
     const bool rtAvailable = deferred &&
@@ -1784,24 +1858,72 @@ void ModernPipeline::Render(
     }
 
     // Restore the display viewport/scissor before the final target draw.
-    const auto finalExecute = [this, postCB, displayRTV, taa, bloom, lensSource,
-                               frameIndex](RHI::RHICommandList& list)
+    const bool debugView = m_config.DebugViewMode != 0u &&
+        m_debugViewConstants.size() >= RHI::RHIContext::kFramesInFlight;
+    if (debugView)
     {
-        BindFinalSRVs(frameIndex, *lensSource,
-            bloom && !taa ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture(),
-            bloom && !taa ? m_config.BloomIntensity : 0.0f);
-        list.SetRenderTarget(displayRTV);
-        list.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
-                         static_cast<float>(m_height));
-        list.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
-                            static_cast<int32_t>(m_height));
-        m_passes[static_cast<uint32_t>(PassIndex::PostFinal)].Draw(
-            list, { const_cast<RHI::RHIBuffer*>(postCB) },
-            GetPassSRVHeap(frameIndex, PassIndex::PostFinal), 0);
-    };
-    std::vector<std::string> finalReads = { taaSource };
-    if (bloom && !taa) finalReads.push_back("BloomA");
-    addPass("PostFinal", std::move(finalReads), {}, finalExecute);
+        const RHI::RHITexture& debugAtmosphere =
+            atmosphere ? *m_atmosphere : *m_hdr;
+        const RHI::RHITexture& debugBloom =
+            bloom && !taa ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture();
+        const auto debugExecute = [this, postCB, atmoCB, displayRTV, lensSource,
+                                   &debugAtmosphere, &debugBloom, frameIndex](
+                                       RHI::RHICommandList& list)
+        {
+            BindDebugViewSRVs(frameIndex, *lensSource, debugAtmosphere, debugBloom);
+            list.SetRenderTarget(displayRTV);
+            list.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                             static_cast<float>(m_height));
+            list.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                                static_cast<int32_t>(m_height));
+            m_passes[static_cast<uint32_t>(PassIndex::DebugView)].Draw(
+                list,
+                { const_cast<RHI::RHIBuffer*>(postCB),
+                  const_cast<RHI::RHIBuffer*>(m_debugViewConstants[frameIndex].get()),
+                  const_cast<RHI::RHIBuffer*>(atmoCB) },
+                GetPassSRVHeap(frameIndex, PassIndex::DebugView), 0);
+        };
+        std::vector<std::string> debugReads;
+        const auto addRead = [&debugReads](const std::string& name)
+        {
+            if (std::find(debugReads.begin(), debugReads.end(), name) ==
+                debugReads.end())
+            {
+                debugReads.push_back(name);
+            }
+        };
+        addRead("GBuffer0");
+        addRead("GBuffer1");
+        addRead("GBuffer2");
+        addRead("Depth");
+        addRead("HDR");
+        addRead(taaSource);
+        if (atmosphere) addRead("Atmosphere");
+        if (bloom && !taa) addRead("BloomA");
+        if (ssao) addRead("SSAOBlur");
+        addPass("M6DebugView", std::move(debugReads), {}, debugExecute);
+    }
+    else
+    {
+        const auto finalExecute = [this, postCB, displayRTV, taa, bloom, lensSource,
+                                   frameIndex](RHI::RHICommandList& list)
+        {
+            BindFinalSRVs(frameIndex, *lensSource,
+                bloom && !taa ? *m_bloomA : m_renderer->m_whiteTexture->GetTexture(),
+                bloom && !taa ? m_config.BloomIntensity : 0.0f);
+            list.SetRenderTarget(displayRTV);
+            list.SetViewport(0.0f, 0.0f, static_cast<float>(m_width),
+                             static_cast<float>(m_height));
+            list.SetScissorRect(0, 0, static_cast<int32_t>(m_width),
+                                static_cast<int32_t>(m_height));
+            m_passes[static_cast<uint32_t>(PassIndex::PostFinal)].Draw(
+                list, { const_cast<RHI::RHIBuffer*>(postCB) },
+                GetPassSRVHeap(frameIndex, PassIndex::PostFinal), 0);
+        };
+        std::vector<std::string> finalReads = { taaSource };
+        if (bloom && !taa) finalReads.push_back("BloomA");
+        addPass("PostFinal", std::move(finalReads), {}, finalExecute);
+    }
 
     if (!m_graph.Compile())
     {
