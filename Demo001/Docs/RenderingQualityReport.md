@@ -384,4 +384,13 @@ A/B 定量（`Compare/M6/01_baseline.png`–`07_clean_day.png`）确认 Fog、Vo
 
 ### 14.4 验证结果
 
-Debug/Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,155,484 bytes `VERIFIED`，独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致。最终同机位对比：`Compare/M7/13_instanced_final.png`（全景）与 `14_creek_closeup_final.png`（溪流近景）；详细修复记录见 `M7Report.md`。
+Debug/Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,155,484 bytes `VERIFIED`，独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致。同机位对比：`Compare/M7/13_instanced_final.png`（全景）与 `14_creek_closeup_final.png`（溪流近景）；详细修复记录见 `M7Report.md`。
+
+### 14.5 M7-04 土路与地形无缝过渡（2026-12-30）
+
+原 `DirtRoad` ribbon 的 U 按 `arc / 8.0` 平铺、路肩草色使用 UV 空间独立纹理，与世界对齐地形 splat 色板不匹配，形成明显浅绿棋盘格硬边；碎石按贴图像素哈希后在 UV 拉伸下变成沿路虚线。
+
+* `build_dirt_road()` 改为 160 站、9 列横向剖面，U 沿整条道路 `0..1` 不重复，边缘抬升 `0.002 m`、中心路拱 `0.046 m`；`bake_dirt_road_png(1024)` 按 `(u, v)` 反算世界坐标，路肩采样世界对齐 2048 地形 splat 的非道路层，泥土边缘用与 `ManorLayers()` 镜像的 `road_edge_noise` 与 `SmoothStep(2.1, 4.3, ...)` 决定，C++ 与 Python 高度场偏差仍为 `0.00008 m`。
+* 土路核心加入双压实车辙、中央干燥碎石脊与世界坐标各向同性碎石/颗粒，色调对齐 `SPLAT_PALETTE[1]` 暖棕；植被密度场道路排斥半径 `4.4 m → 3.2 m`，草自然贴路肩。
+* 最终同机位对比：`Compare/M7/15_dirtroad_overview.png`（全景，棋盘格消失）与 `16_dirtroad_closeup.png`（跨溪堤道与双车辙近景）；`Demo001Final.png` 已同步为 M7-04 最终全景。
+* Debug/Release `/W4` 零警告零错误，CTest Debug 473/473、OW-026 18/18、Demo001 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,408,104 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。

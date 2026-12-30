@@ -152,7 +152,10 @@ void ManorLayers(float x, float z, float weights[4]) noexcept
     const float roadDist = DistanceToRoad(x, z);
     const float creekDist = std::abs(z - CreekCenterZ(x));
 
-    const float road = 1.0f - SmoothStep(2.0f, 5.0f, roadDist);
+    // M7-04: irregular dirt edge mirrored by the world-aligned road ribbon.
+    const float roadNoise = 0.45f * std::sin(x * 0.43f + z * 0.31f) +
+                            0.28f * std::sin(x * 0.91f - z * 0.67f);
+    const float road = 1.0f - SmoothStep(2.1f, 4.3f, roadDist + roadNoise);
     // M7-01: pebbly creek bank plus scattered stone patches in the meadow.
     const float stonePatch = SmoothStep(0.62f, 0.88f,
         0.5f + 0.5f * std::sin(x * 0.19f + 1.3f) * std::cos(z * 0.17f - 0.6f));

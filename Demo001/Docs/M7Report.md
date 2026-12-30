@@ -3,7 +3,7 @@
 版本：V1.0
 日期：2026-12-30
 分支：`feature/demo001`
-对应任务书：`AetherEngine Demo001 — 第二阶段质量提升与游戏体验完善任务书 V2.0`，阶段 M7（M7-01 / M7-02 / M7-03）
+对应任务书：`AetherEngine Demo001 — 第二阶段质量提升与游戏体验完善任务书 V2.0`，阶段 M7（M7-01 / M7-02 / M7-03 / M7-04）
 
 ---
 
@@ -14,7 +14,7 @@
 | M7-01 | 地形自然起伏与地表材质层混合 | 已完成 | `ManorHeight()` / `ManorLayers()` 同步 C++ 与 Python，石块斑块混合 |
 | M7-02 | 草丛、高草、野花、灌木 GPU 实例化 | 已完成 | `GrassTuft.gltf`、`TallGrass.gltf`、`GBufferInstanced.hlsl`、`SceneRenderer::UploadInstancedAsset` |
 | M7-03 | 小溪升级为动态水面 + 河床/河岸石块 + 溪流环境音 | 已完成 | `WaterSystem` + `WaterRenderer` + `Water.hlsl` creekFlow、`CreekRock.gltf`、`ManorCreek.wav` |
-| M7-04 | 土路 | 未开始（V2.0 后续项） | — |
+| M7-04 | 土路边缘自然化、车辙/碎石与地形 splat 对齐 | 已完成 | 世界对齐 `DirtRoadRibbon_BaseColor`、`road_edge_noise` 双侧镜像、路缘草过渡 |
 | M7-05 | 庄园环境细节 | 未开始（V2.0 后续项） | — |
 
 ---
@@ -93,7 +93,23 @@ Debug Layer + GPU-Based Validation 下 `[ERROR]` 数量为 0。
 
 ---
 
-## 五、验证与截图
+## 五、M7-04 土路
+
+原静态 `DirtRoad` ribbon 的 U 坐标按 `arc / 8.0` 重复平铺，路肩草色使用 UV 空间的独立 `tex_meadow_grass`，与世界对齐的地形 splat 色板不一致，因此路面两侧出现明显的浅绿色棋盘格硬边；碎石亮点在 UV 拉伸下变成沿路方向的虚线。
+
+### 世界对齐道路贴图与几何
+
+- `build_dirt_road()` 改为 `ROAD_STATIONS = 160`、9 列横向剖面（`ROAD_LATERAL` / `ROAD_VCOORD` / `ROAD_LIFT`），U 沿整条进庄道路 `0..1` 不重复，边缘抬升由 `0.012 m` 降至 `0.002 m`、中心路拱 `0.046 m`，贴合地形高度场无悬空。
+- `bake_dirt_road_png(1024)` 按 `(u, v)` 反算每个 texel 的世界坐标 `(wx, wz)` 与到路中心线的横向距离 `d`：
+  - 用与 `ManorLayers()` 完全一致的 `road_edge_noise(x, z)` 与 `SmoothStep(2.1, 4.3, d + noise)` 决定泥土覆盖范围；
+  - 路肩按世界对齐的 2048 地形 splat 采样非道路层色，与地形像素级一致，棋盘格消失；
+  - 土路核心为双压实车辙（`d ≈ 1.15 m`）、中央干燥碎石脊、世界坐标各向同性碎石与细颗粒，色调对齐 `SPLAT_PALETTE[1]` 暖棕土色。
+- `ManorLayers()`（C++ `Tools/Demo001SceneBuilder`）与 `manor_layers()`（Python）同步镜像 `road_edge_noise`，地形 splat 道路层与 ribbon 边界一致；高度场保持不变，镜像偏差仍为 `0.00008 m`。
+- 植被密度场道路排斥半径由 `4.4 m` 收紧为 `3.2 m`，草丛自然贴近不规则路肩而不进入车行道。
+
+---
+
+## 六、验证与截图
 
 对比图位于 `Demo001/Docs/Compare/M7/`：
 
@@ -102,19 +118,23 @@ Debug Layer + GPU-Based Validation 下 `[ERROR]` 数量为 0。
 | `01_dynamic_creek.png` / `02_dynamic_creek_tuned.png` | 动态水面初版与调色 |
 | `05_creek_depth_fixed.png` / `06_creek_z60.png` | 深度测试修复与角色/水面遮挡核对 |
 | `08_instanced_foliage.png` / `09_instanced_tuned.png` | 实例化管线与野花密度调优 |
-| `13_instanced_final.png` | **最终全景**：地形起伏、草丛、野花、河岸石块、动态溪流与土路 |
-| `14_creek_closeup_final.png` | **最终近景**：水面波纹、浅深水色差、岸边泡沫、草丛与石块 |
+| `13_instanced_final.png` | M7-01~03 全景：地形起伏、草丛、野花、河岸石块、动态溪流 |
+| `14_creek_closeup_final.png` | M7-03 近景：水面波纹、浅深水色差、岸边泡沫、草丛与石块 |
+| `15_dirtroad_overview.png` | **M7-04 最终全景**：无缝土路路肩、车辙与碎石、草丛与溪流 |
+| `16_dirtroad_closeup.png` | **M7-04 土路近景**：跨溪堤道、双车辙、碎石颗粒与路缘草过渡 |
 
 复现命令（固定白天、禁用存档以避免游戏时间推进到夜晚）：
 
 ```bash
 AetherDemo001.exe --no-save --hour=14 --spawn=12,0,60 \
-  --screenshot=Demo001/Docs/Compare/M7/13_instanced_final.png
+  --screenshot=Demo001/Docs/Compare/M7/15_dirtroad_overview.png
 ```
+
+M7-04 验收结果：Debug / Release `/W4` 零警告零错误；CTest Debug 473/473、OW-026 冒烟 18/18、Demo001 冒烟 20/20 全部通过；`Build/Packages/Demo001-Release` 93 files / 60,408,104 bytes `VERIFIED`，独立包截图与 `Demo001Final.png` 一致，0 `[ERROR]`。
 
 ---
 
-## 六、改动文件清单
+## 七、改动文件清单
 
 - `CMakeLists.txt`：加入 `GBufferInstanced` 着色器复制与 `AETHER_GBUFFER_INSTANCED_SHADER_PATH`。
 - `Engine/Renderer/Shaders/GBufferInstanced.hlsl`：新增实例化 GBuffer 着色器。
@@ -122,7 +142,7 @@ AetherDemo001.exe --no-save --hour=14 --spawn=12,0,60 \
 - `Engine/Renderer/PostProcess/ModernPipeline.h/.cpp`：`Stage7Config::WaterFlowEnabled`、`SetWaterTimeSeconds()`、`SubmitInstancedFoliage()`、`DrawInstancedFoliage()`、Water Pass 深度状态过渡。
 - `Engine/Renderer/Scene/SceneRenderer.h/.cpp`：新增 `UploadInstancedAsset()`。
 - `Engine/Renderer/Water/WaterRenderer.h/.cpp`：`Initialize()` 可选 `depthTestEnabled` 参数（默认 `true`）。
-- `Demo001/Source/Main/main.cpp`：接入 WaterSystem、VegetationSystem、密度场坐标修正、物种参数、动态水面配置。
-- `Tools/Demo001SceneBuilder/main.cpp`：地形起伏/层混合、隐藏静态 ribbon、溪流音频。
-- `Tools/GenerateDemo001Assets.py`：同步地形算法、草叶/河石图集、草丛/高草/河石模型、溪流环境音。
+- `Demo001/Source/Main/main.cpp`：接入 WaterSystem、VegetationSystem、密度场坐标修正、物种参数、动态水面配置、M7-04 路缘植被排斥半径。
+- `Tools/Demo001SceneBuilder/main.cpp`：地形起伏/层混合、隐藏静态 ribbon、溪流音频、M7-04 道路边缘噪声。
+- `Tools/GenerateDemo001Assets.py`：同步地形算法、草叶/河石图集、草丛/高草/河石模型、溪流环境音、M7-04 世界对齐土路贴图与 160 站 9 列 ribbon。
 - 新增资产：`Content/Demo001/Models/{GrassTuft,TallGrass,CreekRock}.gltf`、`Content/Audio/ManorCreek.wav`。

@@ -128,3 +128,10 @@ python Build/smoke_demo001.py --config=Release --exe=F:\SmartCpp\AetherEngine\Bu
 * 新增 `GBufferInstanced.hlsl` 与 3 个程序化资产（`GrassTuft`、`TallGrass`、`CreekRock`）及 `ManorCreek.wav`；最终 4858 实例 / 8 批次全部 `mesh=1 material=1`，不新增普通 `RenderItem`（场景仍为 92 entities / 68 meshes，未突破 `kMaxRenderItems = 128`）。
 * Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
 * `Build/Packages/Demo001-Release` 重打包 **93 files / 60,155,484 bytes，`VERIFIED`**，独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致；最终对比图 `Compare/M7/13_instanced_final.png`、`14_creek_closeup_final.png`；详见 `M7Report.md`。
+
+## 10. M7-04 土路专项回归（2026-12-30）
+
+* `build_dirt_road()` 升级为 160 站 × 9 列地形贴合 ribbon（U 沿全路 `0..1` 不重复、边缘抬升 `0.002 m`），`bake_dirt_road_png(1024)` 按世界坐标生成双车辙/碎石与无缝草肩；`ManorLayers()` / `manor_layers()` 同步 `road_edge_noise`，高度场镜像偏差 `0.00008 m`；植被密度场道路排斥半径收紧为 `3.2 m`。
+* Debug / Release `/W4` 全量编译零警告零错误；CTest Debug **473/473 PASS**；`smoke_ow026.py` **18/18 PASS**；`smoke_demo001.py` **20/20 PASS**。
+  * 注：`-j 8` 高并发首轮出现 1 次 `Demo001DayNightRenderTests` 的 `Stage7GBufferAlbedoMetallic` barrier layout GPU-Based Validation 偶发报错；该用例单跑 PASS，降并发 `-j 4` 全量 473/473 PASS，与土路资产改动无关。
+* `Build/Packages/Demo001-Release` 重打包 **93 files / 60,408,104 bytes，`VERIFIED`**（含 `manifest.json` 共 94 files / 60,419,264 bytes），独立包实机截图与 `Demo001/Docs/Demo001Final.png` 一致且 0 `[ERROR]`；最终对比图 `Compare/M7/15_dirtroad_overview.png`、`16_dirtroad_closeup.png`；详见 `M7Report.md` 第五节。

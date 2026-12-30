@@ -486,6 +486,12 @@ def distance_to_road(x: float, z: float) -> float:
                for i in range(len(ROAD_POINTS) - 1))
 
 
+def road_edge_noise(x: float, z: float) -> float:
+    """Irregular road boundary shared by the terrain splat and the road ribbon."""
+    return (0.45 * math.sin(x * 0.43 + z * 0.31)
+            + 0.28 * math.sin(x * 0.91 - z * 0.67))
+
+
 def manor_height(x: float, z: float) -> float:
     creek_dist = abs(z - creek_center_z(x))
     creek_mask = math.exp(-(creek_dist * creek_dist) / (2.0 * 6.5 * 6.5))
@@ -509,7 +515,8 @@ def manor_height(x: float, z: float) -> float:
 def manor_layers(x: float, z: float) -> tuple[float, float, float, float]:
     road_dist = distance_to_road(x, z)
     creek_dist = abs(z - creek_center_z(x))
-    road = 1.0 - smoothstep(2.0, 5.0, road_dist)
+    # M7-04: irregular dirt edge mirrored by the world-aligned road ribbon.
+    road = 1.0 - smoothstep(2.1, 4.3, road_dist + road_edge_noise(x, z))
     stone_patch = smoothstep(0.62, 0.88,
         0.5 + 0.5 * math.sin(x * 0.19 + 1.3) * math.cos(z * 0.17 - 0.6))
     bank = ((1.0 - smoothstep(3.0, 10.5, creek_dist)) + stone_patch * 0.18) * (1.0 - road)
@@ -1423,28 +1430,110 @@ def catmull_rom_road(stations: int = 112):
     return out
 
 
-def bake_dirt_road_png(size: int = 256) -> bytes:
-    """V=0/1 grass shoulder, V=0.22..0.78 dirt carriageway with wheel ruts."""
+# M7-04: shared road ribbon contract. U runs 0..1 over the full approach so the
+# 1024 px texture can be world-aligned with the terrain splat instead of tiling.
+ROAD_STATIONS = 160
+ROAD_LATERAL = [-3.6, -3.0, -2.5, -2.1, 0.0, 2.1, 2.5, 3.0, 3.6]
+ROAD_VCOORD = [0.0, 0.08, 0.16, 0.24, 0.50, 0.76, 0.84, 0.92, 1.0]
+ROAD_LIFT = [0.002, 0.008, 0.020, 0.032, 0.046, 0.032, 0.020, 0.008, 0.002]
+
+
+def road_lateral_at_v(v: float) -> float:
+    for j in range(len(ROAD_VCOORD) - 1):
+        v0, v1 = ROAD_VCOORD[j], ROAD_VCOORD[j + 1]
+        if v <= v1 or j == len(ROAD_VCOORD) - 2:
+            t = clamp((v - v0) / max(1e-6, v1 - v0))
+            return ROAD_LATERAL[j] + (ROAD_LATERAL[j + 1] - ROAD_LATERAL[j]) * t
+    return ROAD_LATERAL[-1]
+
+
+def road_samples_with_arc(stations: int = ROAD_STATIONS):
+    """Catmull-Rom stations with cumulative arc length and lateral frame."""
+    raw = catmull_rom_road(stations)
+    out = []
+    arc = 0.0
+    for s, (x, z, width, shoulder, bank, surface) in enumerate(raw):
+        if s > 0:
+            arc += math.hypot(x - raw[s - 1][0], z - raw[s - 1][1])
+        prev = raw[max(0, s - 1)]
+        nxt = raw[min(len(raw) - 1, s + 1)]
+        tx, tz = nxt[0] - prev[0], nxt[1] - prev[1]
+        tl = max(1e-6, math.hypot(tx, tz))
+        tx, tz = tx / tl, tz / tl
+        half = width * 0.5
+        out.append({
+            "arc": arc, "x": x, "z": z, "tx": tx, "tz": tz,
+            "rx": tz, "rz": -tx, "half": half, "scale": half / 2.4,
+        })
+    return out
+
+
+def bake_dirt_road_png(size: int = 1024) -> bytes:
+    """M7-04: world-aligned dirt carriageway with ruts, gravel and seamless shoulder."""
+    samples = road_samples_with_arc()
+    total_arc = max(1e-6, samples[-1]["arc"])
     pixels = bytearray(size * size * 4)
+
     for y in range(size):
         v = (y + 0.5) / size
-        dist = abs(v - 0.5) * 2.0  # 0 center, 1 outer grass edge
+        off = road_lateral_at_v(v)
+        cursor = 0
         for x in range(size):
             u = (x + 0.5) / size
-            dirt = 1.0 - smoothstep(0.56, 0.88, dist)
-            grass = 1.0 - dirt
-            # Center ruts + gravel grain.
-            rut = (math.exp(-((v - 0.34) ** 2) / 0.0016)
-                   + math.exp(-((v - 0.66) ** 2) / 0.0016)) * dirt * 0.10
-            pebble = hash2(x // 4, y // 4, 211)
-            grain = hash2(x, y, 223)
-            dr = (0.46 + pebble * 0.22 + grain * 0.07 - rut) * (0.92 + 0.12 * math.sin(u * 18.0))
-            dg = dr * 0.80
-            db = dr * 0.60
-            gr, gg, gb, _ = tex_meadow_grass(x, y, size)
-            r = clamp(dirt * dr + grass * gr * 0.72)
-            g = clamp(dirt * dg + grass * gg * 0.72)
-            b = clamp(dirt * db + grass * gb * 0.72)
+            target = u * total_arc
+            while cursor < len(samples) - 2 and samples[cursor + 1]["arc"] < target:
+                cursor += 1
+            while cursor > 0 and samples[cursor]["arc"] > target:
+                cursor -= 1
+            a, b = samples[cursor], samples[cursor + 1]
+            span = max(1e-6, b["arc"] - a["arc"])
+            t = clamp((target - a["arc"]) / span)
+            cx = a["x"] + (b["x"] - a["x"]) * t
+            cz = a["z"] + (b["z"] - a["z"]) * t
+            rx = a["rx"] + (b["rx"] - a["rx"]) * t
+            rz = a["rz"] + (b["rz"] - a["rz"]) * t
+            rl = max(1e-6, math.hypot(rx, rz))
+            rx, rz = rx / rl, rz / rl
+            scale = a["scale"] + (b["scale"] - a["scale"]) * t
+
+            # Lateral distance in metres from the road centreline.
+            d = abs(off) * scale
+            wx = cx + rx * (off * scale)
+            wz = cz + rz * (off * scale)
+
+            # Exact same dirt footprint and irregular boundary as the terrain splat.
+            dirt = 1.0 - smoothstep(2.1, 4.3, d + road_edge_noise(wx, wz))
+            # Sample the world-aligned non-road splat layers exactly as the 2048
+            # terrain texture does, so the ribbon shoulder is seamless.
+            gx = int(clamp((wx + 75.0) / WORLD_SPAN * 2048.0, 0.0, 2047.0))
+            gy = int(clamp((wz + 75.0) / WORLD_SPAN * 2048.0, 0.0, 2047.0))
+            ws = manor_layers(wx, wz)
+            rest = max(1e-4, ws[0] + ws[2] + ws[3])
+            gr, gg, gb = terrain_splat_color(
+                wx, wz, (ws[0] / rest, 0.0, ws[2] / rest, ws[3] / rest),
+                gx, gy, 2048)
+
+            # Compacted twin wheel ruts, dry gravel crown, isotropic world-space
+            # pebbles and fine grain (no UV-stretched dash artifacts).
+            rut = math.exp(-((d - 1.15) ** 2) / 0.16) * dirt
+            crown = math.exp(-(d * d) / 0.35) * dirt
+            pebble = hash2(int(wx * 22.0), int(wz * 22.0), 211)
+            grain = hash2(int(wx * 72.0), int(wz * 72.0), 223)
+            patch = 0.5 + 0.5 * math.sin(wx * 0.37 + wz * 0.29)
+            tone = 0.58 + patch * 0.09 + pebble * 0.14 + grain * 0.05 \
+                - rut * 0.14 + crown * 0.04
+            dp = SPLAT_PALETTE[1]
+            dr, dg, db = (dp[0] * (0.40 + tone * 1.20),
+                          dp[1] * (0.40 + tone * 1.20),
+                          dp[2] * (0.40 + tone * 1.20))
+            fleck = 0.075 if pebble > 0.93 and d < 3.2 else 0.0
+            dr += fleck
+            dg += fleck * 0.92
+            db += fleck * 0.78
+
+            r = clamp(dirt * dr + (1.0 - dirt) * gr)
+            g = clamp(dirt * dg + (1.0 - dirt) * gg)
+            b = clamp(dirt * db + (1.0 - dirt) * gb)
             i = (y * size + x) * 4
             pixels[i] = int(round(r * 255.0))
             pixels[i + 1] = int(round(g * 255.0))
@@ -1454,35 +1543,26 @@ def bake_dirt_road_png(size: int = 256) -> bytes:
 
 
 def build_dirt_road(blob_data, atlas: bytes) -> dict:
-    """Terrain-conforming dirt ribbon with +Y winding and grass shoulder fade."""
+    """Terrain-conforming dirt ribbon with +Y winding and seamless shoulder."""
     m = MeshBuilder()
-    samples = catmull_rom_road()
-    lateral = [-3.6, -2.7, -2.3, 0.0, 2.3, 2.7, 3.6]
-    lift = [0.012, 0.036, 0.055, 0.070, 0.055, 0.036, 0.012]
-    vcoord = [0.0, 0.12, 0.22, 0.50, 0.78, 0.88, 1.0]
+    samples = road_samples_with_arc()
+    total_arc = max(1e-6, samples[-1]["arc"])
     grid = []
-    arc = 0.0
-    for s, (x, z, width, shoulder, bank, surface) in enumerate(samples):
-        if s > 0:
-            arc += math.hypot(x - samples[s - 1][0], z - samples[s - 1][1])
-        prev = samples[max(0, s - 1)]
-        nxt = samples[min(len(samples) - 1, s + 1)]
-        tx, tz = nxt[0] - prev[0], nxt[1] - prev[1]
-        tl = max(1e-6, math.hypot(tx, tz))
-        tx, tz = tx / tl, tz / tl
-        rx, rz = tz, -tx  # right vector in XZ
+    for s, sample in enumerate(samples):
+        x, z = sample["x"], sample["z"]
+        rx, rz = sample["rx"], sample["rz"]
+        scale = sample["scale"]
+        u = sample["arc"] / total_arc
         row = []
-        half = width * 0.5
-        scale = half / 2.4
-        for j, off in enumerate(lateral):
+        for j, off in enumerate(ROAD_LATERAL):
             scaled = off * scale
             px, pz = x + rx * scaled, z + rz * scaled
-            py = terrain_height_from_blob(blob_data, px, pz) + lift[j]
+            py = terrain_height_from_blob(blob_data, px, pz) + ROAD_LIFT[j]
             row.append(m.vertex([px, py, pz], [0.0, 1.0, 0.0],
-                                [arc / 8.0, vcoord[j]]))
+                                [u, ROAD_VCOORD[j]]))
         grid.append(row)
     for s in range(len(samples) - 1):
-        for j in range(len(lateral) - 1):
+        for j in range(len(ROAD_LATERAL) - 1):
             p00 = grid[s][j]
             p01 = grid[s + 1][j]
             p10 = grid[s][j + 1]

@@ -1284,7 +1284,9 @@ private:
                     const float t = std::clamp(
                         ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz),
                         0.0f, 1.0f);
-                    if (std::hypot(x - (ax + vx * t), z - (az + vz * t)) < 4.4f)
+                    // M7-04: let meadow grass reach the irregular road shoulder
+                    // without encroaching on the compacted carriageway.
+                    if (std::hypot(x - (ax + vx * t), z - (az + vz * t)) < 3.2f)
                     {
                         density = 0.0f;
                         break;
