@@ -208,4 +208,5 @@ AetherDemo001.exe --no-save --project=Demo001/RenderQualityLab.json --hour=14 --
 ## 9. Git Commit ID
 
 - 第一阶段源码审查报告：`ae59fd0`（`docs(render): add Sprint 001 phase-1 source audit report`）
-- 本轮修复与交付提交：见本节补充记录（由最终交付提交写入）。
+- 本轮修复与交付提交：`dddc5de`（`fix(render): complete Cinematic Sprint 001 pipeline quality and RenderQualityLab`）
+- 交付报告 Commit ID 回填：`见本次文档提交`
