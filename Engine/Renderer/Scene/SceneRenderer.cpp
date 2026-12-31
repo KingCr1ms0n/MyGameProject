@@ -381,15 +381,29 @@ const PBRMaterial* SceneRenderer::ResolveMaterial(Resource::AssetId id)
     desc.ColorTargetFormat = m_colorFormat;
     desc.DepthStencilFormat = RHI::RHIFormat::D32_FLOAT;
     desc.CullMode = source->DoubleSided ? RHI::RHICullMode::None : RHI::RHICullMode::Back;
-    desc.NormalTexture = ResolveTexture(source->NormalTexture, false);
+    desc.AlphaBlendEnabled = source->AlphaMode == Resource::MaterialAlphaMode::Blend;
+    desc.AlphaMode = static_cast<uint32_t>(source->AlphaMode);
+    desc.AlphaCutoff = source->AlphaCutoff;
+    desc.UVTransform = source->UVTransform;
+    desc.UVRotation = source->UVRotation;
+    desc.OcclusionStrength = source->OcclusionStrength;
+    desc.NormalScale = source->NormalScale;
+    desc.CombinedORM = source->CombinedORM;
+    // sRGB: BaseColor + Emissive color textures. Linear: Normal + MR + AO.
     desc.BaseColorTexture = ResolveTexture(source->BaseColorTexture, true);
+    desc.NormalTexture = ResolveTexture(source->NormalTexture, false);
+    desc.MetallicRoughnessTexture = ResolveTexture(source->MetallicRoughnessTexture, false);
+    desc.OcclusionTexture = source->CombinedORM
+        ? desc.MetallicRoughnessTexture
+        : ResolveTexture(source->OcclusionTexture, false);
+    desc.EmissiveTexture = ResolveTexture(source->EmissiveTexture, true);
 
     PBRMaterialParams params;
     params.BaseColor = source->BaseColor;
     params.Metallic = source->Metallic;
     params.Roughness = source->Roughness;
     params.EmissiveColor = { source->Emissive.X, source->Emissive.Y, source->Emissive.Z, 1.0f };
-    params.EmissiveIntensity = source->Emissive.LengthSquared() > 1e-6f ? 1.0f : 0.0f;
+    params.EmissiveIntensity = source->EmissiveIntensity;
 
     auto material = std::make_unique<PBRMaterial>();
     if (!material->Initialize(*m_device, m_renderer->GetShaderCompiler(),
@@ -518,6 +532,8 @@ bool SceneRenderer::PopulateGltfScene(
         registerTexturePath(material.BaseColorTexturePath);
         registerTexturePath(material.NormalTexturePath);
         registerTexturePath(material.MetallicRoughnessTexturePath);
+        registerTexturePath(material.OcclusionTexturePath);
+        registerTexturePath(material.EmissiveTexturePath);
     }
 
     // Derive a stable stem for runtime material asset paths.
@@ -543,6 +559,12 @@ bool SceneRenderer::PopulateGltfScene(
         material.MetallicRoughnessTexture = Resource::AssetId::FromPath(
             Resource::AssetType::Texture,
             resolveTexturePath(imported->Materials[i].MetallicRoughnessTexturePath));
+        material.OcclusionTexture = Resource::AssetId::FromPath(
+            Resource::AssetType::Texture,
+            resolveTexturePath(imported->Materials[i].OcclusionTexturePath));
+        material.EmissiveTexture = Resource::AssetId::FromPath(
+            Resource::AssetType::Texture,
+            resolveTexturePath(imported->Materials[i].EmissiveTexturePath));
         if (material.Name.empty())
         {
             material.Name = "Material" + std::to_string(i);
@@ -653,7 +675,24 @@ bool SceneRenderer::BuildFrame(Scene::World& world, SceneFrameData& out)
     out = SceneFrameData{};
     world.UpdateTransforms();
 
-    int32_t directionalLightIndex = -1;
+    // Primary directional light selection rule:
+    //   1. Prefer the first Directional light with CastShadow == true.
+    //   2. If none casts shadows, fall back to the first Directional light for
+    //      shading only, and disable the directional shadow pass.
+    //   3. Any remaining directional lights are added as local lights.
+    Scene::EntityId firstDirectional = Scene::EntityId::Invalid();
+    Scene::EntityId shadowDirectional = Scene::EntityId::Invalid();
+    world.ForEachComponent<Scene::LightComponent>(
+        [&](Scene::EntityId id, const Scene::LightComponent& light)
+    {
+        if (light.LightType != Scene::LightComponent::Type::Directional) return;
+        if (!world.IsAlive(firstDirectional)) firstDirectional = id;
+        if (light.CastShadow && !world.IsAlive(shadowDirectional)) shadowDirectional = id;
+    });
+    const Scene::EntityId primaryDirectional =
+        world.IsAlive(shadowDirectional) ? shadowDirectional : firstDirectional;
+    out.PrimaryDirectionalCastsShadow = world.IsAlive(shadowDirectional);
+
     world.ForEachComponent<Scene::LightComponent>(
         [&](Scene::EntityId id, const Scene::LightComponent& light)
     {
@@ -662,9 +701,8 @@ bool SceneRenderer::BuildFrame(Scene::World& world, SceneFrameData& out)
                                                       : Math::Matrix4x4::Identity();
         if (light.LightType == Scene::LightComponent::Type::Directional)
         {
-            if (directionalLightIndex < 0)
+            if (id == primaryDirectional)
             {
-                directionalLightIndex = static_cast<int32_t>(out.LocalLights.size());
                 const Math::Vector3 direction = light.GetDirection(worldMatrix);
                 out.LightDirection = { direction.X, direction.Y, direction.Z, 0.0f };
                 out.LightColor = { light.Color.X * light.Intensity,
@@ -698,7 +736,6 @@ bool SceneRenderer::BuildFrame(Scene::World& world, SceneFrameData& out)
             }
         }
     });
-    (void)directionalLightIndex;
 
     world.ForEachComponent<Scene::CameraComponent>(
         [&](Scene::EntityId id, const Scene::CameraComponent& camera)
@@ -729,6 +766,7 @@ bool SceneRenderer::BuildFrame(Scene::World& world, SceneFrameData& out)
         item.Model = model;
         item.NormalMatrix = model.NormalMatrix();
         item.BaseColor = Math::Vector4::One();
+        item.CastShadow = component.CastShadow;
         out.Items.push_back(item);
     });
     return true;

@@ -39,11 +39,13 @@ bool PBRMaterial::Initialize(
     // t0=normal map, t1=irradiance cube, t2=prefiltered cube, t3=BRDF LUT,
     // t4=shadow map, t5=cascade shadow map array, t6=point light shadow cube array,
     // t7=screen-space contact shadow depth, t8=glTF baseColor/albedo map,
+    // t9=glTF metallicRoughness map, t10=glTF occlusion map, t11=glTF emissive map,
     // s0=linear clamp, s1=linear wrap cube, s2=linear clamp LUT,
-    // s3=LESS_EQUAL comparison sampler for hardware PCF, s4=linear wrap.
+    // s3=LESS_EQUAL comparison sampler for hardware PCF, s4=linear wrap,
+    // s5=point clamp depth, s6=anisotropic linear wrap for material maps.
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = kMaterialConstantsParameter + 1;
-    for (uint32_t registerIndex = 0; registerIndex < 9; ++registerIndex)
+    for (uint32_t registerIndex = 0; registerIndex < kMaterialTextureCount; ++registerIndex)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -82,6 +84,10 @@ bool PBRMaterial::Initialize(
     depthSampler.ShaderRegister = 5;
     depthSampler.Filter = RHI::RHISamplerFilter::Point;
     rootDesc.StaticSamplers.push_back(depthSampler);
+    RHI::RHIStaticSamplerDesc materialSampler = baseColorSampler;
+    materialSampler.ShaderRegister = 6;
+    materialSampler.MaxAnisotropy = 8;
+    rootDesc.StaticSamplers.push_back(materialSampler);
     m_rootSignature = device.CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc pipelineDesc{};
@@ -106,7 +112,9 @@ bool PBRMaterial::Initialize(
     m_pipeline = device.CreateGraphicsPipeline(pipelineDesc);
 
     RHI::RHIBufferDesc bufferDesc{};
-    bufferDesc.SizeInBytes = sizeof(PBRMaterialConstants);
+    // CBV views are rounded to 256 bytes by the D3D12 RHI; allocate a full
+    // 256-byte backing store so GPU validation never sees a short view.
+    bufferDesc.SizeInBytes = 256;
     bufferDesc.Usage = RHI::RHIBufferUsage::Constant;
     bufferDesc.CPUAccessible = true;
     bufferDesc.DebugName = "PBRMaterialConstants";
@@ -115,6 +123,9 @@ bool PBRMaterial::Initialize(
     m_normalTexture = desc.NormalTexture;
     m_hasNormalMap = m_normalTexture != nullptr;
     m_baseColorTexture = desc.BaseColorTexture;
+    m_metallicRoughnessTexture = desc.MetallicRoughnessTexture;
+    m_occlusionTexture = desc.OcclusionTexture;
+    m_emissiveTexture = desc.EmissiveTexture;
 
     if (!m_rootSignature || !m_pipeline || !m_constantBuffer)
     {
@@ -151,10 +162,23 @@ bool PBRMaterial::SetParameters(const PBRMaterialParams& params)
     };
     constants.EmissiveColor = params.EmissiveColor;
     constants.NormalParams = {
-        params.NormalStrength,
+        params.NormalStrength * m_desc.NormalScale,
         m_hasNormalMap ? 1.0f : 0.0f,
         0.0f,
         m_baseColorTexture ? 1.0f : 0.0f
+    };
+    constants.TextureFlags = {
+        m_metallicRoughnessTexture ? 1.0f : 0.0f,
+        m_occlusionTexture ? 1.0f : 0.0f,
+        m_emissiveTexture ? 1.0f : 0.0f,
+        m_desc.CombinedORM ? 1.0f : 0.0f
+    };
+    constants.UVTransform = m_desc.UVTransform;
+    constants.AlphaParams = {
+        m_desc.AlphaCutoff,
+        static_cast<float>(m_desc.AlphaMode),
+        m_desc.UVRotation,
+        m_desc.OcclusionStrength
     };
 
     void* mapped = m_constantBuffer->Map();
@@ -212,6 +236,9 @@ void PBRMaterial::Shutdown()
 {
     m_normalTexture = nullptr;
     m_baseColorTexture = nullptr;
+    m_metallicRoughnessTexture = nullptr;
+    m_occlusionTexture = nullptr;
+    m_emissiveTexture = nullptr;
     m_hasNormalMap = false;
     m_constantBuffer.reset();
     m_pipeline.reset();

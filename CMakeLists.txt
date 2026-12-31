@@ -857,6 +857,27 @@ target_link_libraries(AetherRenderBaseline
         AetherResource
 )
 
+# RENDER-AUDIT-FIX-001 fixed-camera material comparison capture tool.
+add_executable(AetherPBRMaterialCapture
+    Tools/PBRMaterialCapture/main.cpp
+)
+target_include_directories(AetherPBRMaterialCapture
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Tests/IntegrationTests
+)
+target_compile_definitions(AetherPBRMaterialCapture
+    PRIVATE
+        AETHER_PBR_AUDIT_FIX_001
+)
+target_link_libraries(AetherPBRMaterialCapture
+    PRIVATE
+        AetherCore
+        AetherPlatform
+        AetherRHI
+        AetherRenderer
+        AetherResource
+)
+
 # OW-024 deterministic open world integration test scene generator.
 add_executable(AetherOpenWorldSceneBuilder
     Tools/OpenWorldSceneBuilder/main.cpp
@@ -1046,6 +1067,7 @@ if(AETHER_BUILD_TESTS)
         Tests/IntegrationTests/RHIIntegrationTest.cpp
         Tests/IntegrationTests/RendererIntegrationTest.cpp
         Tests/IntegrationTests/PBRMaterialIntegrationTest.cpp
+        Tests/IntegrationTests/PBRTextureChainRenderTests.cpp
         Tests/IntegrationTests/LightingAndNormalMappingTest.cpp
         Tests/IntegrationTests/EnvironmentMapTest.cpp
         Tests/IntegrationTests/IBLTest.cpp

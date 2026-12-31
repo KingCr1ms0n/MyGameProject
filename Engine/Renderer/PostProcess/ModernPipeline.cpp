@@ -261,7 +261,7 @@ bool ModernPipeline::InitializePasses()
     }
     RHI::RHIRootSignatureDesc rootDesc{};
     rootDesc.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 1;
-    for (uint32_t reg = 0; reg < 9; ++reg)
+    for (uint32_t reg = 0; reg < PBRMaterial::kMaterialTextureCount; ++reg)
     {
         RHI::RHIDescriptorTableDesc table{};
         table.Visibility = RHI::RHIShaderVisibility::Pixel;
@@ -274,6 +274,9 @@ bool ModernPipeline::InitializePasses()
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(3, false, true));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(4, true));
     rootDesc.StaticSamplers.push_back(FullscreenPass::MakeSampler(5, false, false, true));
+    RHI::RHIStaticSamplerDesc materialSampler = FullscreenPass::MakeSampler(6, true);
+    materialSampler.MaxAnisotropy = 8;
+    rootDesc.StaticSamplers.push_back(materialSampler);
     m_gbufferRootSignature = m_device->CreateRootSignature(rootDesc);
 
     RHI::RHIGraphicsPipelineDesc gbufferDesc{};
@@ -301,8 +304,8 @@ bool ModernPipeline::InitializePasses()
     m_gbufferPS = std::move(ps.Bytecode);
 
     // M7-02: instanced GBuffer pipeline for VegetationSystem batches. Reuses
-    // the exact same PBR root parameter indices (3..11 for t0..t8) and adds
-    // three vertex-stage SRV tables (t9=instances, t10=wind, t11=params).
+    // the exact same PBR root parameter indices (3..14 for t0..t11) and adds
+    // three vertex-stage SRV tables (t12=instances, t13=wind, t14=params).
     {
         const auto fvs = m_compiler->CompileFile(
             AETHER_GBUFFER_INSTANCED_SHADER_PATH, "InstancedVSMain", "vs_6_0");
@@ -317,14 +320,15 @@ bool ModernPipeline::InitializePasses()
         RHI::RHIRootSignatureDesc fres{};
         // b3 carries the per-batch instance offset for g_Instances / g_WindData.
         fres.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 2;
-        for (uint32_t reg = 0; reg < 9; ++reg)
+        for (uint32_t reg = 0; reg < PBRMaterial::kMaterialTextureCount; ++reg)
         {
             RHI::RHIDescriptorTableDesc table{};
             table.Visibility = RHI::RHIShaderVisibility::Pixel;
             table.Ranges.push_back({ RHI::RHIDescriptorType::SRV, reg, 1, 0 });
             fres.Tables.push_back(table);
         }
-        for (uint32_t reg = 9; reg < 12; ++reg)
+        for (uint32_t reg = PBRMaterial::kMaterialTextureCount;
+             reg < PBRMaterial::kMaterialTextureCount + 3; ++reg)
         {
             RHI::RHIDescriptorTableDesc table{};
             table.Visibility = RHI::RHIShaderVisibility::Vertex;
@@ -363,7 +367,9 @@ bool ModernPipeline::InitializePasses()
         }
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        heapDesc.Capacity = 12u + 2u * 16u;
+        // Slots 0..11 = shared PBR maps, 12..14 = vertex-side instance buffers,
+        // 15.. = per-batch material maps (5 per batch, up to 16 batches).
+        heapDesc.Capacity = 15u + 5u * 16u;
         heapDesc.ShaderVisible = true;
         m_foliageSRVHeap = m_device->CreateDescriptorHeap(heapDesc);
         if (!m_foliageParamsBuffer || !m_foliageSRVHeap)
@@ -371,7 +377,8 @@ bool ModernPipeline::InitializePasses()
             AETHER_LOG_ERROR("Renderer", "Failed to allocate instanced foliage resources");
             return false;
         }
-        m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageParamsBuffer, 11);
+        m_foliageSRVHeap->CreateStructuredBufferSRV(
+            *m_foliageParamsBuffer, PBRMaterial::kMaterialTextureCount + 2u);
     }
 
     const auto setupPass = [this, &fullscreenVS](
@@ -713,8 +720,10 @@ bool ModernPipeline::SubmitInstancedFoliage(
     m_foliageInstanceBuffer->Unmap();
     m_foliageWindBuffer->Unmap();
 
-    m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageInstanceBuffer, 9);
-    m_foliageSRVHeap->CreateStructuredBufferSRV(*m_foliageWindBuffer, 10);
+    m_foliageSRVHeap->CreateStructuredBufferSRV(
+        *m_foliageInstanceBuffer, PBRMaterial::kMaterialTextureCount);
+    m_foliageSRVHeap->CreateStructuredBufferSRV(
+        *m_foliageWindBuffer, PBRMaterial::kMaterialTextureCount + 1u);
     for (const FoliageBatchDesc& batch : batches)
     {
         if (m_foliageBatches.size() >= 16u) break;
@@ -781,39 +790,58 @@ void ModernPipeline::DrawInstancedFoliage(RHI::RHICommandList& commandList,
     CreateSRV(*m_foliageSRVHeap, 6, *r.m_fallbackPointShadowTexture);
     CreateSRV(*m_foliageSRVHeap, 7, flatWhite);
     CreateSRV(*m_foliageSRVHeap, 8, flatWhite);
-    // Four root CBVs (b0..b3) precede the nine pixel SRV tables (root 4..12)
-    // and three vertex SRV tables (root 13..15).
+    CreateSRV(*m_foliageSRVHeap, 9, flatWhite);
+    CreateSRV(*m_foliageSRVHeap, 10, flatWhite);
+    CreateSRV(*m_foliageSRVHeap, 11, flatWhite);
+    // Four root CBVs (b0..b3) precede the 12 pixel SRV tables (root 4..15)
+    // and three vertex SRV tables (root 16..18 for t12..t14).
     constexpr uint32_t kFoliageTableShift =
         PBRMaterial::kMaterialConstantsParameter + 2u - 3u;
     for (uint32_t param = PBRMaterial::kNormalTextureParameter;
-         param <= PBRMaterial::kBaseColorTextureParameter; ++param)
+         param <= PBRMaterial::kEmissiveTextureParameter; ++param)
     {
         commandList.SetGraphicsRootDescriptorTable(
             param + kFoliageTableShift, *m_foliageSRVHeap,
             param - PBRMaterial::kNormalTextureParameter);
     }
-    commandList.SetGraphicsRootDescriptorTable(12u + kFoliageTableShift, *m_foliageSRVHeap, 9);
-    commandList.SetGraphicsRootDescriptorTable(13u + kFoliageTableShift, *m_foliageSRVHeap, 10);
-    commandList.SetGraphicsRootDescriptorTable(14u + kFoliageTableShift, *m_foliageSRVHeap, 11);
+    for (uint32_t v = 0; v < 3u; ++v)
+    {
+        commandList.SetGraphicsRootDescriptorTable(
+            PBRMaterial::kMaterialTextureCount + kFoliageTableShift + v,
+            *m_foliageSRVHeap, PBRMaterial::kMaterialTextureCount + v);
+    }
 
     for (uint32_t b = 0; b < static_cast<uint32_t>(m_foliageBatches.size()); ++b)
     {
         const FoliageBatchDesc& batch = m_foliageBatches[b];
-        const RHI::RHITexture& itemNormal =
-            (batch.Material->HasNormalMap() && batch.Material->GetNormalTexture())
-                ? batch.Material->GetNormalTexture()->GetTexture() : normalTexture;
-        const RHI::RHITexture& itemBaseColor =
-            (batch.Material->HasBaseColorMap() && batch.Material->GetBaseColorTexture())
-                ? batch.Material->GetBaseColorTexture()->GetTexture() : flatWhite;
-        const uint32_t slot = 12u + b * 2u;
-        CreateSRV(*m_foliageSRVHeap, slot, itemNormal);
-        CreateSRV(*m_foliageSRVHeap, slot + 1u, itemBaseColor);
+        const PBRMaterial& mat = *batch.Material;
+        const RHI::RHITexture* itemTextures[5] = {
+            (mat.HasNormalMap() && mat.GetNormalTexture())
+                ? &mat.GetNormalTexture()->GetTexture() : &normalTexture,
+            (mat.HasBaseColorMap() && mat.GetBaseColorTexture())
+                ? &mat.GetBaseColorTexture()->GetTexture() : &flatWhite,
+            (mat.HasMetallicRoughnessMap() && mat.GetMetallicRoughnessTexture())
+                ? &mat.GetMetallicRoughnessTexture()->GetTexture() : &flatWhite,
+            (mat.HasOcclusionMap() && mat.GetOcclusionTexture())
+                ? &mat.GetOcclusionTexture()->GetTexture() : &flatWhite,
+            (mat.HasEmissiveMap() && mat.GetEmissiveTexture())
+                ? &mat.GetEmissiveTexture()->GetTexture() : &flatWhite
+        };
+        const uint32_t slot = 15u + b * 5u;
+        for (uint32_t t = 0; t < 5u; ++t)
+        {
+            CreateSRV(*m_foliageSRVHeap, slot + t, *itemTextures[t]);
+        }
+        // itemTextures[0] = t0 normal; [1..4] = t8 BaseColor, t9 MR, t10 AO, t11 Emissive.
         commandList.SetGraphicsRootDescriptorTable(
             PBRMaterial::kNormalTextureParameter + kFoliageTableShift,
             *m_foliageSRVHeap, slot);
-        commandList.SetGraphicsRootDescriptorTable(
-            PBRMaterial::kBaseColorTextureParameter + kFoliageTableShift,
-            *m_foliageSRVHeap, slot + 1u);
+        for (uint32_t t = 0; t < 4u; ++t)
+        {
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kBaseColorTextureParameter + t + kFoliageTableShift,
+                *m_foliageSRVHeap, slot + 1u + t);
+        }
         commandList.SetGraphicsRootConstantBuffer(
             PBRMaterial::kMaterialConstantsParameter,
             batch.Material->GetMaterialConstantsBuffer());
@@ -1525,9 +1553,12 @@ void ModernPipeline::DrawDeferredGeometry(
     CreateSRV(textureHeap, 6, *r.m_fallbackPointShadowTexture);
     CreateSRV(textureHeap, 7, flatWhite);
     CreateSRV(textureHeap, 8, flatWhite);
+    CreateSRV(textureHeap, 9, flatWhite);
+    CreateSRV(textureHeap, 10, flatWhite);
+    CreateSRV(textureHeap, 11, flatWhite);
     commandList.SetDescriptorHeap(textureHeap);
     for (uint32_t param = PBRMaterial::kNormalTextureParameter;
-         param <= PBRMaterial::kBaseColorTextureParameter; ++param)
+         param <= PBRMaterial::kEmissiveTextureParameter; ++param)
     {
         commandList.SetGraphicsRootDescriptorTable(
             param, textureHeap, param - PBRMaterial::kNormalTextureParameter);
@@ -1553,24 +1584,39 @@ void ModernPipeline::DrawDeferredGeometry(
         {
             continue;
         }
-        const RHI::RHITexture& itemNormal =
-            (item.PBR && item.PBR->IsInitialized() && item.PBR->HasNormalMap() &&
-                item.PBR->GetNormalTexture())
-                ? item.PBR->GetNormalTexture()->GetTexture() : normalTexture;
-        const RHI::RHITexture& itemBaseColor =
-            (item.PBR && item.PBR->IsInitialized() && item.PBR->HasBaseColorMap() &&
-                item.PBR->GetBaseColorTexture())
-                ? item.PBR->GetBaseColorTexture()->GetTexture() : flatWhite;
-        const uint32_t perItemSlot = 9 + i * 2;
-        CreateSRV(textureHeap, perItemSlot, itemNormal);
-        CreateSRV(textureHeap, perItemSlot + 1, itemBaseColor);
+        const RHI::RHITexture* itemTextures[5] = { &normalTexture, &flatWhite,
+                                                   &flatWhite, &flatWhite, &flatWhite };
+        if (r.IsPBREnabled() && item.PBR && item.PBR->IsInitialized())
+        {
+            const PBRMaterial& pbr = *item.PBR;
+            itemTextures[0] = (pbr.HasNormalMap() && pbr.GetNormalTexture())
+                ? &pbr.GetNormalTexture()->GetTexture() : &normalTexture;
+            itemTextures[1] = (pbr.HasBaseColorMap() && pbr.GetBaseColorTexture())
+                ? &pbr.GetBaseColorTexture()->GetTexture() : &flatWhite;
+            itemTextures[2] = (pbr.HasMetallicRoughnessMap() && pbr.GetMetallicRoughnessTexture())
+                ? &pbr.GetMetallicRoughnessTexture()->GetTexture() : &flatWhite;
+            itemTextures[3] = (pbr.HasOcclusionMap() && pbr.GetOcclusionTexture())
+                ? &pbr.GetOcclusionTexture()->GetTexture() : &flatWhite;
+            itemTextures[4] = (pbr.HasEmissiveMap() && pbr.GetEmissiveTexture())
+                ? &pbr.GetEmissiveTexture()->GetTexture() : &flatWhite;
+        }
+        const uint32_t perItemSlot = PBRMaterial::kMaterialTextureCount + i * 5;
+        for (uint32_t t = 0; t < 5u; ++t)
+        {
+            CreateSRV(textureHeap, perItemSlot + t, *itemTextures[t]);
+        }
+        // itemTextures[0] = t0 normal; [1..4] = t8 BaseColor, t9 MR, t10 AO, t11 Emissive.
         commandList.SetGraphicsRootDescriptorTable(
             PBRMaterial::kNormalTextureParameter, textureHeap, perItemSlot);
-        commandList.SetGraphicsRootDescriptorTable(
-            PBRMaterial::kBaseColorTextureParameter, textureHeap, perItemSlot + 1);
+        for (uint32_t t = 0; t < 4u; ++t)
+        {
+            commandList.SetGraphicsRootDescriptorTable(
+                PBRMaterial::kBaseColorTextureParameter + t,
+                textureHeap, perItemSlot + 1u + t);
+        }
         commandList.SetGraphicsRootConstantBuffer(
             PBRMaterial::kMaterialConstantsParameter,
-            item.PBR && item.PBR->IsInitialized()
+            r.IsPBREnabled() && item.PBR && item.PBR->IsInitialized()
                 ? item.PBR->GetMaterialConstantsBuffer()
                 : *m_defaultPBRConstants);
         if (item.Mesh != boundMesh)
@@ -1621,7 +1667,7 @@ void ModernPipeline::DrawForwardGeometry(
     const auto getHDRPipeline = [this, &r, hdrFormat](const RenderItem& item)
         -> RHI::RHIPipelineState*
     {
-        if (item.PBR && item.PBR->IsInitialized())
+        if (r.IsPBREnabled() && item.PBR && item.PBR->IsInitialized())
         {
             auto it = m_hdrPBRPipelines.find(item.PBR);
             if (it == m_hdrPBRPipelines.end())

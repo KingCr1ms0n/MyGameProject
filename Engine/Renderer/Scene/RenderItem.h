@@ -19,6 +19,7 @@ struct RenderItem
     Math::Matrix4x4 Model = Math::Matrix4x4::Identity();
     Math::Matrix4x4 NormalMatrix = Math::Matrix4x4::Identity();
     Math::Vector4 BaseColor = Math::Vector4::One();
+    bool CastShadow = true;
 };
 
 struct RenderTargetDesc

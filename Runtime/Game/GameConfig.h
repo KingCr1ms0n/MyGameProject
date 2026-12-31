@@ -22,6 +22,7 @@ struct RenderConfig
 {
     bool DeferredEnabled = true;
     bool HDREnabled = true;
+    bool PBREnabled = true;
     bool ShadowsEnabled = true;
     bool CascadeShadowsEnabled = true;
     bool PointLightShadowsEnabled = true;

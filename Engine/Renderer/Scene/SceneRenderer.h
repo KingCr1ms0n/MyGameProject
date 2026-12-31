@@ -30,6 +30,8 @@ struct SceneFrameData
     Math::Vector3 CameraPosition{};
     Math::Vector3 CameraForward{ 0.0f, 0.0f, 1.0f };
     bool HasActiveCamera = false;
+    // True when the selected primary directional light has CastShadow enabled.
+    bool PrimaryDirectionalCastsShadow = false;
 };
 
 // Bridges a data-driven Scene::World + Resource::AssetManager to the forward

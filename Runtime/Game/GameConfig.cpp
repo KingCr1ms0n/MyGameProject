@@ -315,6 +315,7 @@ void GameConfig::Load(const Json& root)
         Render.ApplyQualityPreset(Render.QualityPreset);
         Render.DeferredEnabled = ParseBool(render->Find("deferred"), Render.DeferredEnabled);
         Render.HDREnabled = ParseBool(render->Find("hdr"), Render.HDREnabled);
+        Render.PBREnabled = ParseBool(render->Find("pbr"), Render.PBREnabled);
         Render.ShadowsEnabled = ParseBool(render->Find("shadows"), Render.ShadowsEnabled);
         Render.CascadeShadowsEnabled = ParseBool(render->Find("cascadeShadows"), Render.CascadeShadowsEnabled);
         Render.PointLightShadowsEnabled = ParseBool(render->Find("pointLightShadows"), Render.PointLightShadowsEnabled);
@@ -550,6 +551,7 @@ Json GameConfig::ToJson() const
     Json render = Json::Object();
     render["deferred"] = Json(Render.DeferredEnabled);
     render["hdr"] = Json(Render.HDREnabled);
+    render["pbr"] = Json(Render.PBREnabled);
     render["shadows"] = Json(Render.ShadowsEnabled);
     render["cascadeShadows"] = Json(Render.CascadeShadowsEnabled);
     render["pointLightShadows"] = Json(Render.PointLightShadowsEnabled);
@@ -733,6 +735,12 @@ bool GameConfig::ApplyCommandLineOverrides(std::string_view commandLine)
         else if (token.rfind("--title=", 0) == 0)
         {
             Window.Title = token.substr(8);
+            applied = true;
+        }
+        else if (token.rfind("--pbr=", 0) == 0)
+        {
+            const int32_t value = std::atoi(token.c_str() + 6);
+            Render.PBREnabled = value != 0;
             applied = true;
         }
         else if (token.rfind("--exposure=", 0) == 0)

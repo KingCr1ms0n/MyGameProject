@@ -64,6 +64,14 @@ struct ImportedTextureData
     std::vector<uint8_t> EncodedBytes;
 };
 
+// glTF 2.0 alpha mode (exported by Assimp as AI_MATKEY_GLTF_ALPHAMODE).
+enum class MaterialAlphaMode : uint8_t
+{
+    Opaque = 0,
+    Mask = 1,
+    Blend = 2
+};
+
 struct ImportedMaterialData
 {
     std::string Name;
@@ -71,10 +79,26 @@ struct ImportedMaterialData
     float MetallicFactor = 0.0f;
     float RoughnessFactor = 0.5f;
     Math::Vector3 EmissiveFactor{};
+    float EmissiveIntensity = 1.0f;
+    float OcclusionStrength = 1.0f;
+    float NormalScale = 1.0f;
     bool DoubleSided = false;
+    MaterialAlphaMode AlphaMode = MaterialAlphaMode::Opaque;
+    float AlphaCutoff = 0.5f;
+    // Assimp aiUVTransform components: translation (xy), scaling (xy), rotation (radians).
+    Math::Vector4 UVTransform = { 0.0f, 0.0f, 1.0f, 1.0f };
+    float UVRotation = 0.0f;
+    bool HasUVTransform = false;
+    // True when AO is packed into the R channel of MetallicRoughnessTexture
+    // (glTF ORM convention: R=AO, G=Roughness, B=Metallic).
+    bool CombinedORM = false;
     std::string BaseColorTexturePath;
     std::string NormalTexturePath;
+    // glTF metallicRoughnessTexture: G=Roughness, B=Metallic (and optionally R=AO).
     std::string MetallicRoughnessTexturePath;
+    // glTF occlusionTexture: R=AO (Assimp maps it to aiTextureType_LIGHTMAP).
+    std::string OcclusionTexturePath;
+    std::string EmissiveTexturePath;
 };
 
 struct ImportedNode

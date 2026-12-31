@@ -24,9 +24,12 @@ struct PBRMaterialConstants
     Math::Vector4 BaseColorFactor;
     Math::Vector4 Params;        // x=Metallic, y=Roughness, z=AO, w=EmissiveIntensity
     Math::Vector4 EmissiveColor; // rgb emissive, linear
-    Math::Vector4 NormalParams;  // x=NormalStrength, y=HasNormalMap, z=unused, w=unused
+    Math::Vector4 NormalParams;  // x=NormalStrength, y=HasNormalMap, z=unused, w=HasBaseColorMap
+    Math::Vector4 TextureFlags;  // x=HasMetallicRoughness, y=HasOcclusion, z=HasEmissive, w=CombinedORM
+    Math::Vector4 UVTransform;   // xy=translation, zw=scaling (Assimp aiUVTransform)
+    Math::Vector4 AlphaParams;   // x=AlphaCutoff, y=AlphaMode(0/1/2), z=UVRotation, w=OcclusionStrength
 };
-static_assert(sizeof(PBRMaterialConstants) == 64, "PBRMaterialConstants layout mismatch");
+static_assert(sizeof(PBRMaterialConstants) == 112, "PBRMaterialConstants layout mismatch");
 
 // Linear-space metallic-roughness parameters. NormalStrength scales the XY
 // component of tangent-space normal maps (1 = untouched, 0 = flat).
@@ -54,11 +57,25 @@ struct PBRMaterialDesc
     const Texture2D* NormalTexture = nullptr;
     // Optional glTF baseColor (albedo) map multiplied with BaseColorFactor.
     const Texture2D* BaseColorTexture = nullptr;
+    // glTF metallicRoughnessTexture: G=Roughness, B=Metallic (linear).
+    const Texture2D* MetallicRoughnessTexture = nullptr;
+    // glTF occlusionTexture: R=AO (linear); when CombinedORM is true AO is
+    // read from R of MetallicRoughnessTexture instead.
+    const Texture2D* OcclusionTexture = nullptr;
+    // glTF emissiveTexture: RGB emissive (sRGB decoded to linear).
+    const Texture2D* EmissiveTexture = nullptr;
+    bool CombinedORM = false;
+    float OcclusionStrength = 1.0f;
+    float NormalScale = 1.0f;
+    uint32_t AlphaMode = 0; // 0=Opaque, 1=Mask, 2=Blend
+    float AlphaCutoff = 0.5f;
+    Math::Vector4 UVTransform = { 0.0f, 0.0f, 1.0f, 1.0f };
+    float UVRotation = 0.0f;
 };
 
 // A PBR material instance owns its root signature, pipeline state, constant
-// buffer and an optional externally-managed normal map. When no normal map is
-// supplied, Renderer binds its shared flat fallback texture instead.
+// buffer and optional externally-managed texture maps. When a map is absent,
+// Renderer binds its shared flat fallback texture instead.
 class PBRMaterial
 {
 public:
@@ -74,6 +91,10 @@ public:
     static constexpr uint32_t kPointShadowTextureParameter = 9;   // t6 descriptor table
     static constexpr uint32_t kContactShadowTextureParameter = 10; // t7 descriptor table
     static constexpr uint32_t kBaseColorTextureParameter = 11;     // t8 descriptor table
+    static constexpr uint32_t kMetallicRoughnessTextureParameter = 12; // t9 descriptor table
+    static constexpr uint32_t kOcclusionTextureParameter = 13;        // t10 descriptor table
+    static constexpr uint32_t kEmissiveTextureParameter = 14;         // t11 descriptor table
+    static constexpr uint32_t kMaterialTextureCount = 12;             // t0..t11
 
     bool Initialize(
         RHI::RHIDevice& device,
@@ -87,10 +108,17 @@ public:
         return m_rootSignature != nullptr && m_pipeline != nullptr &&
                m_constantBuffer != nullptr;
     }
-    bool HasNormalMap() const { return m_hasNormalMap; }
+    bool HasNormalMap() const { return m_normalTexture != nullptr; }
     const Texture2D* GetNormalTexture() const { return m_normalTexture; }
     bool HasBaseColorMap() const { return m_baseColorTexture != nullptr; }
     const Texture2D* GetBaseColorTexture() const { return m_baseColorTexture; }
+    bool HasMetallicRoughnessMap() const { return m_metallicRoughnessTexture != nullptr; }
+    const Texture2D* GetMetallicRoughnessTexture() const { return m_metallicRoughnessTexture; }
+    bool HasOcclusionMap() const { return m_occlusionTexture != nullptr; }
+    const Texture2D* GetOcclusionTexture() const { return m_occlusionTexture; }
+    bool HasEmissiveMap() const { return m_emissiveTexture != nullptr; }
+    const Texture2D* GetEmissiveTexture() const { return m_emissiveTexture; }
+    bool UsesCombinedORM() const { return m_desc.CombinedORM; }
     // Swaps the bound albedo map at runtime (used by resource streaming).
     // The caller must ensure the GPU is idle with respect to this material.
     bool SetBaseColorTexture(const Texture2D* texture);
@@ -118,6 +146,9 @@ private:
     std::unique_ptr<RHI::RHIBuffer> m_constantBuffer;
     const Texture2D* m_normalTexture = nullptr;
     const Texture2D* m_baseColorTexture = nullptr;
+    const Texture2D* m_metallicRoughnessTexture = nullptr;
+    const Texture2D* m_occlusionTexture = nullptr;
+    const Texture2D* m_emissiveTexture = nullptr;
     bool m_hasNormalMap = false;
     std::vector<uint8_t> m_vertexShader;
     std::vector<uint8_t> m_pixelShader;

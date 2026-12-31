@@ -2,7 +2,6 @@
 
 #include <string>
 
-#include "Core/Math/Vector3.h"
 #include "Core/Math/Vector4.h"
 #include "Resource/Asset/AssetId.h"
 #include "Resource/Asset/AssetTypes.h"
@@ -19,11 +18,26 @@ struct MaterialResource
     float Metallic = 0.0f;
     float Roughness = 0.5f;
     Math::Vector3 Emissive{};
+    float EmissiveIntensity = 1.0f;
+    float OcclusionStrength = 1.0f;
+    float NormalScale = 1.0f;
     bool DoubleSided = false;
+    MaterialAlphaMode AlphaMode = MaterialAlphaMode::Opaque;
+    float AlphaCutoff = 0.5f;
+    Math::Vector4 UVTransform = { 0.0f, 0.0f, 1.0f, 1.0f };
+    float UVRotation = 0.0f;
+    bool HasUVTransform = false;
+    // AO packed into R of MetallicRoughnessTexture (glTF ORM convention).
+    bool CombinedORM = false;
 
     AssetId BaseColorTexture;
     AssetId NormalTexture;
+    // glTF metallicRoughnessTexture: G=Roughness, B=Metallic.
     AssetId MetallicRoughnessTexture;
+    // glTF occlusionTexture: R=AO (or the same asset as MetallicRoughnessTexture
+    // when CombinedORM is true).
+    AssetId OcclusionTexture;
+    AssetId EmissiveTexture;
 
     static MaterialResource Default() { return MaterialResource{}; }
     static MaterialResource FromImported(

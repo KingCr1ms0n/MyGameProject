@@ -116,6 +116,13 @@ public:
     // pipelines and tests keep their exact pixel output. Enabling it runs a
     // depth-only shadow pass before the main pass in every RenderFrame call.
     void SetShadowsEnabled(bool enabled) { m_shadowsEnabled = enabled; }
+    // Gate the directional shadow pass when no directional light in the scene
+    // has CastShadow enabled (render config may still request CSM).
+    void SetDirectionalLightCastsShadow(bool casts) { m_directionalLightCastsShadow = casts; }
+    bool IsDirectionalLightCastsShadow() const { return m_directionalLightCastsShadow; }
+    // Explicit PBR material pipeline toggle from RenderConfig::PBREnabled.
+    void SetPBREnabled(bool enabled) { m_pbrEnabled = enabled; }
+    bool IsPBREnabled() const { return m_pbrEnabled; }
     bool IsShadowsEnabled() const { return m_shadowsEnabled; }
     ShadowMap& GetShadowMap() { return m_shadowMap; }
     const ShadowMap& GetShadowMap() const { return m_shadowMap; }
@@ -296,6 +303,8 @@ private:
     float m_iblIntensity = 0.0f;
     bool m_useBRDFLUT = true;
     bool m_shadowsEnabled = false;
+    bool m_directionalLightCastsShadow = true;
+    bool m_pbrEnabled = true;
     bool m_cascadeShadowsEnabled = false;
     bool m_cascadeBlendingEnabled = true;
     bool m_pointLightShadowsEnabled = false;

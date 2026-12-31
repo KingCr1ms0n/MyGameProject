@@ -1679,7 +1679,7 @@
     {
       "generation": 1,
       "light": {
-        "castShadow": false,
+        "castShadow": true,
         "color": [
           1,
           0.920000017,

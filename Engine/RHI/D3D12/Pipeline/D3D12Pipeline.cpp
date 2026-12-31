@@ -11,11 +11,16 @@ namespace Aether::RHI
 namespace
 {
 
-D3D12_FILTER ToNativeFilter(RHISamplerFilter filter, bool comparison)
+D3D12_FILTER ToNativeFilter(
+    RHISamplerFilter filter, bool comparison, uint32_t maxAnisotropy)
 {
     if (comparison)
     {
         return D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    }
+    if (maxAnisotropy > 1u)
+    {
+        return D3D12_FILTER_ANISOTROPIC;
     }
     return filter == RHISamplerFilter::Point
         ? D3D12_FILTER_MIN_MAG_MIP_POINT
@@ -93,12 +98,13 @@ bool D3D12RootSignature::Initialize(
     for (const RHIStaticSamplerDesc& sampler : desc.StaticSamplers)
     {
         D3D12_STATIC_SAMPLER_DESC native{};
-        native.Filter = ToNativeFilter(sampler.Filter, sampler.Comparison);
+        native.Filter = ToNativeFilter(
+            sampler.Filter, sampler.Comparison, sampler.MaxAnisotropy);
         native.AddressU = ToNativeAddress(sampler.AddressU);
         native.AddressV = ToNativeAddress(sampler.AddressV);
         native.AddressW = ToNativeAddress(sampler.AddressW);
         native.MipLODBias = 0.0f;
-        native.MaxAnisotropy = 0;
+        native.MaxAnisotropy = sampler.Comparison ? 0u : sampler.MaxAnisotropy;
         native.ComparisonFunc = sampler.Comparison
             ? D3D12_COMPARISON_FUNC_LESS_EQUAL
             : D3D12_COMPARISON_FUNC_NEVER;

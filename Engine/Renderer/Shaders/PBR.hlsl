@@ -75,7 +75,10 @@ cbuffer PBRMaterialConstants : register(b2)
     float4 g_BaseColorFactor; // linear albedo / metallic F0 tint
     float4 g_PBRParams;       // x=Metallic, y=Roughness, z=AO, w=EmissiveIntensity
     float4 g_EmissiveColor;   // linear emissive rgb
-    float4 g_NormalParams;    // x=NormalStrength, y=HasNormalMap
+    float4 g_NormalParams;    // x=NormalStrength, y=HasNormalMap, z=unused, w=HasBaseColorMap
+    float4 g_TextureFlags;    // x=HasMetallicRoughness, y=HasOcclusion, z=HasEmissive, w=CombinedORM
+    float4 g_UVTransform;     // xy=translation, zw=scaling (Assimp aiUVTransform)
+    float4 g_AlphaParams;     // x=AlphaCutoff, y=AlphaMode(0/1/2), z=UVRotation, w=OcclusionStrength
 };
 
 Texture2D g_NormalMap : register(t0);
@@ -93,17 +96,114 @@ SamplerComparisonState g_ShadowSampler : register(s3); // LESS_EQUAL comparison 
 SamplerState g_ShadowDepthSampler : register(s5);      // point clamp for PCSS blocker search
 
 // GBuffer / deferred lighting uses t8..t12 for its own textures, so the
-// geometry-side baseColor map is excluded from that shader permutation.
+// geometry-side PBR maps are excluded from that shader permutation.
 #ifndef AETHER_DEFERRED_LIGHTING_PS
-Texture2D g_BaseColorMap : register(t8);
-SamplerState g_BaseColorSampler : register(s4); // linear wrap
+Texture2D g_BaseColorMap : register(t8);          // sRGB -> linear
+Texture2D g_MetallicRoughnessMap : register(t9);  // linear: G=Roughness, B=Metallic, R=AO(ORM)
+Texture2D g_OcclusionMap : register(t10);         // linear: R=AO
+Texture2D g_EmissiveMap : register(t11);          // sRGB -> linear
+SamplerState g_MaterialSampler : register(s6);    // anisotropic linear wrap
+
+float2 ApplyUVTransform(float2 uv)
+{
+    const float c = cos(g_AlphaParams.z);
+    const float s = sin(g_AlphaParams.z);
+    const float2 centered = uv - float2(0.5f, 0.5f);
+    const float2 rotated = float2(
+        centered.x * c - centered.y * s,
+        centered.x * s + centered.y * c) + float2(0.5f, 0.5f);
+    return rotated * g_UVTransform.zw + g_UVTransform.xy;
+}
 
 // g_NormalParams.w selects whether the baseColor map is sampled.
 float3 SampleBaseColorMap(float2 uv, float3 factor)
 {
     return (g_NormalParams.w > 0.5f)
-        ? factor * g_BaseColorMap.Sample(g_BaseColorSampler, uv).rgb
+        ? factor * g_BaseColorMap.Sample(g_MaterialSampler, uv).rgb
         : factor;
+}
+
+float4 SampleBaseColorMapWithAlpha(float2 uv, float4 factor)
+{
+    return (g_NormalParams.w > 0.5f)
+        ? factor * g_BaseColorMap.Sample(g_MaterialSampler, uv)
+        : factor;
+}
+
+// Evaluates all glTF PBR maps into linear shading terms. Keeps the Forward
+// PSMain and the GBuffer passes bit-for-bit consistent on material inputs.
+void EvaluatePBRMaps(
+    float2 rawUV, float4 vertexColor,
+    out float3 albedo, out float metallic, out float roughness,
+    out float ao, out float3 emissive, out float alpha)
+{
+    const float2 uv = ApplyUVTransform(rawUV);
+    const float4 base = SampleBaseColorMapWithAlpha(
+        uv, g_BaseColorFactor * g_BaseColor * vertexColor);
+    albedo = base.rgb;
+    alpha = base.a;
+
+    // glTF metallicRoughnessTexture: G = Roughness, B = Metallic.
+    metallic = g_PBRParams.x;
+    roughness = g_PBRParams.y;
+    if (g_TextureFlags.x > 0.5f)
+    {
+        const float2 mr = g_MetallicRoughnessMap.Sample(g_MaterialSampler, uv).gb;
+        roughness *= mr.x;
+        metallic *= mr.y;
+    }
+    roughness = clamp(roughness, 0.045f, 1.0f);
+    metallic = saturate(metallic);
+
+    // AO: material constant * map (R channel). SSAO is applied later by the
+    // deferred lighting pass as ao * ssao, so it is never double-counted here.
+    ao = saturate(g_PBRParams.z);
+    if (g_TextureFlags.w > 0.5f && g_TextureFlags.x > 0.5f)
+    {
+        ao *= lerp(1.0f,
+            g_MetallicRoughnessMap.Sample(g_MaterialSampler, uv).r,
+            g_AlphaParams.w);
+    }
+    else if (g_TextureFlags.y > 0.5f)
+    {
+        ao *= lerp(1.0f,
+            g_OcclusionMap.Sample(g_MaterialSampler, uv).r,
+            g_AlphaParams.w);
+    }
+
+    // Emissive texture participates directly in HDR radiance before tone mapping.
+    emissive = g_EmissiveColor.rgb * g_PBRParams.w;
+    if (g_TextureFlags.z > 0.5f)
+    {
+        emissive *= g_EmissiveMap.Sample(g_MaterialSampler, uv).rgb;
+    }
+
+    // glTF alphaMode: 0=Opaque, 1=Mask, 2=Blend.
+    if (g_AlphaParams.y > 0.5f && g_AlphaParams.y < 1.5f)
+    {
+        clip(alpha - g_AlphaParams.x);
+    }
+}
+
+float3 ApplyTangentSpaceNormal(
+    float3 geometricNormal, float3 tangent, float3 bitangent, float2 uv)
+{
+    float3 N = normalize(geometricNormal);
+    if (g_NormalParams.y <= 0.5f)
+    {
+        return N;
+    }
+    const float3 encoded = g_NormalMap.Sample(g_NormalSampler, ApplyUVTransform(uv)).rgb;
+    float3 tangentNormal = encoded * 2.0f - 1.0f;
+    tangentNormal.xy *= g_NormalParams.x;
+    tangentNormal = normalize(tangentNormal);
+
+    float3 T = tangent - N * dot(N, tangent);
+    const float tLen = length(T);
+    T = tLen > 1e-5f ? T / tLen : normalize(cross(N, abs(N.y) < 0.99f ? float3(0, 1, 0) : float3(1, 0, 0)));
+    const float3 crossNT = cross(N, T);
+    const float3 B = normalize(crossNT) * (dot(bitangent, crossNT) >= 0.0f ? 1.0f : -1.0f);
+    return normalize(T * tangentNormal.x + B * tangentNormal.y + N * tangentNormal.z);
 }
 #else
 float3 SampleBaseColorMap(float2 uv, float3 factor)
@@ -668,28 +768,18 @@ float ComputeContactShadow(
     return 1.0f - g_ContactShadowParams.w * occlusion;
 }
 
+#ifndef AETHER_DEFERRED_LIGHTING_PS
 float4 PSMain(PSInput input) : SV_TARGET
 {
-    float3 N = normalize(input.Normal);
-    if (g_NormalParams.y > 0.5f)
-    {
-        const float3 encoded = g_NormalMap.Sample(g_NormalSampler, input.UV).rgb;
-        float3 tangentNormal = encoded * 2.0f - 1.0f;
-        tangentNormal.xy *= g_NormalParams.x;
-        tangentNormal = normalize(tangentNormal);
-
-        const float3 T = normalize(input.Tangent - N * dot(N, input.Tangent));
-        const float3 crossNT = cross(N, T);
-        const float3 B = normalize(crossNT) * (dot(input.Bitangent, crossNT) >= 0.0f ? 1.0f : -1.0f);
-        N = normalize(T * tangentNormal.x + B * tangentNormal.y + N * tangentNormal.z);
-    }
+    float3 albedo, emissive;
+    float metallic, roughness, ao, alpha;
+    EvaluatePBRMaps(
+        input.UV, input.Color,
+        albedo, metallic, roughness, ao, emissive, alpha);
+    const float3 N = ApplyTangentSpaceNormal(
+        input.Normal, input.Tangent, input.Bitangent, input.UV);
 
     const float3 V = normalize(g_CameraPosition.xyz - input.WorldPos);
-    const float3 albedo = SampleBaseColorMap(
-        input.UV, g_BaseColorFactor.rgb * g_BaseColor.rgb * input.Color.rgb);
-    const float metallic = saturate(g_PBRParams.x);
-    const float roughness = clamp(g_PBRParams.y, 0.045f, 1.0f);
-    const float ao = saturate(g_PBRParams.z);
 
     // Dielectrics reflect ~4% at normal incidence; metals tint F0 with albedo.
     const float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
@@ -783,8 +873,8 @@ float4 PSMain(PSInput input) : SV_TARGET
     {
         ambient = g_AmbientLight.rgb * albedo * ao * (1.0f - metallic);
     }
-    const float3 emissive = g_EmissiveColor.rgb * g_PBRParams.w;
-
-    return float4(saturate(direct + ambient + emissive),
-                  g_BaseColorFactor.a * g_BaseColor.a * input.Color.a);
+    // Keep linear HDR radiance intact; the Stage 7 tone-mapping pass maps it
+    // to display range. Saturating here would destroy emissive HDR highlights.
+    return float4(direct + ambient + emissive, alpha);
 }
+#endif

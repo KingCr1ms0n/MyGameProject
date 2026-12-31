@@ -168,10 +168,11 @@ bool Renderer::Initialize(
     {
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
-        // Slots 0..8 hold shared SRVs; slots 9..(9+2*kMaxRenderItems) hold
-        // per-item normal/baseColor descriptors so each draw reads its own
-        // textures when the command list executes.
-        heapDesc.Capacity = 9 + 2 * kMaxRenderItems;
+        // Slots 0..(kMaterialTextureCount-1) hold shared SRVs; remaining slots
+        // hold five per-item descriptors (normal, baseColor, MR, AO, emissive)
+        // so each draw reads its own textures when the command list executes.
+        heapDesc.Capacity =
+            PBRMaterial::kMaterialTextureCount + 5 * kMaxRenderItems;
         heapDesc.ShaderVisible = true;
         auto heap = m_device->CreateDescriptorHeap(heapDesc);
         if (!heap)
@@ -654,7 +655,8 @@ void Renderer::PrepareShadowPass(
         m_pointShadowFrame = PointLightShadowMap::BuildPointLightShadows(
             localLights, m_pointLightShadowMap.GetConfig());
     }
-    if (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized())
+    if (m_directionalLightCastsShadow && m_cascadeShadowsEnabled &&
+        m_cascadeShadowMap.IsInitialized())
     {
         const CascadeShadowMapConfig& config = m_cascadeShadowMap.GetConfig();
         m_cascadeFrame = CascadeShadowMap::BuildCascades(camera, lightDirection, config);
@@ -666,7 +668,7 @@ void Renderer::PrepareShadowPass(
         };
         return;
     }
-    if (m_shadowsEnabled && m_shadowMap.IsInitialized())
+    if (m_directionalLightCastsShadow && m_shadowsEnabled && m_shadowMap.IsInitialized())
     {
         m_shadowViewProjection = ComputeShadowViewProjection(items, lightDirection);
         const ShadowMapConfig& config = m_shadowMap.GetConfig();
@@ -701,7 +703,7 @@ void Renderer::RenderShadowPass(
         for (uint32_t i = 0; i < items.size() && i < kMaxRenderItems; ++i)
         {
             const RenderItem& item = items[i];
-            if (!item.Mesh || !item.Mesh->IsInitialized())
+            if (!item.Mesh || !item.Mesh->IsInitialized() || !item.CastShadow)
             {
                 continue;
             }
@@ -727,8 +729,8 @@ void Renderer::RenderShadowPass(
         }
     };
 
-    if (m_cascadeShadowsEnabled && m_cascadeShadowMap.IsInitialized() &&
-        m_cascadeFrame.Count > 0u)
+    if (m_directionalLightCastsShadow && m_cascadeShadowsEnabled &&
+        m_cascadeShadowMap.IsInitialized() && m_cascadeFrame.Count > 0u)
     {
         m_cascadeShadowMap.BeginPass(commandList);
         for (uint32_t cascade = 0; cascade < m_cascadeFrame.Count; ++cascade)
@@ -743,7 +745,8 @@ void Renderer::RenderShadowPass(
         }
         m_cascadeShadowMap.EndPass(commandList);
     }
-    else if (m_shadowsEnabled && m_shadowMap.IsInitialized())
+    else if (m_directionalLightCastsShadow && m_shadowsEnabled &&
+             m_shadowMap.IsInitialized())
     {
         m_shadowMap.BeginPass(commandList, frameIndex, m_shadowViewProjection);
         drawCasters(
@@ -1017,7 +1020,7 @@ void Renderer::Render(
         RHI::RHIPipelineState* pipelineState = nullptr;
         const PBRMaterial* pbr = nullptr;
 
-        if (item.PBR && item.PBR->IsInitialized())
+        if (m_pbrEnabled && item.PBR && item.PBR->IsInitialized())
         {
             pbr = item.PBR;
             rootSignature = &pbr->GetRootSignature();
@@ -1092,10 +1095,18 @@ void Renderer::Render(
             RHI::RHITexture& contactShadowTexture = contactShadowActive
                 ? m_contactShadow.GetTexture() : m_whiteTexture->GetTexture();
 
-            const Texture2D* baseColorTexture =
+            const Texture2D* itemTextures[5] = {
+                normalTexture,
                 (pbr->HasBaseColorMap() && pbr->GetBaseColorTexture())
-                    ? pbr->GetBaseColorTexture() : m_whiteTexture.get();
-            textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), 0);
+                    ? pbr->GetBaseColorTexture() : m_whiteTexture.get(),
+                (pbr->HasMetallicRoughnessMap() && pbr->GetMetallicRoughnessTexture())
+                    ? pbr->GetMetallicRoughnessTexture() : m_whiteTexture.get(),
+                (pbr->HasOcclusionMap() && pbr->GetOcclusionTexture())
+                    ? pbr->GetOcclusionTexture() : m_whiteTexture.get(),
+                (pbr->HasEmissiveMap() && pbr->GetEmissiveTexture())
+                    ? pbr->GetEmissiveTexture() : m_whiteTexture.get()
+            };
+            textureHeap.CreateShaderResourceView(itemTextures[0]->GetTexture(), 0);
             textureHeap.CreateShaderResourceView(irradianceTexture, 1);
             textureHeap.CreateShaderResourceView(prefilteredTexture, 2);
             textureHeap.CreateShaderResourceView(m_brdfLUT.GetTexture(), 3);
@@ -1103,22 +1114,34 @@ void Renderer::Render(
             textureHeap.CreateShaderResourceView(cascadeTexture, 5);
             textureHeap.CreateShaderResourceView(pointShadowTexture, 6);
             textureHeap.CreateShaderResourceView(contactShadowTexture, 7);
-            textureHeap.CreateShaderResourceView(baseColorTexture->GetTexture(), 8);
+            textureHeap.CreateShaderResourceView(itemTextures[1]->GetTexture(), 8);
+            textureHeap.CreateShaderResourceView(itemTextures[2]->GetTexture(), 9);
+            textureHeap.CreateShaderResourceView(itemTextures[3]->GetTexture(), 10);
+            textureHeap.CreateShaderResourceView(itemTextures[4]->GetTexture(), 11);
             commandList.SetDescriptorHeap(textureHeap);
             for (uint32_t param = PBRMaterial::kNormalTextureParameter;
-                 param <= PBRMaterial::kBaseColorTextureParameter; ++param)
+                 param <= PBRMaterial::kEmissiveTextureParameter; ++param)
             {
                 commandList.SetGraphicsRootDescriptorTable(
                     param, textureHeap, param - PBRMaterial::kNormalTextureParameter);
             }
-            const uint32_t perItemSlot = 9 + i * 2;
-            textureHeap.CreateShaderResourceView(normalTexture->GetTexture(), perItemSlot);
-            textureHeap.CreateShaderResourceView(
-                baseColorTexture->GetTexture(), perItemSlot + 1);
+            const uint32_t perItemSlot =
+                PBRMaterial::kMaterialTextureCount + i * 5;
+            for (uint32_t t = 0; t < 5; ++t)
+            {
+                textureHeap.CreateShaderResourceView(
+                    itemTextures[t]->GetTexture(), perItemSlot + t);
+            }
+            // Only t0 and t8..t11 are per-item material maps. Rebinding t1..t7
+            // here would clobber the IBL cubemaps, BRDF LUT and shadow maps.
             commandList.SetGraphicsRootDescriptorTable(
                 PBRMaterial::kNormalTextureParameter, textureHeap, perItemSlot);
-            commandList.SetGraphicsRootDescriptorTable(
-                PBRMaterial::kBaseColorTextureParameter, textureHeap, perItemSlot + 1);
+            for (uint32_t t = 0; t < 4; ++t)
+            {
+                commandList.SetGraphicsRootDescriptorTable(
+                    PBRMaterial::kBaseColorTextureParameter + t,
+                    textureHeap, perItemSlot + 1u + t);
+            }
         }
         if (item.Mesh != boundMesh)
         {

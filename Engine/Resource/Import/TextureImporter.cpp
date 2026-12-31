@@ -67,6 +67,10 @@ HRESULT LoadImage(std::string_view path, DirectX::ScratchImage& image)
     return DirectX::LoadFromWICFile(widePath.c_str(), DirectX::WIC_FLAGS_NONE, nullptr, image);
 }
 
+// Decoded bytes stay in the source's transfer function: DirectXTex WIC/DDS
+// decoding + Convert to R8G8B8A8_UNORM performs no sRGB<->linear conversion.
+// The GPU upload path (Texture2D) chooses R8G8B8A8_UNORM_SRGB only for
+// BaseColor/Emissive maps and keeps Normal/Metallic/Roughness/AO linear.
 std::shared_ptr<ImportedTextureData> ConvertToRGBA8(const DirectX::ScratchImage& source)
 {
     const DirectX::TexMetadata& metadata = source.GetMetadata();
@@ -123,16 +127,20 @@ std::shared_ptr<ImportedTextureData> TextureImporter::ImportFromMemory(
     EnsureComInitialized();
     DirectX::ScratchImage image;
     HRESULT hr = E_FAIL;
-    if (extension == ".dds")
+    const std::string ext = LowerExtension(extension);
+    if (ext == ".dds" ||
+        (ext.empty() && size >= 4 && data[0] == 'D' && data[1] == 'D' &&
+         data[2] == 'S' && data[3] == ' '))
     {
         hr = DirectX::LoadFromDDSMemory(data, size, DirectX::DDS_FLAGS_NONE, nullptr, image);
     }
-    else if (extension == ".tga")
+    else if (ext == ".tga")
     {
         hr = DirectX::LoadFromTGAMemory(data, size, nullptr, image);
     }
     else
     {
+        // WIC handles PNG and JPEG (plus BMP/TIFF) with no gamma conversion.
         hr = DirectX::LoadFromWICMemory(data, size, DirectX::WIC_FLAGS_NONE, nullptr, image);
     }
     if (FAILED(hr))

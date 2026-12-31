@@ -244,6 +244,8 @@ struct RHIStaticSamplerDesc
     // Comparison samplers perform hardware PCF via SampleCmpLevelZero using
     // LESS_EQUAL ( shadow depth <= stored depth means lit ).
     bool Comparison = false;
+    // 1 = bilinear/trilinear; >1 enables anisotropic filtering on material maps.
+    uint32_t MaxAnisotropy = 1;
 };
 
 struct RHIRootSignatureDesc

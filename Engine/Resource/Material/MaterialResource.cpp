@@ -47,7 +47,16 @@ MaterialResource MaterialResource::FromImported(
     material.Metallic = source.MetallicFactor;
     material.Roughness = source.RoughnessFactor;
     material.Emissive = source.EmissiveFactor;
+    material.EmissiveIntensity = source.EmissiveIntensity;
+    material.OcclusionStrength = source.OcclusionStrength;
+    material.NormalScale = source.NormalScale;
     material.DoubleSided = source.DoubleSided;
+    material.AlphaMode = source.AlphaMode;
+    material.AlphaCutoff = source.AlphaCutoff;
+    material.UVTransform = source.UVTransform;
+    material.UVRotation = source.UVRotation;
+    material.HasUVTransform = source.HasUVTransform;
+    material.CombinedORM = source.CombinedORM;
 
     material.BaseColorTexture = AssetId::FromPath(AssetType::Texture,
         CombineRelative(baseDirectory, source.BaseColorTexturePath));
@@ -55,6 +64,10 @@ MaterialResource MaterialResource::FromImported(
         CombineRelative(baseDirectory, source.NormalTexturePath));
     material.MetallicRoughnessTexture = AssetId::FromPath(AssetType::Texture,
         CombineRelative(baseDirectory, source.MetallicRoughnessTexturePath));
+    material.OcclusionTexture = AssetId::FromPath(AssetType::Texture,
+        CombineRelative(baseDirectory, source.OcclusionTexturePath));
+    material.EmissiveTexture = AssetId::FromPath(AssetType::Texture,
+        CombineRelative(baseDirectory, source.EmissiveTexturePath));
     return material;
 }
 

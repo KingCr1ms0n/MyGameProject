@@ -914,6 +914,7 @@ protected:
             m_screenshotTaken = true;
         }
 
+        m_renderer.SetDirectionalLightCastsShadow(frame.PrimaryDirectionalCastsShadow);
         m_renderer.RenderFrame(
             m_camera, frame.Items, m_dayNight.GetLastClearColor(),
             m_dayNight.GetLastLightDirection(), m_dayNight.GetLastSunColor(),
@@ -973,6 +974,7 @@ private:
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         m_renderer.SetCascadeShadowsEnabled(rc.CascadeShadowsEnabled);
         m_renderer.SetShadowsEnabled(rc.ShadowsEnabled && !rc.CascadeShadowsEnabled);
+        m_renderer.SetPBREnabled(rc.PBREnabled);
 
         Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;

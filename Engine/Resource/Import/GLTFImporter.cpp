@@ -1,12 +1,15 @@
 #include "Resource/Import/GLTFImporter.h"
 
+#include <assimp/GltfMaterial.h>
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <unordered_map>
 
@@ -62,6 +65,9 @@ uint32_t ComputeNodeDepth(const aiNode& node) noexcept
     return depth;
 }
 
+// Resolves a glTF texture by probing the canonical aiTextureType first and
+// then known Assimp compatibility aliases. Any fallback is logged so that a
+// glTF texture property is never silently dropped by an Assimp mapping quirk.
 std::string ResolveTexturePath(
     const aiMaterial* material, aiTextureType type, std::string_view sceneName)
 {
@@ -81,6 +87,32 @@ std::string ResolveTexturePath(
         return raw;
     }
     return {};
+}
+
+std::string ResolveTexturePathWithAliases(
+    const aiMaterial* material,
+    std::initializer_list<aiTextureType> types,
+    std::string_view sceneName,
+    std::string_view propertyName)
+{
+    for (aiTextureType type : types)
+    {
+        const std::string resolved = ResolveTexturePath(material, type, sceneName);
+        if (!resolved.empty())
+        {
+            return resolved;
+        }
+    }
+    AETHER_LOG_TRACE("Resource", "glTF material '", propertyName,
+        "' is absent (no compatible Assimp texture slot)");
+    return {};
+}
+
+std::string ToUpperAscii(std::string value)
+{
+    std::transform(value.begin(), value.end(), value.begin(),
+        [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return value;
 }
 
 std::string DetectImageExtension(const uint8_t* bytes, std::size_t size) noexcept
@@ -151,7 +183,14 @@ void ConvertMaterial(
         dest.Name = name.C_Str();
     }
     aiColor4D baseColor(0.8f, 0.8f, 0.8f, 1.0f);
-    source->Get(AI_MATKEY_BASE_COLOR, baseColor);
+    if (source->Get(AI_MATKEY_BASE_COLOR, baseColor) != AI_SUCCESS)
+    {
+        aiColor4D diffuse(0.8f, 0.8f, 0.8f, 1.0f);
+        if (source->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse) == AI_SUCCESS)
+        {
+            baseColor = diffuse;
+        }
+    }
     dest.BaseColorFactor = { baseColor.r, baseColor.g, baseColor.b, baseColor.a };
 
     float metallic = 0.0f;
@@ -164,21 +203,78 @@ void ConvertMaterial(
     {
         dest.RoughnessFactor = roughness;
     }
+    // glTF emissiveFactor is stored in AI_MATKEY_COLOR_EMISSIVE; KHR extension
+    // intensity (when present) is a scalar multiplier, not a color triple.
     aiColor3D emissive(0.0f, 0.0f, 0.0f);
-    if (source->Get(AI_MATKEY_EMISSIVE_INTENSITY, emissive) == AI_SUCCESS ||
-        source->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS)
+    if (source->Get(AI_MATKEY_COLOR_EMISSIVE, emissive) == AI_SUCCESS)
     {
-        dest.EmissiveFactor = FromAiColor(emissive);
+        float emissiveIntensity = 1.0f;
+        if (source->Get(AI_MATKEY_EMISSIVE_INTENSITY, emissiveIntensity) == AI_SUCCESS)
+        {
+            dest.EmissiveIntensity = emissiveIntensity;
+        }
+        const Math::Vector3 color = FromAiColor(emissive);
+        dest.EmissiveFactor = color * dest.EmissiveIntensity;
     }
     int doubleSided = 0;
     if (source->Get(AI_MATKEY_TWOSIDED, doubleSided) == AI_SUCCESS)
     {
         dest.DoubleSided = doubleSided != 0;
     }
-    dest.BaseColorTexturePath = ResolveTexturePath(source, aiTextureType_BASE_COLOR, sceneName);
-    dest.NormalTexturePath = ResolveTexturePath(source, aiTextureType_NORMAL_CAMERA, sceneName);
-    dest.MetallicRoughnessTexturePath =
-        ResolveTexturePath(source, aiTextureType_METALNESS, sceneName);
+
+    aiString alphaMode;
+    if (source->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode) == AI_SUCCESS)
+    {
+        const std::string mode = ToUpperAscii(alphaMode.C_Str());
+        if (mode == "MASK") dest.AlphaMode = MaterialAlphaMode::Mask;
+        else if (mode == "BLEND") dest.AlphaMode = MaterialAlphaMode::Blend;
+        else dest.AlphaMode = MaterialAlphaMode::Opaque;
+    }
+    source->Get(AI_MATKEY_GLTF_ALPHACUTOFF, dest.AlphaCutoff);
+
+    aiUVTransform transform;
+    if (source->Get(AI_MATKEY_UVTRANSFORM(aiTextureType_BASE_COLOR, 0), transform) ==
+            AI_SUCCESS ||
+        source->Get(AI_MATKEY_UVTRANSFORM(aiTextureType_DIFFUSE, 0), transform) ==
+            AI_SUCCESS)
+    {
+        dest.UVTransform = {
+            transform.mTranslation.x, transform.mTranslation.y,
+            transform.mScaling.x, transform.mScaling.y };
+        dest.UVRotation = transform.mRotation;
+        dest.HasUVTransform = true;
+    }
+
+    // Assimp's glTF2 loader maps:
+    //   baseColorTexture        -> aiTextureType_BASE_COLOR (and DIFFUSE)
+    //   normalTexture           -> aiTextureType_NORMALS (NOT NORMAL_CAMERA)
+    //   metallicRoughnessTexture-> aiTextureType_METALNESS (and DIFFUSE_ROUGHNESS)
+    //   occlusionTexture        -> aiTextureType_LIGHTMAP (NOT AMBIENT_OCCLUSION)
+    //   emissiveTexture         -> aiTextureType_EMISSIVE
+    // Probe every alias explicitly so no channel is silently lost.
+    dest.BaseColorTexturePath = ResolveTexturePathWithAliases(
+        source, { aiTextureType_BASE_COLOR, aiTextureType_DIFFUSE },
+        sceneName, "baseColorTexture");
+    dest.NormalTexturePath = ResolveTexturePathWithAliases(
+        source, { aiTextureType_NORMALS, aiTextureType_NORMAL_CAMERA },
+        sceneName, "normalTexture");
+    dest.MetallicRoughnessTexturePath = ResolveTexturePathWithAliases(
+        source, { aiTextureType_METALNESS, aiTextureType_DIFFUSE_ROUGHNESS },
+        sceneName, "metallicRoughnessTexture");
+    dest.OcclusionTexturePath = ResolveTexturePathWithAliases(
+        source, { aiTextureType_AMBIENT_OCCLUSION, aiTextureType_LIGHTMAP },
+        sceneName, "occlusionTexture");
+    dest.EmissiveTexturePath = ResolveTexturePathWithAliases(
+        source, { aiTextureType_EMISSIVE, aiTextureType_EMISSION_COLOR },
+        sceneName, "emissiveTexture");
+
+    // glTF occlusionTexture strength is attached to its texture slot by Assimp.
+    source->Get("$tex.file.strength", aiTextureType_LIGHTMAP, 0, dest.OcclusionStrength);
+    source->Get(AI_MATKEY_GLTF_TEXTURE_SCALE(aiTextureType_NORMALS, 0), dest.NormalScale);
+    if (dest.NormalScale <= 0.0f) dest.NormalScale = 1.0f;
+
+    dest.CombinedORM = !dest.MetallicRoughnessTexturePath.empty() &&
+                       dest.MetallicRoughnessTexturePath == dest.OcclusionTexturePath;
 }
 
 void ConvertSkinsAndAnimations(
@@ -488,13 +584,26 @@ std::shared_ptr<ImportedSceneData> GLTFImporter::ImportFile(std::string_view fil
 std::shared_ptr<ImportedSceneData> GLTFImporter::ImportFromMemory(
     std::string_view data, std::string_view hintExtension)
 {
+    // Assimp builds a synthetic filename "$$$___magic___$$$." + pHint when
+    // selecting a reader, so the hint must be a bare extension without a dot.
+    std::string hint = ToUpperAscii(std::string(hintExtension));
+    while (!hint.empty() && hint.front() == '.')
+    {
+        hint.erase(hint.begin());
+    }
+    if (hint.empty())
+    {
+        // Binary glTF starts with the "glTF" magic; otherwise assume JSON glTF.
+        hint = (data.size() >= 4 && data[0] == 'g' && data[1] == 'l' &&
+                data[2] == 'T' && data[3] == 'F') ? "GLB" : "GLTF";
+    }
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFileFromMemory(
-        data.data(), data.size(), kImportFlags, std::string(hintExtension).c_str());
+        data.data(), data.size(), kImportFlags, hint.c_str());
     if (!scene)
     {
-        AETHER_LOG_ERROR("Resource", "Assimp failed to import memory buffer: ",
-            importer.GetErrorString());
+        AETHER_LOG_ERROR("Resource", "Assimp failed to import memory buffer (hint=",
+            hint, "): ", importer.GetErrorString());
         return nullptr;
     }
     return ConvertScene(scene);

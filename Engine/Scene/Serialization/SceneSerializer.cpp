@@ -181,10 +181,21 @@ Json MaterialToJson(const Resource::MaterialResource& material,
     object["metallic"] = Json(static_cast<double>(material.Metallic));
     object["roughness"] = Json(static_cast<double>(material.Roughness));
     object["emissive"] = Vec3Json(material.Emissive);
+    object["emissiveIntensity"] = Json(static_cast<double>(material.EmissiveIntensity));
+    object["occlusionStrength"] = Json(static_cast<double>(material.OcclusionStrength));
+    object["normalScale"] = Json(static_cast<double>(material.NormalScale));
     object["doubleSided"] = Json(material.DoubleSided);
+    object["alphaMode"] = Json(static_cast<double>(material.AlphaMode));
+    object["alphaCutoff"] = Json(static_cast<double>(material.AlphaCutoff));
+    object["uvTransform"] = Vec4Json(material.UVTransform);
+    object["uvRotation"] = Json(static_cast<double>(material.UVRotation));
+    object["hasUVTransform"] = Json(material.HasUVTransform);
+    object["combinedORM"] = Json(material.CombinedORM);
     object["baseColorTexture"] = Json(AssetPathOrId(assets, material.BaseColorTexture));
     object["normalTexture"] = Json(AssetPathOrId(assets, material.NormalTexture));
     object["metallicRoughnessTexture"] = Json(AssetPathOrId(assets, material.MetallicRoughnessTexture));
+    object["occlusionTexture"] = Json(AssetPathOrId(assets, material.OcclusionTexture));
+    object["emissiveTexture"] = Json(AssetPathOrId(assets, material.EmissiveTexture));
     return object;
 }
 
@@ -196,11 +207,34 @@ Resource::MaterialResource ReadMaterial(const Json& object)
     material.Metallic = object.Find("metallic") ? object.Find("metallic")->AsFloat() : material.Metallic;
     material.Roughness = object.Find("roughness") ? object.Find("roughness")->AsFloat() : material.Roughness;
     material.Emissive = ReadVec3(object.Find("emissive"), material.Emissive);
+    material.EmissiveIntensity = object.Find("emissiveIntensity")
+        ? object.Find("emissiveIntensity")->AsFloat() : material.EmissiveIntensity;
+    material.OcclusionStrength = object.Find("occlusionStrength")
+        ? object.Find("occlusionStrength")->AsFloat() : material.OcclusionStrength;
+    material.NormalScale = object.Find("normalScale")
+        ? object.Find("normalScale")->AsFloat() : material.NormalScale;
     material.DoubleSided = object.Find("doubleSided") ? object.Find("doubleSided")->AsBool() : false;
+    if (const Json* alphaMode = object.Find("alphaMode"))
+    {
+        material.AlphaMode = static_cast<Resource::MaterialAlphaMode>(alphaMode->AsInt());
+    }
+    material.AlphaCutoff = object.Find("alphaCutoff")
+        ? object.Find("alphaCutoff")->AsFloat() : material.AlphaCutoff;
+    material.UVTransform = ReadVec4(object.Find("uvTransform"), material.UVTransform);
+    material.UVRotation = object.Find("uvRotation")
+        ? object.Find("uvRotation")->AsFloat() : material.UVRotation;
+    material.HasUVTransform = object.Find("hasUVTransform")
+        ? object.Find("hasUVTransform")->AsBool() : material.HasUVTransform;
+    material.CombinedORM = object.Find("combinedORM")
+        ? object.Find("combinedORM")->AsBool() : material.CombinedORM;
     material.BaseColorTexture = ReadAssetId(object.Find("baseColorTexture"), Resource::AssetType::Texture);
     material.NormalTexture = ReadAssetId(object.Find("normalTexture"), Resource::AssetType::Texture);
     material.MetallicRoughnessTexture = ReadAssetId(
         object.Find("metallicRoughnessTexture"), Resource::AssetType::Texture);
+    material.OcclusionTexture = ReadAssetId(
+        object.Find("occlusionTexture"), Resource::AssetType::Texture);
+    material.EmissiveTexture = ReadAssetId(
+        object.Find("emissiveTexture"), Resource::AssetType::Texture);
     return material;
 }
 
@@ -212,7 +246,8 @@ void RegisterMaterialTextures(Resource::AssetManager* assets, const Json& materi
 {
     if (!assets) return;
     static constexpr const char* kTextureKeys[] = {
-        "baseColorTexture", "normalTexture", "metallicRoughnessTexture"
+        "baseColorTexture", "normalTexture", "metallicRoughnessTexture",
+        "occlusionTexture", "emissiveTexture"
     };
     for (const char* key : kTextureKeys)
     {

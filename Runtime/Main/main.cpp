@@ -277,6 +277,7 @@ protected:
         m_renderer.SetCascadeShadowConfig(cascadeConfig);
         m_renderer.SetCascadeShadowsEnabled(rc.CascadeShadowsEnabled);
         m_renderer.SetShadowsEnabled(rc.ShadowsEnabled && !rc.CascadeShadowsEnabled);
+        m_renderer.SetPBREnabled(rc.PBREnabled);
 
         Aether::Renderer::PointLightShadowMapConfig pointShadowConfig;
         pointShadowConfig.FaceResolution = 512;
@@ -817,6 +818,7 @@ protected:
         UpdateStage8Systems(deltaTime);
         Aether::Renderer::SceneFrameData frame;
         m_sceneRenderer.BuildFrame(m_world, frame);
+        m_renderer.SetDirectionalLightCastsShadow(frame.PrimaryDirectionalCastsShadow);
         m_renderer.RenderFrame(
             m_camera, frame.Items, kClearColor,
             frame.LightDirection, frame.LightColor, frame.AmbientLight, frame.LocalLights);
