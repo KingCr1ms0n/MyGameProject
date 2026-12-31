@@ -135,12 +135,20 @@ def tex_creek_bank(x: int, y: int, s: int) -> tuple[float, float, float, float]:
 
 
 def tex_meadow_grass(x: int, y: int, s: int) -> tuple[float, float, float, float]:
-    patch = 0.58 + hash2(x // 20, y // 20, 53) * 0.34
-    blade = 0.72 + hash2(x, y // 3, 59) * 0.38
-    tuft = max(0.0, math.sin(x * 0.9 + hash2(x // 6, y // 6, 61) * 6.0)) * 0.14
-    clover = 0.12 if hash2(x // 8, y // 8, 67) > 0.93 else 0.0
-    v = patch * blade + tuft
-    return v * (0.52 + clover), v * (0.82 + tuft * 0.4), v * (0.42 - clover * 0.2), 1.0
+    """Short, dense lawn turf: fine isotropic blade grain and gentle mowing tone.
+
+    Avoids large directional stripes so the baked 2048px world-aligned splat
+    reads as fine turf rather than broad painted green waves.
+    """
+    grain = hash2(x, y, 59)
+    blade = hash2(x // 3, y // 4, 61)
+    clump = hash2(x // 14, y // 14, 53)
+    broad = hash2(x // 160, y // 160, 71)
+    dry = 0.08 if hash2(x // 6, y // 6, 73) > 0.97 else 0.0
+    glint = 0.07 if (grain > 0.90 and blade > 0.55) else 0.0
+    v = (0.72 + (blade - 0.5) * 0.20 + (clump - 0.5) * 0.12 +
+         (broad - 0.5) * 0.08 + (grain - 0.5) * 0.10 + glint + dry)
+    return clamp(v * (0.95 + dry * 0.5)), clamp(v * (1.01 + dry * 0.12)), clamp(v * (0.87 - dry * 0.2)), 1.0
 
 
 def tex_forest_floor(x: int, y: int, s: int) -> tuple[float, float, float, float]:
@@ -154,15 +162,23 @@ def tex_forest_floor(x: int, y: int, s: int) -> tuple[float, float, float, float
 
 
 def tex_grass_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
-    """M7-02: natural meadow grass blade gradient with a few sun-dried stalks."""
+    """Natural short-lawn blade atlas: 4 tone bands, shaded roots, lighter tips."""
+    band = min(3, int((x / s) * 4.0))
+    lu = (x % (s // 4)) / (s // 4)
     v = y / s
-    vein = 0.80 + 0.20 * math.sin((x / s) * 28.0 + hash2(x // 6, y // 6, 101) * 4.0)
-    height_tone = smoothstep(0.0, 0.85, v)
-    dry = smoothstep(0.78, 0.96, hash2(x // 16, y // 16, 103))
-    r = (0.20 + 0.14 * height_tone + dry * 0.18) * vein
-    g = (0.40 + 0.22 * height_tone + dry * 0.04) * vein
-    b = (0.12 + 0.07 * height_tone) * vein
-    return clamp(r), clamp(g), clamp(b), 1.0
+    vein = 0.90 + 0.10 * math.sin(lu * 18.0 + hash2(x // 4, y // 8, 101) * 3.0)
+    root = 0.82 + 0.18 * smoothstep(0.0, 0.9, v)
+    tones = (
+        (0.23, 0.32, 0.15),  # deep olive
+        (0.26, 0.35, 0.16),  # mid lawn
+        (0.29, 0.38, 0.18),  # warm meadow
+        (0.33, 0.41, 0.21),  # sunlit dry-green
+    )
+    br, bg, bb = tones[band]
+    dry = smoothstep(0.75, 0.98, hash2(x // 12, y // 12, 103)) * 0.08
+    return (clamp((br * root + dry) * vein),
+            clamp((bg * root + dry * 0.6) * vein),
+            clamp(bb * root * vein), 1.0)
 
 
 def tex_rock_atlas(x: int, y: int, s: int) -> tuple[float, float, float, float]:
@@ -1336,28 +1352,30 @@ def build_creek_surface(atlas: bytes) -> dict:
 
 
 def build_grass_tuft(atlas: bytes, tall: bool = False) -> dict:
-    """M7-02: clustered grass blades of varied height and lean for instancing."""
+    """Short, dense lawn turf blades (or taller border clumps) for instancing."""
     rng = random.Random(SEED + (211 if tall else 209))
     m = MeshBuilder()
-    rect = (0, 0, 1, 1)
-    blade_count = 26 if not tall else 22
-    height_lo, height_hi = (0.22, 0.48) if not tall else (0.45, 0.85)
-    spread = 0.30 if not tall else 0.35
+    blade_count = 36 if not tall else 28
+    height_lo, height_hi = (0.06, 0.15) if not tall else (0.22, 0.42)
+    spread = 0.42 if not tall else 0.34
+    width_lo, width_hi = (0.016, 0.030) if not tall else (0.028, 0.050)
     for _ in range(blade_count):
         a = rng.uniform(0.0, 2.0 * math.pi)
-        rad = rng.uniform(0.0, spread)
+        rad = spread * math.sqrt(rng.uniform(0.0, 1.0))
         bx, bz = math.cos(a) * rad, math.sin(a) * rad
         h = rng.uniform(height_lo, height_hi)
-        lean = rng.uniform(0.08, 0.26) * h
-        la = a + rng.uniform(-0.6, 0.6)
+        lean = rng.uniform(0.35, 0.90) * h
+        la = a + rng.uniform(-0.8, 0.8)
         tip = [bx + math.cos(la) * lean, h, bz + math.sin(la) * lean]
         side = [-math.sin(la), 0.0, math.cos(la)]
-        m.add_leaf_blade([bx, 0.0, bz], tip, rng.uniform(0.055, 0.10), side,
-                         rect, normal_bias=[0.1, 0.95, 0.1])
+        band = rng.randrange(4)
+        rect = (band * 0.25, 0.0, (band + 1) * 0.25, 1.0)
+        m.add_leaf_blade([bx, 0.0, bz], tip, rng.uniform(width_lo, width_hi), side,
+                         rect, normal_bias=[0.05, 0.98, 0.05])
     name = "TallGrass" if tall else "GrassTuft"
     return build_gltf(name, m,
-                      pbr("MeadowGrassBlades", [0.95, 0.95, 0.95, 1.0],
-                          0.0, 0.88, True), atlas)
+                      pbr("MeadowGrassBlades", [0.94, 0.95, 0.92, 1.0],
+                          0.0, 0.92, True), atlas)
 
 
 def build_creek_rock(atlas: bytes) -> dict:
@@ -1405,7 +1423,7 @@ def generate_creek_wav(path: Path, seconds: float = 4.0, rate: int = 48000) -> N
 # ---------------------------------------------------------------------------
 
 SPLAT_PALETTE = (
-    (0.16, 0.39, 0.13),  # 0 meadow grass
+    (0.21, 0.29, 0.14),  # 0 short lawn turf (muted olive, matching reference)
     (0.45, 0.34, 0.22),  # 1 dirt road
     (0.58, 0.52, 0.40),  # 2 creek bank
     (0.20, 0.27, 0.14),  # 3 forest floor
@@ -2566,7 +2584,7 @@ def main() -> None:
     else:
         print("No Demo001Manor.scene.json found; using mirrored heightfield algorithm")
 
-    terrain_png = bake_terrain_splat_png(blob, 2048)
+    terrain_png = bake_terrain_splat_png(blob, 4096)
     road_png = bake_dirt_road_png(1024)
     for name, data in (("Terrain_150m_BaseColor", terrain_png),
                        ("DirtRoadRibbon_BaseColor", road_png)):

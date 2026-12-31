@@ -57,6 +57,10 @@ public:
 
     const std::vector<VegetationBatch>& GetBatches() const noexcept { return m_batches; }
     const VegetationStats& GetStats() const noexcept { return m_stats; }
+    // Increments whenever LOD batches / ordered instance buffers are rebuilt.
+    uint32_t GetBatchRevision() const noexcept { return m_batchRevision; }
+    // Minimum camera displacement (m) before LOD/batch rebuilding; 0 = every move.
+    void SetLodRebuildDistance(float distance) noexcept { m_lodRebuildDistance = distance; }
     const VegetationSystemConfig& GetConfig() const noexcept { return m_config; }
     std::vector<VegetationInstance> GetCollidableInstances() const;
     std::vector<VegetationInstance> GetInteractableInstances() const;
@@ -77,6 +81,8 @@ private:
     Math::Vector3 m_cameraPosition{ 0.0f, 0.0f, 0.0f };
     Math::Vector3 m_lastCameraPosition{ 0.0f, 0.0f, 0.0f };
     float m_timeSeconds = 0.0f;
+    float m_lodRebuildDistance = 0.0f;
+    uint32_t m_batchRevision = 0;
     bool m_dirty = true;
 };
 

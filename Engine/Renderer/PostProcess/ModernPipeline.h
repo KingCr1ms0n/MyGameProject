@@ -286,6 +286,7 @@ public:
         const std::vector<FoliageBatchDesc>& batches,
         float timeSeconds);
     uint32_t GetFoliageInstanceCount() const noexcept { return m_foliageInstanceCount; }
+    void UpdateFoliageTime(float timeSeconds) noexcept { m_foliageTimeSeconds = timeSeconds; }
 
     // OW-014: submit Cell-streamed water surface mesh to the GPU water pass.
     bool SubmitWaterMesh(const WaterSurfaceMesh& mesh);
@@ -408,6 +409,7 @@ private:
     std::unique_ptr<RHI::RHIBuffer> m_foliageInstanceBuffer;
     std::unique_ptr<RHI::RHIBuffer> m_foliageWindBuffer;
     std::unique_ptr<RHI::RHIBuffer> m_foliageParamsBuffer;
+    std::array<std::unique_ptr<RHI::RHIBuffer>, 16u> m_foliageBatchOffsetBuffers;
     std::unique_ptr<RHI::RHIDescriptorHeap> m_foliageSRVHeap;
     std::vector<FoliageBatchDesc> m_foliageBatches;
     uint32_t m_foliageInstanceCount = 0;

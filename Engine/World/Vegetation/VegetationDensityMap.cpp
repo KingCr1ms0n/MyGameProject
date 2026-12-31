@@ -79,6 +79,8 @@ void VegetationDensityMap::Clear() noexcept
 {
     m_resolution = 0;
     m_worldSize = 0.0f;
+    m_originX = 0.0f;
+    m_originZ = 0.0f;
     m_biome = VegetationBiome::Grassland;
     m_values.clear();
 }
@@ -98,8 +100,8 @@ float VegetationDensityMap::At(uint32_t x, uint32_t z) const noexcept
 float VegetationDensityMap::Sample(float x, float z) const noexcept
 {
     if (!IsValid()) return 0.0f;
-    const float gx = std::clamp(x / m_worldSize, 0.0f, 1.0f) * (m_resolution - 1u);
-    const float gz = std::clamp(z / m_worldSize, 0.0f, 1.0f) * (m_resolution - 1u);
+    const float gx = std::clamp((x - m_originX) / m_worldSize, 0.0f, 1.0f) * (m_resolution - 1u);
+    const float gz = std::clamp((z - m_originZ) / m_worldSize, 0.0f, 1.0f) * (m_resolution - 1u);
     const uint32_t x0 = static_cast<uint32_t>(gx);
     const uint32_t z0 = static_cast<uint32_t>(gz);
     const uint32_t x1 = std::min(x0 + 1u, m_resolution - 1u);

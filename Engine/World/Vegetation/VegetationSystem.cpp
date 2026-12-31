@@ -51,6 +51,7 @@ void VegetationSystem::Shutdown() noexcept
     m_orderedInstances.clear();
     m_gpuWindData.clear();
     m_stats = {};
+    m_batchRevision = 0;
 }
 
 void VegetationSystem::ActivateCell(uint32_t cellId, int32_t cellX, int32_t cellZ)
@@ -101,15 +102,17 @@ void VegetationSystem::Update(const Math::Vector3& cameraPosition, float timeSec
 {
     m_cameraPosition = cameraPosition;
     m_timeSeconds = timeSeconds;
-    const bool cameraMoved =
-        m_cameraPosition.X != m_lastCameraPosition.X ||
-        m_cameraPosition.Y != m_lastCameraPosition.Y ||
-        m_cameraPosition.Z != m_lastCameraPosition.Z;
-    if (IsInitialized() && (m_dirty || cameraMoved))
+    const float dx = m_cameraPosition.X - m_lastCameraPosition.X;
+    const float dy = m_cameraPosition.Y - m_lastCameraPosition.Y;
+    const float dz = m_cameraPosition.Z - m_lastCameraPosition.Z;
+    const float movedSq = dx * dx + dy * dy + dz * dz;
+    const float thresholdSq = m_lodRebuildDistance * m_lodRebuildDistance;
+    if (IsInitialized() && (m_dirty || movedSq >= thresholdSq))
     {
         RebuildBatches();
         m_dirty = false;
         m_lastCameraPosition = m_cameraPosition;
+        ++m_batchRevision;
     }
 }
 

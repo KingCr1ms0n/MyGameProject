@@ -1506,6 +1506,9 @@ private:
         if (!m_terrainBridge || !m_terrainBridge->HasTerrain()) return;
         m_vegetationDensity.Initialize(129u, 150.0f,
             World::VegetationBiome::Grassland, 20261230u);
+        // The manor heightfield spans [-75, 75]^2; align the density map with
+        // world coordinates so house/road/prop clearances land in the right place.
+        m_vegetationDensity.SetOrigin(-75.0f, -75.0f);
         static const std::array<std::pair<float, float>, 8> road = {{
             { 10.0f, 72.0f }, {  8.0f, 63.0f }, {  4.0f, 54.0f }, {  0.0f, 42.0f },
             { -4.0f, 32.0f }, { -1.0f, 24.0f }, {  3.0f, 16.0f }, {  0.0f,  6.0f }
@@ -1514,9 +1517,9 @@ private:
         {
             for (uint32_t ix = 0; ix < 129u; ++ix)
             {
-                // VegetationDensityMap::Sample maps world [0, worldSize] to [0, 1].
-                const float x = ix * (150.0f / 128.0f);
-                const float z = iz * (150.0f / 128.0f);
+                // Density map origin is (-75, -75) so x/z are world coordinates.
+                const float x = -75.0f + ix * (150.0f / 128.0f);
+                const float z = -75.0f + iz * (150.0f / 128.0f);
                 float density = 1.0f;
                 if (std::hypot(x, z + 14.0f) < 16.0f) density = 0.0f;
                 if (std::hypot(x + 9.0f, z - 7.0f) < 3.0f) density = 0.0f;
@@ -1574,8 +1577,8 @@ private:
             spec.MaxSlopeDegrees = 32.0f;
             spec.ScaleMin = scaleMin;
             spec.ScaleMax = scaleMax;
-            spec.LodNear = 36.0f;
-            spec.LodFar = 96.0f;
+            spec.LodNear = 26.0f;
+            spec.LodFar = 72.0f;
             spec.WindStrength = windStrength;
             spec.CastShadow = castShadow;
             const auto meshId = Resource::AssetId::FromPath(
@@ -1590,22 +1593,22 @@ private:
         std::vector<World::VegetationSpecies> species;
         species.push_back(makeSpecies(0, "GrassTuft",
             "demo001/models/grasstuft.gltf#0.0", "materials/grasstuft_0.json",
-            World::VegetationBiome::Grassland, 0.85f, -0.88f, 4.0f,
-            1.10f, 1.85f, 0.22f, false));
+            World::VegetationBiome::Grassland, 0.96f, -0.88f, 4.0f,
+            0.90f, 1.40f, 0.14f, false));
         species.push_back(makeSpecies(1, "TallGrass",
             "demo001/models/tallgrass.gltf#0.0", "materials/tallgrass_0.json",
-            World::VegetationBiome::Grassland, 0.34f, -0.75f, 4.0f,
-            0.95f, 1.55f, 0.30f, false));
+            World::VegetationBiome::Grassland, 0.03f, -0.75f, 4.0f,
+            0.70f, 1.05f, 0.22f, false));
         species.push_back(makeSpecies(2, "Wildflower",
             "demo001/models/flower_cluster.gltf#0.0",
             "materials/flower_cluster_0.json",
-            World::VegetationBiome::Grassland, 0.012f, -0.55f, 4.0f,
+            World::VegetationBiome::Grassland, 0.0005f, -0.55f, 4.0f,
             0.85f, 1.20f, 0.20f, false));
-        // Creek stones stay in the low bed / immediate banks around waterLevel
-        // (-1.05 m) so the meadow and dirt road are not littered with boulders.
+        // Creek stones stay in the submerged creek bed (below waterLevel -1.05 m)
+        // so dry low meadows beside the fence are never littered with boulders.
         species.push_back(makeSpecies(3, "CreekRock",
             "demo001/models/creekrock.gltf#0.0", "materials/creekrock_0.json",
-            World::VegetationBiome::Wetland, 0.34f, -1.55f, -0.70f,
+            World::VegetationBiome::Wetland, 0.34f, -3.0f, -1.10f,
             0.60f, 1.15f, 0.0f, true));
 
         World::VegetationSystemConfig vc;
@@ -1614,11 +1617,12 @@ private:
         vc.MaxDrawCalls = 16u;
         vc.WindEnabled = true;
         vc.LodCrossfadeEnabled = true;
-        vc.Scatter.AttemptsPerCell = 40u;
+        vc.Scatter.AttemptsPerCell = 100u;
         vc.Scatter.DensityScale = 1.0f;
         vc.Scatter.Seed = 20261230u;
         m_vegetation.Initialize(m_terrainBridge.get(), &m_vegetationDensity,
             std::move(species), vc);
+        m_vegetation.SetLodRebuildDistance(2.0f);
         for (int32_t cz = -7; cz <= 6; ++cz)
         {
             for (int32_t cx = -7; cx <= 6; ++cx)
@@ -1646,6 +1650,12 @@ private:
         if (!m_vegetation.IsInitialized()) return;
         if (deltaTime > 0.0f) m_vegetationTimeSeconds += deltaTime;
         m_vegetation.Update(m_camera.Position, m_vegetationTimeSeconds);
+        if (m_vegetation.GetBatchRevision() == m_vegetationBatchRevision)
+        {
+            m_renderer.GetModernPipeline().UpdateFoliageTime(m_vegetationTimeSeconds);
+            return;
+        }
+        m_vegetationBatchRevision = m_vegetation.GetBatchRevision();
 
         std::vector<Renderer::InstanceSource> sources;
         m_vegetation.BuildInstanceSources(sources);
@@ -1712,8 +1722,9 @@ private:
     World::WaterSystem m_waterSystem;
     float m_waterTimeSeconds = 2.5f;
     World::VegetationDensityMap m_vegetationDensity;
-    World::VegetationSystem m_vegetation;
-    float m_vegetationTimeSeconds = 2.5f;
+        World::VegetationSystem m_vegetation;
+        float m_vegetationTimeSeconds = 2.5f;
+        uint32_t m_vegetationBatchRevision = 0xFFFFFFFFu;
     Resource::AssetManager m_assets;
     Scene::World m_world;
     Gameplay::InventorySystem m_inventory;

@@ -14,6 +14,12 @@ struct GpuInstanceData
     uint4 Meta;
 };
 
+cbuffer FoliageBatchConstants : register(b3)
+{
+    uint g_InstanceOffset;
+    uint3 _FoliageBatchPad;
+};
+
 StructuredBuffer<GpuInstanceData> g_Instances : register(t9);
 StructuredBuffer<float4> g_WindData : register(t10);
 StructuredBuffer<float4> g_VegetationParams : register(t11);
@@ -33,8 +39,9 @@ struct InstancedPSInput
 
 InstancedPSInput InstancedVSMain(VSInput input, uint instanceId : SV_InstanceID)
 {
-    const GpuInstanceData inst = g_Instances[instanceId];
-    const float4 wind = g_WindData[instanceId];
+    const uint globalInstanceId = instanceId + g_InstanceOffset;
+    const GpuInstanceData inst = g_Instances[globalInstanceId];
+    const float4 wind = g_WindData[globalInstanceId];
     const float4 sceneParams = g_VegetationParams[0];
     const float4 windDir = g_VegetationParams[1];
     const float crossfade = sceneParams.w > 0.5f ? saturate(wind.y) : 1.0f;

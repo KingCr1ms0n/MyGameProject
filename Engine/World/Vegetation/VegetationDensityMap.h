@@ -30,9 +30,20 @@ public:
     void Set(uint32_t x, uint32_t z, float value) noexcept;
     float At(uint32_t x, uint32_t z) const noexcept;
 
+    // World coordinate of density-map cell (0, 0); defaults to (0, 0).
+    void SetOrigin(float originX, float originZ) noexcept
+    {
+        m_originX = originX;
+        m_originZ = originZ;
+    }
+    float GetOriginX() const noexcept { return m_originX; }
+    float GetOriginZ() const noexcept { return m_originZ; }
+
 private:
     uint32_t m_resolution = 0;
     float m_worldSize = 0.0f;
+    float m_originX = 0.0f;
+    float m_originZ = 0.0f;
     VegetationBiome m_biome = VegetationBiome::Grassland;
     std::vector<float> m_values;
 };

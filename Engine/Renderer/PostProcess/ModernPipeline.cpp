@@ -315,7 +315,8 @@ bool ModernPipeline::InitializePasses()
             return false;
         }
         RHI::RHIRootSignatureDesc fres{};
-        fres.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 1;
+        // b3 carries the per-batch instance offset for g_Instances / g_WindData.
+        fres.RootConstantBufferCount = PBRMaterial::kMaterialConstantsParameter + 2;
         for (uint32_t reg = 0; reg < 9; ++reg)
         {
             RHI::RHIDescriptorTableDesc table{};
@@ -351,6 +352,15 @@ bool ModernPipeline::InitializePasses()
         paramsDesc.CPUAccessible = true;
         paramsDesc.DebugName = "M7FoliageParams";
         m_foliageParamsBuffer = m_device->CreateBuffer(paramsDesc);
+        for (auto& offsetBuffer : m_foliageBatchOffsetBuffers)
+        {
+            RHI::RHIBufferDesc offsetDesc{};
+            offsetDesc.SizeInBytes = 16u;
+            offsetDesc.Usage = RHI::RHIBufferUsage::Constant;
+            offsetDesc.CPUAccessible = true;
+            offsetDesc.DebugName = "M7FoliageBatchOffset";
+            offsetBuffer = m_device->CreateBuffer(offsetDesc);
+        }
         RHI::RHIDescriptorHeapDesc heapDesc{};
         heapDesc.Type = RHI::RHIDescriptorHeapType::CBV_SRV_UAV;
         heapDesc.Capacity = 12u + 2u * 16u;
@@ -712,6 +722,16 @@ bool ModernPipeline::SubmitInstancedFoliage(
             batch.Material && batch.Material->IsInitialized() &&
             batch.InstanceCount > 0u)
         {
+            const uint32_t slot = static_cast<uint32_t>(m_foliageBatches.size());
+            auto& offsetBuffer = m_foliageBatchOffsetBuffers[slot];
+            if (offsetBuffer)
+            {
+                if (void* mapped = offsetBuffer->Map())
+                {
+                    std::memcpy(mapped, &batch.InstanceOffset, sizeof(uint32_t));
+                    offsetBuffer->Unmap();
+                }
+            }
             m_foliageBatches.push_back(batch);
         }
     }
@@ -761,16 +781,20 @@ void ModernPipeline::DrawInstancedFoliage(RHI::RHICommandList& commandList,
     CreateSRV(*m_foliageSRVHeap, 6, *r.m_fallbackPointShadowTexture);
     CreateSRV(*m_foliageSRVHeap, 7, flatWhite);
     CreateSRV(*m_foliageSRVHeap, 8, flatWhite);
+    // Four root CBVs (b0..b3) precede the nine pixel SRV tables (root 4..12)
+    // and three vertex SRV tables (root 13..15).
+    constexpr uint32_t kFoliageTableShift =
+        PBRMaterial::kMaterialConstantsParameter + 2u - 3u;
     for (uint32_t param = PBRMaterial::kNormalTextureParameter;
          param <= PBRMaterial::kBaseColorTextureParameter; ++param)
     {
         commandList.SetGraphicsRootDescriptorTable(
-            param, *m_foliageSRVHeap, param - PBRMaterial::kNormalTextureParameter);
+            param + kFoliageTableShift, *m_foliageSRVHeap,
+            param - PBRMaterial::kNormalTextureParameter);
     }
-    // Root parameters 12..14 map to vertex-stage t9..t11.
-    commandList.SetGraphicsRootDescriptorTable(12, *m_foliageSRVHeap, 9);
-    commandList.SetGraphicsRootDescriptorTable(13, *m_foliageSRVHeap, 10);
-    commandList.SetGraphicsRootDescriptorTable(14, *m_foliageSRVHeap, 11);
+    commandList.SetGraphicsRootDescriptorTable(12u + kFoliageTableShift, *m_foliageSRVHeap, 9);
+    commandList.SetGraphicsRootDescriptorTable(13u + kFoliageTableShift, *m_foliageSRVHeap, 10);
+    commandList.SetGraphicsRootDescriptorTable(14u + kFoliageTableShift, *m_foliageSRVHeap, 11);
 
     for (uint32_t b = 0; b < static_cast<uint32_t>(m_foliageBatches.size()); ++b)
     {
@@ -785,12 +809,17 @@ void ModernPipeline::DrawInstancedFoliage(RHI::RHICommandList& commandList,
         CreateSRV(*m_foliageSRVHeap, slot, itemNormal);
         CreateSRV(*m_foliageSRVHeap, slot + 1u, itemBaseColor);
         commandList.SetGraphicsRootDescriptorTable(
-            PBRMaterial::kNormalTextureParameter, *m_foliageSRVHeap, slot);
+            PBRMaterial::kNormalTextureParameter + kFoliageTableShift,
+            *m_foliageSRVHeap, slot);
         commandList.SetGraphicsRootDescriptorTable(
-            PBRMaterial::kBaseColorTextureParameter, *m_foliageSRVHeap, slot + 1u);
+            PBRMaterial::kBaseColorTextureParameter + kFoliageTableShift,
+            *m_foliageSRVHeap, slot + 1u);
         commandList.SetGraphicsRootConstantBuffer(
             PBRMaterial::kMaterialConstantsParameter,
             batch.Material->GetMaterialConstantsBuffer());
+        commandList.SetGraphicsRootConstantBuffer(
+            PBRMaterial::kMaterialConstantsParameter + 1u,
+            *m_foliageBatchOffsetBuffers[b]);
         commandList.SetVertexBuffer(0, batch.Geometry->GetVertexBuffer());
         commandList.SetIndexBuffer(
             batch.Geometry->GetIndexBuffer(), 0, RHI::RHIFormat::R32_UINT);
