@@ -41,6 +41,13 @@
 
 **复验**：跳跃峰值 `1.45482m`、正常落地 `Grounded=1`；既有 `Demo001CharacterTests` 4/4、`Stage12CharacterTests` 13/13 全部通过。
 
+**补充缺陷（高帧率实机复现）**：上述专项测试使用 `dt = 1/30s`，首帧上升 `5.5 × 1/30 ≈ 0.183m > 0.12m`，绕过了 `SnapToTerrain()` 的贴地吸附阈值；但 Release 实机约 140 fps（`dt ≈ 0.007s`），首帧上升仅 `≈ 0.038m < 0.12m`，`SnapToTerrain()` 把脚底重新吸附回地形并置 `grounded = true`，随后 `if (grounded && !jumpedThisFrame)` 立刻把 `m_verticalVelocity` 清零，导致按空格完全起不来。实机日志证据：`JumpInput wasGrounded=1 jumpSpeed=5.5 velY=0` → `JumpRise feetY=0.646754 velY=5.5 grounded=1`，之后无上升帧。
+
+**补充修复**（`Engine/Gameplay/Character/CharacterController.h/.cpp`）：
+- `SnapToTerrain()` 增加 `allowGroundSnap` 参数；跳跃上升阶段（`!swimming && m_verticalVelocity > 0`）只更新地形法线/坡度，不做 0.12m 贴地吸附。
+- 落地速度清零条件从 `grounded && !jumpedThisFrame` 改为 `grounded && !ascending`，确保上升速度不会被任何帧抹除。
+- 新增 `Demo001ControlValidationTests.JumpWorksAtHighFrameRatesOnTerrainOnlyWorld`（240 Hz、默认出生点、地形-only 世界），实测起跳峰值超过起点 0.6m 并正常落地。
+
 ## 四、实机与交付验证
 
 - Debug / Release `/W4` 全量编译零警告零错误；CTest（`-j 4`）Debug **499/499 PASS**、Release **499/499 PASS**（新增 8 项专项测试）。

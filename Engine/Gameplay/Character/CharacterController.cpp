@@ -157,7 +157,8 @@ float CharacterController::WaterLevelAt(float x, float z) const noexcept
 }
 
 void CharacterController::SnapToTerrain(
-    Vector3& feet, Vector3& normal, float& slopeDegrees, bool& grounded) const noexcept
+    Vector3& feet, Vector3& normal, float& slopeDegrees, bool& grounded,
+    bool allowGroundSnap) const noexcept
 {
     if (!m_terrain || !m_terrain->HasTerrain())
     {
@@ -166,6 +167,14 @@ void CharacterController::SnapToTerrain(
     const float terrainY = m_terrain->HeightAt(feet.X, feet.Z);
     normal = m_terrain->NormalAt(feet.X, feet.Z).Normalize();
     slopeDegrees = SlopeFromNormal(normal);
+    // While ascending from a jump, never snap the character back to the
+    // terrain: at high frame rates the first frame's rise is smaller than the
+    // ground-snap threshold, which would otherwise cancel the jump entirely.
+    if (!allowGroundSnap)
+    {
+        grounded = false;
+        return;
+    }
     if (feet.Y < terrainY)
     {
         feet.Y = terrainY;
@@ -261,7 +270,6 @@ void CharacterController::Update(
         move = move.Normalize();
     }
     const Vector3 horizontalVelocity = move * horizontalSpeed;
-    bool jumpedThisFrame = false;
 
     if (swimming)
     {
@@ -275,7 +283,6 @@ void CharacterController::Update(
         if (wasGrounded && input.JumpPressed)
         {
             m_verticalVelocity = m_config.JumpSpeed;
-            jumpedThisFrame = true;
         }
         else if (wasGrounded && m_verticalVelocity < 0.0f)
         {
@@ -297,7 +304,8 @@ void CharacterController::Update(
     Vector3 groundNormal = state.GroundNormal;
     float slopeDegrees = state.SlopeDegrees;
     bool grounded = state.Grounded;
-    SnapToTerrain(feet, groundNormal, slopeDegrees, grounded);
+    const bool ascending = !swimming && m_verticalVelocity > 0.0f;
+    SnapToTerrain(feet, groundNormal, slopeDegrees, grounded, !ascending);
 
     // Reject uphill movement onto slopes steeper than MaxSlopeDegrees.
     if (m_terrain && m_terrain->HasTerrain() && !swimming &&
@@ -317,7 +325,7 @@ void CharacterController::Update(
         }
     }
 
-    if (grounded && !jumpedThisFrame)
+    if (grounded && !ascending)
     {
         m_verticalVelocity = 0.0f;
         m_physics.SetCharacterVelocity(m_handle,

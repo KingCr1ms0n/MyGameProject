@@ -518,6 +518,52 @@ TEST(Demo001ControlValidationTests, JumpGravityGroundDetectionAndLookFollow)
     controller.Shutdown();
 }
 
+TEST(Demo001ControlValidationTests, JumpWorksAtHighFrameRatesOnTerrainOnlyWorld)
+{
+    ManorContext ctx;
+    ASSERT_TRUE(ctx.Load());
+
+    Renderer::Camera camera;
+    CharacterController controller(ctx.physics);
+    const float startY = ctx.terrainQuery.HeightAt(6.0f, 18.0f);
+    ASSERT_TRUE(controller.Initialize(ctx.config, { 6.0f, startY, 18.0f },
+        &ctx.terrainQuery));
+    controller.SetLook(0.0f, -0.14f);
+    controller.Update(0.0f, {}, camera);
+    // At 240 Hz the first jump frame rises ~0.023 m, well below the 0.12 m
+    // ground-snap threshold. SnapToTerrain must not cancel the ascent.
+    constexpr float dt = 1.0f / 240.0f;
+    for (int i = 0; i < 20; ++i)
+    {
+        controller.Update(dt, {}, camera);
+    }
+    ASSERT_TRUE(controller.GetSnapshot().Grounded);
+
+    CharacterInput jump;
+    jump.JumpPressed = true;
+    controller.Update(dt, jump, camera);
+    float peakY = controller.GetSnapshot().FeetPosition.Y;
+    bool sawJumpState = false;
+    for (int i = 0; i < 400; ++i)
+    {
+        controller.Update(dt, {}, camera);
+        peakY = std::max(peakY, controller.GetSnapshot().FeetPosition.Y);
+        if (controller.GetSnapshot().State == MovementState::Jump)
+        {
+            sawJumpState = true;
+        }
+    }
+    GTEST_LOG_(INFO) << "M8-01 240Hz jump: startY=" << startY
+        << "m, peakY=" << peakY << "m";
+    EXPECT_GT(peakY, startY + 0.6f);
+    EXPECT_TRUE(sawJumpState);
+    EXPECT_TRUE(controller.GetSnapshot().Grounded);
+    EXPECT_NEAR(controller.GetSnapshot().FeetPosition.Y,
+        ctx.terrainQuery.HeightAt(controller.GetSnapshot().FeetPosition.X,
+            controller.GetSnapshot().FeetPosition.Z), 0.05f);
+    controller.Shutdown();
+}
+
 TEST(Demo001ControlValidationTests, ManorWalkthroughNoClippingOrFloating)
 {
     ManorContext ctx;

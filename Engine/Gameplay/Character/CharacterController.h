@@ -69,7 +69,8 @@ private:
     float WaterLevelAt(float x, float z) const noexcept;
     void UpdateCamera(Renderer::Camera& camera) noexcept;
     void SnapToTerrain(Math::Vector3& feet, Math::Vector3& normal,
-        float& slopeDegrees, bool& grounded) const noexcept;
+        float& slopeDegrees, bool& grounded,
+        bool allowGroundSnap = true) const noexcept;
 
     Physics::PhysicsWorld& m_physics;
     Physics::CharacterHandle m_handle = 0;
